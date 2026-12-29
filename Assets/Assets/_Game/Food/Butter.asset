@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ff793030ef566f4ca3ca3314b23370c, type: 3}
+  m_Name: Butter
+  m_EditorClassIdentifier: Assembly-CSharp::IngredientData
+  water: 0.16
+  fat: 0.82
+  protein: 0.01
+  starch: 0
+  sugar: 0.01
+  raw: {r: 0.9622642, g: 0.85470986, b: 0.51290494, a: 1}
+  cooked: {r: 0.6509434, g: 0.59678304, b: 0.08904416, a: 1}
+  browned: {r: 0.35, g: 0.17, b: 0.06, a: 1}
+  mid: {r: 0.7169812, g: 0.59155345, b: 0.1724813, a: 1}
+  golden: {r: 0.62, g: 0.36, b: 0.15, a: 1}
+  midTemp: 55
+  doneTemp: 75
+  canMelt: 1
+  meltingTemperature: 30
+  meltingRate: 5
+  meltedLiquid: {fileID: 11400000, guid: 757d72ed034ad4347bf5d4005089039f, type: 2}
+  liquidLevelPer100g: 0.01

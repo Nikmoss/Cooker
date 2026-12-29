@@ -1,0 +1,11 @@
+using UnityEngine;
+
+[CreateAssetMenu(menuName = "Cooking/Liquid")]
+public class LiquidData : ScriptableObject
+{
+    public string liquidName = "Liquid";
+    public float maxTemp = 100;
+    public bool keepsWet = true;      // νερό: ναι, λάδι: όχι
+    public float heatTransfer = 8;
+    public Material material;
+}

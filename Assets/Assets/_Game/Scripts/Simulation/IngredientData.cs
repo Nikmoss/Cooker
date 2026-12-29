@@ -1,0 +1,26 @@
+using UnityEngine;
+
+[CreateAssetMenu(menuName = "Cooking/Ingredient")]
+public class IngredientData : ScriptableObject
+{
+    [Header("Composition")]
+    [Range(0, 1)] public float water, fat, protein, starch, sugar;
+
+    [Header("Cooking Colors")]
+    public Color raw = new Color(0.65f, 0.15f, 0.2f);
+    public Color cooked = new Color(0.5f, 0.38f, 0.32f);
+    public Color browned = new Color(0.35f, 0.17f, 0.06f);
+
+    [UnityEngine.Serialization.FormerlySerializedAs("pink")]
+    public Color mid = new Color(0.8f, 0.4f, 0.45f);
+
+    public Color golden = new Color(0.62f, 0.36f, 0.15f);
+    public float midTemp = 55, doneTemp = 75;
+
+    [Header("Melting")]
+    public bool canMelt;
+    public float meltingTemperature = 30f;
+    public float meltingRate = 5f;
+    public LiquidData meltedLiquid;
+    public float liquidLevelPer100g = 0.01f;
+}

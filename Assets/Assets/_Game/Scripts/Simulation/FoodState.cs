@@ -1,0 +1,55 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+public class FoodState : MonoBehaviour
+{
+    public static readonly List<FoodState> All = new();
+    public static readonly Vector3[] Sides =
+        { Vector3.up, Vector3.down, Vector3.left, Vector3.right, Vector3.forward, Vector3.back };
+
+
+    [Header("Quantity")]
+    public float amount = 100f; // γραμμάρια
+    [HideInInspector] public bool meltInitialized;
+    [HideInInspector] public float initialMeltAmount;
+    [HideInInspector] public Vector3 initialMeltScale;
+    public IngredientData data;
+    public float temperature = 20;
+    public float core = 20;
+    public float[] surface = new float[6];
+    public bool[] isCut = new bool[6];
+    public float[] moisture = new float[6];
+    public float[] browning = new float[6];
+    public float juice = 1, fatLeft = 1;
+
+    void Awake() { for (int i = 0; i < 6; i++) moisture[i] = 0.3f; }
+    void OnEnable() => All.Add(this);
+    void OnDisable() => All.Remove(this);
+
+    public int DownSide()
+    {
+        int best = 0;
+        float score = -2;
+        for (int i = 0; i < 6; i++)
+        {
+            float s = Vector3.Dot(transform.TransformDirection(Sides[i]), Vector3.down);
+            if (s > score) { score = s; best = i; }
+        }
+        return best;
+    }
+
+    [System.Serializable]
+    public class Dose { public SeasoningData type; public float[] sides = new float[6]; }
+
+    public System.Collections.Generic.List<Dose> seasonings = new();
+
+    public float Level(SeasoningData s, int side) =>
+        seasonings.Find(d => d.type == s)?.sides[side] ?? 0;
+
+    public void AddSeasoning(SeasoningData s, float amount, int side)
+    {
+        var dose = seasonings.Find(d => d.type == s);
+        if (dose == null) seasonings.Add(dose = new Dose { type = s });
+        dose.sides[side] += amount;
+    }
+}

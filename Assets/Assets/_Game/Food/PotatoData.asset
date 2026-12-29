@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ff793030ef566f4ca3ca3314b23370c, type: 3}
+  m_Name: PotatoData
+  m_EditorClassIdentifier: Assembly-CSharp::IngredientData
+  water: 0.78
+  fat: 0
+  protein: 0.02
+  starch: 0.18
+  sugar: 0.01
+  raw: {r: 1, g: 0.9870144, b: 0.8726415, a: 1}
+  cooked: {r: 0.5660378, g: 0.46851793, b: 0.14684944, a: 1}
+  browned: {r: 0.35, g: 0.17, b: 0.06, a: 1}
+  mid: {r: 0.9622642, g: 0.75707096, b: 0.104396604, a: 1}
+  golden: {r: 1, g: 0.68073267, b: 0, a: 1}
+  midTemp: 70
+  doneTemp: 90
