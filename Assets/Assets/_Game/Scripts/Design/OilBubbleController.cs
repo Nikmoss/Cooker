@@ -29,12 +29,16 @@ public class OilBubbleController : MonoBehaviour
             emission.rateOverTime = 0f;
             return;
         }
+        float temperatureFactor = 0f;
 
-        float temperatureFactor = Mathf.InverseLerp(
-            minimumOilTemperature,
-            pan.liquid.maxTemp,
-            pan.temperature
-        );
+        if (pan.liquid.maxTemp > minimumOilTemperature)
+        {
+            temperatureFactor = Mathf.InverseLerp(
+                minimumOilTemperature,
+                pan.liquid.maxTemp,
+                pan.temperature
+            );
+        }
 
         float wetness = 0f;
         bool foodInside = false;
