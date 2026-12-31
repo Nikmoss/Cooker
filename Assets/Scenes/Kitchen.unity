@@ -164,6 +164,11 @@ MonoBehaviour:
   oilAmount: 0
   waterLiquid: {fileID: 0}
   waterAmount: 0
+  dryCoreRate: 0.0008
+  liquidCoreRate: 0.0025
+  bastingCoreRate: 0.004
+  bastingCrustMultiplier: 0.15
+  bastingSurfaceMultiplier: 0.35
 --- !u!64 &72068641
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -5508,6 +5513,11 @@ MonoBehaviour:
   oilAmount: 0
   waterLiquid: {fileID: 11400000, guid: f5ad4b7aaf50e1f42845ed3b7490428f, type: 2}
   waterAmount: 0
+  dryCoreRate: 0.0008
+  liquidCoreRate: 0.0025
+  bastingCoreRate: 0.004
+  bastingCrustMultiplier: 0.15
+  bastingSurfaceMultiplier: 0.35
 --- !u!64 &546071983
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -6034,6 +6044,13 @@ MonoBehaviour:
   - 0
   juice: 1
   fatLeft: 1
+  surfaceTemp:
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
   seasonings: []
 --- !u!1 &1232248558
 GameObject:
@@ -6382,6 +6399,13 @@ MonoBehaviour:
   - 0
   juice: 1
   fatLeft: 1
+  surfaceTemp:
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
   seasonings: []
 --- !u!114 &1347008936
 MonoBehaviour:
@@ -6533,6 +6557,11 @@ MonoBehaviour:
   oilAmount: 0
   waterLiquid: {fileID: 0}
   waterAmount: 0
+  dryCoreRate: 0.0008
+  liquidCoreRate: 0.0025
+  bastingCoreRate: 0.004
+  bastingCrustMultiplier: 0.15
+  bastingSurfaceMultiplier: 0.35
 --- !u!64 &1425255438
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -6642,7 +6671,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PanAudio
   sizzle: {fileID: 8300000, guid: e3fd80773eef5754d9fd6d28bd39a64f, type: 3}
   boil: {fileID: 8300000, guid: 7ed89477e4846ed41a960dd846474cb8, type: 3}
-  volume: 1
+  volume: 0.3
 --- !u!82 &1425255443
 AudioSource:
   m_ObjectHideFlags: 0
@@ -6987,6 +7016,13 @@ MonoBehaviour:
   - 0
   juice: 1
   fatLeft: 1
+  surfaceTemp:
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
   seasonings: []
 --- !u!114 &1573365560
 MonoBehaviour:
