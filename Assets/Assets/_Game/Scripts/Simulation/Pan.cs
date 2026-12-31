@@ -140,7 +140,7 @@ public class Pan : MonoBehaviour
     public bool Touches(FoodState f, int side) =>
         Submerged(f, side) || (side == f.DownSide() && OnBottom(f));
 
-    bool Contains(FoodState f)
+    public bool Contains(FoodState f)
     {
         Vector3 d = f.transform.position - transform.position;
         return f.GetComponent<Collider>().enabled && Mathf.Abs(d.y) < 0.25f &&

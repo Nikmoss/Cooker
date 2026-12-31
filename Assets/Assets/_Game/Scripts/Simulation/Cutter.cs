@@ -4,11 +4,14 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(GrabController))]
 public class Cutter : MonoBehaviour
 {
-    GrabController grab;
-    void Awake() => grab = GetComponent<GrabController>();
     [SerializeField] float bladeLength = 0.35f;
+    public AudioClip chop;
+    [Range(0, 1)] public float chopVolume = 1;
+    GrabController grab;
     bool across;          // false: κάθετη γραμμή, true: 90 μοίρες
     Transform preview;
+
+    void Awake() => grab = GetComponent<GrabController>();
 
     void Start()
     {
@@ -30,20 +33,19 @@ public class Cutter : MonoBehaviour
         Vector3 p = hit.point;
         preview.gameObject.SetActive(true);
         preview.position = p + Vector3.up * 0.01f;
-        preview.rotation = Quaternion.identity;
         preview.localScale = across ? new Vector3(bladeLength, 0.004f, 0.004f)
                                     : new Vector3(0.004f, 0.004f, bladeLength);
 
         if (!Keyboard.current.cKey.wasPressedThisFrame) return;
 
         Vector3 normal = across ? Vector3.forward : Vector3.right;
-        int blade = across ? 0 : 2;   // ο άξονας πάνω στον οποίο απλώνεται η λάμα
+        int blade = across ? 0 : 2;
+        bool cut = false;
 
         foreach (var food in FoodState.All.ToArray())
         {
             if (!food.GetComponent<Collider>().enabled) continue;
 
-            // ακουμπάει η λάμα το αντικείμενο;
             Bounds b = food.GetComponent<Renderer>().bounds;
             if (b.max[blade] < p[blade] - bladeLength / 2 ||
                 b.min[blade] > p[blade] + bladeLength / 2) continue;
@@ -67,7 +69,10 @@ public class Cutter : MonoBehaviour
             Piece(food, a, -0.5f, c, plus, -0.004f);
             Piece(food, a, c, 0.5f, minus, 0.004f);
             Destroy(food.gameObject);
+            cut = true;
         }
+
+        if (cut && chop) AudioSource.PlayClipAtPoint(chop, Camera.main.transform.position, chopVolume);
     }
 
     void Piece(FoodState src, int a, float from, float to, int cutSide, float gap)
@@ -75,25 +80,26 @@ public class Cutter : MonoBehaviour
         Transform t = src.transform;
         Vector3 local = Vector3.zero;
         local[a] = (from + to) * 0.5f;
-        Vector3 pos = t.TransformPoint(local);
         Vector3 dir = Vector3.zero;
         dir[a] = 1;
-        pos += t.TransformDirection(dir) * gap;
+        Vector3 pos = t.TransformPoint(local) + t.TransformDirection(dir) * gap;
 
         var copy = Instantiate(src.gameObject, t.parent).GetComponent<FoodState>();
         foreach (Transform child in copy.transform) Destroy(child.gameObject);
         copy.name = src.name;
+
         Vector3 s = t.localScale;
         s[a] *= to - from;
         copy.transform.localScale = s;
         copy.transform.position = pos;
+
         copy.moisture = (float[])src.moisture.Clone();
         copy.browning = (float[])src.browning.Clone();
-        copy.moisture[cutSide] = 0.3f; // η νέα επιφάνεια είναι υγρή και άψητη
-        copy.browning[cutSide] = 0;
-        copy.isCut[cutSide] = true;
         copy.surface = (float[])src.surface.Clone();
+        copy.moisture[cutSide] = 0.3f;
+        copy.browning[cutSide] = 0;
         copy.surface[cutSide] = 0;
+        copy.isCut[cutSide] = true;
         foreach (var d in copy.seasonings) d.sides[cutSide] = 0;
 
         copy.amount = src.amount * (to - from);
