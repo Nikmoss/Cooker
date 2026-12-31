@@ -1,15 +1,18 @@
+
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 public class Pan : MonoBehaviour
 {
+    [Header("Pan")]
     public float temperature = 20;
     public bool on;
     public Key key = Key.H;
-    public LiquidData liquid;          // άδειο = στεγνό τηγάνι
+    public LiquidData liquid;
     public float level = 0.05f;
 
     Transform visual;
+
     [Header("Liquids")]
     public LiquidData butterLiquid;
     public float butterAmount;
@@ -20,8 +23,28 @@ public class Pan : MonoBehaviour
     public LiquidData waterLiquid;
     public float waterAmount;
 
+    [Header("Cooking Tuning")]
+    [Min(0f)] public float dryCoreRate = 0.0008f;
+    public float liquidCoreRate = 0.0015f;
+    [Min(0f)] public float bastingCoreRate = 0.004f;
+
+    [Range(0f, 1f)]
+    public float bastingCrustMultiplier = 0.15f;
+
+    [Range(0f, 1f)]
+    public float bastingSurfaceMultiplier = 0.35f;
+
+    public bool IsBasting => butterAmount > 0.01f;
+
     readonly ICookingRule[] rules =
-        { new HeatRule(), new EvaporationRule(), new SurfaceRule(), new BrowningRule(), new ShrinkRule(), new MeltRule() };
+    {
+        new HeatRule(),
+        new EvaporationRule(),
+        new SurfaceRule(),
+        new BrowningRule(),
+        new ShrinkRule(),
+        new MeltRule()
+    };
 
     float Bottom => transform.position.y + transform.lossyScale.y;
 
@@ -31,18 +54,29 @@ public class Pan : MonoBehaviour
 
         GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         go.name = "PanLiquidVisual";
+
         Destroy(go.GetComponent<Collider>());
 
         go.GetComponent<Renderer>().sharedMaterial = liquid.material;
+
         visual = go.transform;
         visual.SetParent(transform, false);
     }
 
     void Update()
     {
-        if (Keyboard.current[key].wasPressedThisFrame) on = !on;
-        float target = on ? (liquid ? liquid.maxTemp : 200) : 20;
-        temperature = Mathf.MoveTowards(temperature, target, 30 * Time.deltaTime);
+        if (Keyboard.current[key].wasPressedThisFrame)
+            on = !on;
+
+        float target = on
+            ? (liquid ? liquid.maxTemp : 200f)
+            : 20f;
+
+        temperature = Mathf.MoveTowards(
+            temperature,
+            target,
+            30f * Time.deltaTime
+        );
 
         if (visual)
         {
@@ -74,6 +108,7 @@ public class Pan : MonoBehaviour
             }
         }
     }
+
     public void AddMeltedIngredient(float grams, IngredientData ingredient)
     {
         if (ingredient.meltedLiquid == null) return;
@@ -89,22 +124,28 @@ public class Pan : MonoBehaviour
         else
             return;
 
-        // Κρατάμε την υπάρχουσα λογική για το συνολικό επίπεδο.
         level += grams / 100f * ingredient.liquidLevelPer100g;
 
         if (liquid == null)
         {
             liquid = melted;
 
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            GameObject go = GameObject.CreatePrimitive(
+                PrimitiveType.Cylinder
+            );
+
             go.name = melted.liquidName + " Visual";
+
             Destroy(go.GetComponent<Collider>());
 
             visual = go.transform;
             visual.SetParent(transform, false);
 
             if (melted.material != null)
-                visual.GetComponent<Renderer>().sharedMaterial = melted.material;
+            {
+                visual.GetComponent<Renderer>().sharedMaterial =
+                    melted.material;
+            }
         }
     }
 
@@ -119,14 +160,16 @@ public class Pan : MonoBehaviour
 
         Vector3 localPoint = transform.InverseTransformPoint(point);
 
-        // Όρια του fryer στο τοπικό σύστημα συντεταγμένων.
         bool insideHorizontal =
             Mathf.Abs(localPoint.x) < 0.48f &&
             Mathf.Abs(localPoint.z) < 0.48f;
 
-        // Ύψος επιφάνειας λαδιού.
         float oilSurfaceY = transform.InverseTransformPoint(
-            new Vector3(transform.position.x, Bottom + level, transform.position.z)
+            new Vector3(
+                transform.position.x,
+                Bottom + level,
+                transform.position.z
+            )
         ).y;
 
         bool belowOilSurface = localPoint.y < oilSurfaceY;
@@ -135,18 +178,32 @@ public class Pan : MonoBehaviour
     }
 
     public bool OnBottom(FoodState f) =>
-     f.GetComponent<Renderer>().bounds.min.y < Bottom + 0.015f;
+        f.GetComponent<Renderer>().bounds.min.y < Bottom + 0.015f;
 
     public bool Touches(FoodState f, int side) =>
-        Submerged(f, side) || (side == f.DownSide() && OnBottom(f));
+        Submerged(f, side) ||
+        (side == f.DownSide() && OnBottom(f));
 
     public bool Contains(FoodState f)
     {
         Vector3 d = f.transform.position - transform.position;
-        return f.GetComponent<Collider>().enabled && Mathf.Abs(d.y) < 0.25f &&
-               new Vector2(d.x, d.z).magnitude < transform.lossyScale.x * 0.5f;
+
+        return f.GetComponent<Collider>().enabled &&
+               Mathf.Abs(d.y) < 0.25f &&
+               new Vector2(d.x, d.z).magnitude <
+               transform.lossyScale.x * 0.5f;
     }
 
-    void OnGUI() => GUI.Label(new Rect(10 + (int)(key == Key.H ? 0 : key == Key.J ? 220 : 440), 10, 220, 25),
-        $"{name} {temperature:0}°C ({key}: {(on ? "on" : "off")})");
+    void OnGUI()
+    {
+        GUI.Label(
+            new Rect(
+                10 + (int)(key == Key.H ? 0 : key == Key.J ? 220 : 440),
+                10,
+                220,
+                25
+            ),
+            $"{name} {temperature:0}°C ({key}: {(on ? "on" : "off")})"
+        );
+    }
 }

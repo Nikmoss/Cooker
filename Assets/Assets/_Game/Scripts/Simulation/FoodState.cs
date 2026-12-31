@@ -21,8 +21,16 @@ public class FoodState : MonoBehaviour
     public float[] moisture = new float[6];
     public float[] browning = new float[6];
     public float juice = 1, fatLeft = 1;
+    public float[] surfaceTemp = new float[6];
 
-    void Awake() { for (int i = 0; i < 6; i++) moisture[i] = 0.3f; }
+    void Awake()
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            moisture[i] = 0.3f;
+            surfaceTemp[i] = 20f;
+        }
+    }
     void OnEnable() => All.Add(this);
     void OnDisable() => All.Remove(this);
 
