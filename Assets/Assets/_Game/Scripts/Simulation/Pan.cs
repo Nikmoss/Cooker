@@ -134,7 +134,11 @@ public class Pan : MonoBehaviour
         return insideHorizontal && belowOilSurface;
     }
 
-    public bool Touches(FoodState f, int side) => side == f.DownSide() || Submerged(f, side);
+    public bool OnBottom(FoodState f) =>
+     f.GetComponent<Renderer>().bounds.min.y < Bottom + 0.015f;
+
+    public bool Touches(FoodState f, int side) =>
+        Submerged(f, side) || (side == f.DownSide() && OnBottom(f));
 
     bool Contains(FoodState f)
     {

@@ -6,25 +6,68 @@ public class Cutter : MonoBehaviour
 {
     GrabController grab;
     void Awake() => grab = GetComponent<GrabController>();
+    [SerializeField] float bladeLength = 0.35f;
+    bool across;          // false: κάθετη γραμμή, true: 90 μοίρες
+    Transform preview;
+
+    void Start()
+    {
+        var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Destroy(g.GetComponent<Collider>());
+        g.GetComponent<Renderer>().material.color = Color.red;
+        preview = g.transform;
+    }
 
     void Update()
     {
-        if (!Keyboard.current.cKey.wasPressedThisFrame || grab.Holding) return;
+        preview.gameObject.SetActive(false);
+        if (Keyboard.current.rKey.wasPressedThisFrame) across = !across;
+        if (grab.Holding) return;
+
         Ray ray = Camera.main.ScreenPointToRay(grab.Pointer);
-        if (!Physics.Raycast(ray, out RaycastHit hit) ||
-            !hit.collider.TryGetComponent(out FoodState food)) return;
+        if (!Physics.Raycast(ray, out RaycastHit hit)) return;
 
-        Transform t = food.transform;
-        Vector3 size = t.localScale;
-        int a = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
-        float c = t.InverseTransformPoint(hit.point)[a];
-        if (Mathf.Abs(c) > 0.4f || size[a] < 0.04f) return;
+        Vector3 p = hit.point;
+        preview.gameObject.SetActive(true);
+        preview.position = p + Vector3.up * 0.01f;
+        preview.rotation = Quaternion.identity;
+        preview.localScale = across ? new Vector3(bladeLength, 0.004f, 0.004f)
+                                    : new Vector3(0.004f, 0.004f, bladeLength);
 
-        int plus = a == 0 ? 3 : a == 1 ? 0 : 4;
-        int minus = a == 0 ? 2 : a == 1 ? 1 : 5;
-        Piece(food, a, -0.5f, c, plus, -0.004f);
-        Piece(food, a, c, 0.5f, minus, 0.004f);
-        Destroy(food.gameObject);
+        if (!Keyboard.current.cKey.wasPressedThisFrame) return;
+
+        Vector3 normal = across ? Vector3.forward : Vector3.right;
+        int blade = across ? 0 : 2;   // ο άξονας πάνω στον οποίο απλώνεται η λάμα
+
+        foreach (var food in FoodState.All.ToArray())
+        {
+            if (!food.GetComponent<Collider>().enabled) continue;
+
+            // ακουμπάει η λάμα το αντικείμενο;
+            Bounds b = food.GetComponent<Renderer>().bounds;
+            if (b.max[blade] < p[blade] - bladeLength / 2 ||
+                b.min[blade] > p[blade] + bladeLength / 2) continue;
+
+            Transform t = food.transform;
+            int a = 0;
+            float best = -1;
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 axis = Vector3.zero;
+                axis[i] = 1;
+                float d = Mathf.Abs(Vector3.Dot(t.TransformDirection(axis), normal));
+                if (d > best) { best = d; a = i; }
+            }
+
+            float c = t.InverseTransformPoint(new Vector3(p.x, t.position.y, p.z))[a];
+            if (Mathf.Abs(c) > 0.4f || t.localScale[a] < 0.04f) continue;
+
+            int plus = a == 0 ? 3 : a == 1 ? 0 : 4;
+            int minus = a == 0 ? 2 : a == 1 ? 1 : 5;
+            Piece(food, a, -0.5f, c, plus, -0.004f);
+            Piece(food, a, c, 0.5f, minus, 0.004f);
+            Destroy(food.gameObject);
+        }
     }
 
     void Piece(FoodState src, int a, float from, float to, int cutSide, float gap)
@@ -52,5 +95,8 @@ public class Cutter : MonoBehaviour
         copy.surface = (float[])src.surface.Clone();
         copy.surface[cutSide] = 0;
         foreach (var d in copy.seasonings) d.sides[cutSide] = 0;
+
+        copy.amount = src.amount * (to - from);
+        copy.meltInitialized = false;
     }
 }

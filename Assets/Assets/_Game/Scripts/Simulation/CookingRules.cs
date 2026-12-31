@@ -16,6 +16,8 @@ public class HeatRule : ICookingRule
 
         float k = 0.08f / thick * transfer;
 
+        if (!p.Submerged(f, f.DownSide()) && !p.OnBottom(f)) k *= 0.15f;
+
         float targetTemp = Mathf.Min(p.temperature, 200f);
 
         f.temperature += (targetTemp - f.temperature) *

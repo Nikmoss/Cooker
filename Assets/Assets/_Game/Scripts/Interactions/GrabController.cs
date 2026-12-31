@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -8,6 +9,8 @@ public class GrabController : MonoBehaviour
     [SerializeField] float pointerSpeed = 1f;
     Grabbable held;
     Vector2 pointer;
+    readonly List<(Transform t, Vector3 offset)> followers = new();
+
     public Vector2 Pointer => pointer;
     public bool Holding => held != null;
 
@@ -43,7 +46,12 @@ public class GrabController : MonoBehaviour
             if (scroll != 0)
                 lift = Mathf.Clamp(lift + Mathf.Sign(scroll) * 0.03f, 0.05f, 0.6f);
 
-            if (mouse.rightButton.isPressed)
+            // στοίβα: 90 μοίρες οριζόντια ανά κλικ
+            if (followers.Count > 0 && mouse.rightButton.wasPressedThisFrame)
+                TurnStack();
+
+            // ένα κομμάτι: ελεύθερη περιστροφή
+            if (followers.Count == 0 && mouse.rightButton.isPressed)
             {
                 Transform h = held.transform;
                 Vector3 center = held.GetComponent<Renderer>().bounds.center;
@@ -66,11 +74,13 @@ public class GrabController : MonoBehaviour
             {
                 held = g;
                 held.GetComponent<Collider>().enabled = false;
+                if (Keyboard.current.leftShiftKey.isPressed) Gather(g);
             }
             return;
         }
 
         held.transform.position = hit.point + Vector3.up * lift;
+        foreach (var f in followers) f.t.position = held.transform.position + f.offset;
         if (click) Drop(hit.point);
     }
 
@@ -80,21 +90,78 @@ public class GrabController : MonoBehaviour
                         Texture2D.whiteTexture);
     }
 
+    void TurnStack()
+    {
+        Quaternion turn = Quaternion.Euler(0, 90, 0);
+        held.transform.rotation = turn * held.transform.rotation;
+        for (int i = 0; i < followers.Count; i++)
+        {
+            followers[i].t.rotation = turn * followers[i].t.rotation;
+            followers[i] = (followers[i].t, turn * followers[i].offset);
+        }
+    }
+
+    void Gather(Grabbable leader)
+    {
+        if (!leader.TryGetComponent(out FoodState first)) return;
+        var queue = new Queue<FoodState>();
+        queue.Enqueue(first);
+
+        while (queue.Count > 0)
+        {
+            Bounds b = queue.Dequeue().GetComponent<Renderer>().bounds;
+            b.Expand(0.05f);
+            foreach (var other in FoodState.All)
+            {
+                var col = other.GetComponent<Collider>();
+                if (!col.enabled || other.data != first.data ||
+                    !b.Intersects(other.GetComponent<Renderer>().bounds)) continue;
+
+                col.enabled = false;
+                followers.Add((other.transform, other.transform.position - leader.transform.position));
+                queue.Enqueue(other);
+            }
+        }
+    }
+
     void Drop(Vector3 point)
     {
-        Transform t = held.transform;
-        Vector3 best = Vector3.down;
-        float score = -2f;
-        foreach (var axis in new[] { t.right, -t.right, t.up, -t.up, t.forward, -t.forward })
-        {
-            float s = Vector3.Dot(axis, Vector3.down);
-            if (s > score) { score = s; best = axis; }
-        }
-        t.rotation = Quaternion.FromToRotation(best, Vector3.down) * t.rotation;
+        bool single = followers.Count == 0;
+        var all = new List<(Transform t, Vector3 offset)>(followers) { (held.transform, Vector3.zero) };
+        all.Sort((a, b) => a.t.position.y.CompareTo(b.t.position.y)); // πρώτα τα χαμηλά
 
-        float bottom = t.position.y - held.GetComponent<Renderer>().bounds.min.y;
-        t.position = new Vector3(point.x, point.y + bottom, point.z);
-        held.GetComponent<Collider>().enabled = true;
+        foreach (var item in all)
+        {
+            if (single) Straighten(item.t);
+            Rest(item.t, point + item.offset);
+        }
+
+        followers.Clear();
         held = null;
+    }
+
+    void Straighten(Transform t)
+    {
+        Vector3 e = t.eulerAngles;
+        t.rotation = Quaternion.Euler(Mathf.Round(e.x / 90) * 90,
+                                      Mathf.Round(e.y / 90) * 90,
+                                      Mathf.Round(e.z / 90) * 90);
+    }
+
+    void Rest(Transform t, Vector3 target)
+    {
+        Renderer rend = t.GetComponent<Renderer>();
+        Vector3 half = rend.bounds.extents;
+        float bottom = t.position.y - rend.bounds.min.y;
+
+        Vector3 from = new Vector3(target.x, 2f, target.z);
+        Vector3 box = new Vector3(half.x * 0.98f, 0.001f, half.z * 0.98f);
+        float ground = Physics.BoxCast(from, box, Vector3.down, out RaycastHit hit,
+                                       Quaternion.identity, 5f)
+            ? hit.point.y : 0.05f;
+
+        t.position = new Vector3(target.x, ground + bottom, target.z);
+        t.GetComponent<Collider>().enabled = true;
+        Physics.SyncTransforms(); // για να το δει το επόμενο κομμάτι
     }
 }
