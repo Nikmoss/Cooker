@@ -14,7 +14,7 @@ public class GrabController : MonoBehaviour
     Vector2 pointer;
     float dragPlaneY;
     Vector3 pickupOffset;
-    bool leftHeld = true, rightHeld = true, qHeld = true, eHeld = true, fHeld = true;
+    bool leftHeld = true, rightHeld = true, qHeld = true, eHeld = true, fHeld = true, escapeHeld = true;
     readonly List<(Transform t, Vector3 offset)> followers = new();
     readonly List<(Transform t, Vector3 offset)> ordered = new();
     readonly List<Placement> placements = new();
@@ -81,6 +81,14 @@ public class GrabController : MonoBehaviour
         bool q = Edge(keyboard != null && keyboard.qKey.isPressed, ref qHeld);
         bool e = Edge(keyboard != null && keyboard.eKey.isPressed, ref eHeld);
         bool flip = Edge(keyboard != null && keyboard.fKey.isPressed, ref fHeld);
+        bool escape = Edge(keyboard != null && keyboard.escapeKey.isPressed, ref escapeHeld);
+        if (escape && Cursor.lockState == CursorLockMode.Locked)
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            HideMarkers();
+            return;
+        }
 
         // A re-lock click only recaptures input. It never picks up or drops food.
         if (!InputActive)

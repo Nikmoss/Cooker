@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 public class FoodInfo : MonoBehaviour
 {
-    bool visible = true;
+    bool visible = false;
     bool f1Held;
 
     void Update()

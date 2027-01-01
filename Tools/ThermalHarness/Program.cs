@@ -476,8 +476,45 @@ static class Program {
         Check(Math.Abs(energy()-before)<.025f&&insulated.core>58,"shell/core conduction conserves thermal energy without ambient losses");
     }
 
+    static void TutorialTests()
+    {
+        var tutorial = new TutorialProgress();
+        Check(tutorial.Visible && tutorial.Step==TutorialStep.Pickup && !tutorial.Completed,"tutorial starts visible at pickup");
+        Check(!tutorial.Observe(new TutorialObservation()) && tutorial.Step==TutorialStep.Pickup,"no milestone without action");
+        tutorial.Previous();
+        Check(!tutorial.Reviewing,"previous at first tip is a no-op");
+        Check(tutorial.Observe(new TutorialObservation { pickedFood=true }) && tutorial.Step==TutorialStep.SeasonSteak,"pickup advances to seasoning");
+        Check(tutorial.Observe(new TutorialObservation { steakSeasoned=true }) && tutorial.Step==TutorialStep.SearFirstFace,"seasoning advances to heat");
+        Check(tutorial.Observe(new TutorialObservation { firstSear=true }) && tutorial.Step==TutorialStep.SearSecondFace,"one sear advances to flip");
+        Check(!tutorial.Observe(new TutorialObservation { firstSear=true }),"one sear is insufficient for second face");
+        Check(tutorial.Observe(new TutorialObservation { bothSeared=true }) && tutorial.Step==TutorialStep.BasteAndRest,"second face advances to baste");
+        Check(tutorial.Observe(new TutorialObservation { steakRestingReady=true }) && tutorial.Step==TutorialStep.CutPotato,"rest advances to cutting");
+        tutorial.ToggleVisible();
+        Check(!tutorial.Visible && tutorial.Observe(new TutorialObservation { potatoCut=true }) && tutorial.Step==TutorialStep.FryPotato,"hidden coach continues following gameplay");
+        tutorial.ToggleVisible();
+        Check(tutorial.Visible,"coach can reopen");
+        Check(tutorial.Observe(new TutorialObservation { friesReady=true }) && tutorial.Step==TutorialStep.SeasonAndServe,"fries advance to serving");
+        tutorial.Previous();
+        Check(tutorial.Reviewing && tutorial.Step==TutorialStep.FryPotato && !tutorial.Observe(new TutorialObservation { friesReady=true }),"previous reviews old tip without auto-advance");
+        tutorial.Next();
+        Check(!tutorial.Reviewing && tutorial.Step==TutorialStep.SeasonAndServe,"next ends review");
+        tutorial.Next();
+        Check(tutorial.Step==TutorialStep.SeasonAndServe,"next at last tip cannot overflow");
+        Check(tutorial.Observe(new TutorialObservation { served=true }) && tutorial.Completed,"serving completes coach");
+        Check(!tutorial.Observe(new TutorialObservation { served=true }),"completed coach does not advance");
+        var skipped = new TutorialProgress();
+        skipped.Next();skipped.Next();
+        Check(skipped.Step==TutorialStep.SearFirstFace,"novice can skip tips without changing any cooking state");
+        Check(skipped.Observe(new TutorialObservation { served=true }) && skipped.Completed,"serving early exits coach without blocking");
+        var outOfOrder=new TutorialProgress();
+        outOfOrder.Observe(new TutorialObservation { steakCooking=true });
+        outOfOrder.Observe(new TutorialObservation { steakCooking=true });
+        Check(outOfOrder.Step==TutorialStep.SearFirstFace,"starting cooking before seasoning still advances optional hint");
+    }
+
     static void Main(string[] args){
         if(args.Length>0&&args[0]=="rest-trace"){RestTrace();return;}
+        TutorialTests();
         ServiceTests();
         CombinedMealTest();
         var mediumWell=Run("oil then butter",1f/60,68,76);

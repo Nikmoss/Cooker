@@ -9,6 +9,7 @@ public class Plate : MonoBehaviour
     // First ticket retains the original scene reference.
     public Order order;
     [SerializeField] Order[] followingOrders;
+    [SerializeField] bool teachFirstTicket = true;
     readonly List<Order> tickets = new();
     ServiceSession service;
     static ServiceSession pendingNext;
@@ -44,6 +45,12 @@ public class Plate : MonoBehaviour
 
         ClearContinuation();
         arrivalUntil = Time.unscaledTime + 1.5f;
+        if (teachFirstTicket && service.OrderIndex == 0)
+        {
+            var coach = GetComponent<KitchenTutorial>();
+            if (!coach) coach = gameObject.AddComponent<KitchenTutorial>();
+            coach.Initialize(this);
+        }
     }
 
     void Update()
