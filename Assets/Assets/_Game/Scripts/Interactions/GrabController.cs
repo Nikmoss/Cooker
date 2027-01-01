@@ -1,35 +1,92 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 public class GrabController : MonoBehaviour
 {
     [SerializeField] float lift = 0.2f;
     [SerializeField] float rotateSpeed = 0.4f;
     [SerializeField] float pointerSpeed = 1f;
+    [SerializeField, Min(0)] float gatherGap = 0.025f;
+
     Grabbable held;
     Vector2 pointer;
+    float dragPlaneY;
+    Vector3 pickupOffset;
+    bool leftHeld = true, rightHeld = true, qHeld = true, eHeld = true, fHeld = true;
     readonly List<(Transform t, Vector3 offset)> followers = new();
+    readonly List<(Transform t, Vector3 offset)> ordered = new();
+    readonly List<Placement> placements = new();
+    readonly List<LineRenderer> markers = new();
+    Material validMarker, invalidMarker;
+    Camera cam;
+    bool canDrop;
+    int screenWidth, screenHeight;
+
+    struct Placement
+    {
+        public Transform t;
+        public Vector3 position, center, half;
+        public Quaternion rotation;
+        public float ground;
+        public bool valid;
+    }
+
+    static readonly Vector3[] Axes =
+        { Vector3.forward, Vector3.back, Vector3.right, Vector3.left, Vector3.up, Vector3.down };
 
     public Vector2 Pointer => pointer;
     public bool Holding => held != null;
+    public int HeldCount => held == null ? 0 : followers.Count + 1;
+    public int PreviewCount => placements.Count;
+    public bool CanDrop => Holding && canDrop;
+    public bool InputActive => Cursor.lockState == CursorLockMode.Locked || Application.isBatchMode;
+
+    public bool TryGetPreviewPosition(int index, out Vector3 position)
+    {
+        if (index >= 0 && index < placements.Count)
+        {
+            position = placements[index].position;
+            return placements[index].valid;
+        }
+        position = Vector3.zero;
+        return false;
+    }
 
     void Start()
     {
-        pointer = new Vector2(Screen.width, Screen.height) * 0.5f;
+        cam = Camera.main;
+        screenWidth = Mathf.Max(1, Screen.width);
+        screenHeight = Mathf.Max(1, Screen.height);
+        pointer = new Vector2(screenWidth, screenHeight) * 0.5f;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
+    }
+
+    static bool Edge(bool pressed, ref bool heldLatch)
+    {
+        bool edge = pressed && !heldLatch;
+        heldLatch = pressed;
+        return edge;
     }
 
     void Update()
     {
         var mouse = Mouse.current;
+        var keyboard = Keyboard.current;
         if (mouse == null) return;
+        bool click = Edge(mouse.leftButton.isPressed, ref leftHeld);
+        bool turnStack = Edge(mouse.rightButton.isPressed, ref rightHeld);
+        bool q = Edge(keyboard != null && keyboard.qKey.isPressed, ref qHeld);
+        bool e = Edge(keyboard != null && keyboard.eKey.isPressed, ref eHeld);
+        bool flip = Edge(keyboard != null && keyboard.fKey.isPressed, ref fHeld);
 
-        // μετά από Esc, ένα κλικ ξανακλειδώνει
-        if (Cursor.lockState != CursorLockMode.Locked)
+        // A re-lock click only recaptures input. It never picks up or drops food.
+        if (!InputActive)
         {
-            if (mouse.leftButton.wasPressedThisFrame)
+            HideMarkers();
+            if (click)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
@@ -37,68 +94,107 @@ public class GrabController : MonoBehaviour
             return;
         }
 
-        var cam = Camera.main;
+        if (!cam) cam = Camera.main;
+        if (!cam) return;
+        if (screenWidth != Screen.width || screenHeight != Screen.height)
+        {
+            pointer.x *= Screen.width / (float)screenWidth;
+            pointer.y *= Screen.height / (float)screenHeight;
+            screenWidth = Mathf.Max(1, Screen.width);
+            screenHeight = Mathf.Max(1, Screen.height);
+        }
         Vector2 delta = mouse.delta.ReadValue();
 
-        if (held != null)
+        bool freeRotate = Holding && followers.Count == 0 && mouse.rightButton.isPressed;
+        if (!freeRotate)
         {
-            float scroll = mouse.scroll.ReadValue().y;
-            if (scroll != 0)
-                lift = Mathf.Clamp(lift + Mathf.Sign(scroll) * 0.03f, 0.05f, 0.6f);
-
-            // στοίβα: 90 μοίρες οριζόντια ανά κλικ
-            if (followers.Count > 0 && mouse.rightButton.wasPressedThisFrame)
-                TurnStack();
-
-            // ένα κομμάτι: ελεύθερη περιστροφή
-            if (followers.Count == 0 && mouse.rightButton.isPressed)
-            {
-                Transform h = held.transform;
-                Vector3 center = held.GetComponent<Renderer>().bounds.center;
-                h.RotateAround(center, cam.transform.up, -delta.x * rotateSpeed);
-                h.RotateAround(center, cam.transform.right, delta.y * rotateSpeed);
-                return;
-            }
+            // Resolution-independent sensitivity; avoid placing the virtual
+            // pointer one pixel outside the usable view.
+            pointer += delta * pointerSpeed * (screenHeight / 1080f);
+            pointer.x = Mathf.Clamp(pointer.x, 0, screenWidth - 1);
+            pointer.y = Mathf.Clamp(pointer.y, 0, screenHeight - 1);
         }
+        Ray ray = cam.ScreenPointToRay(pointer);
 
-        pointer += delta * pointerSpeed;
-        pointer.x = Mathf.Clamp(pointer.x, 0, Screen.width);
-        pointer.y = Mathf.Clamp(pointer.y, 0, Screen.height);
-
-        if (!Physics.Raycast(cam.ScreenPointToRay(pointer), out RaycastHit hit)) return;
-        bool click = mouse.leftButton.wasPressedThisFrame;
-
-        if (held == null)
+        if (!Holding)
         {
-            if (click && hit.collider.TryGetComponent(out Grabbable g))
+            if (click && Physics.Raycast(ray, out RaycastHit hit) &&
+                hit.collider.TryGetComponent(out Grabbable item))
             {
-                held = g;
-                held.GetComponent<Collider>().enabled = false;
-                if (Keyboard.current.leftShiftKey.isPressed) Gather(g);
+                bool group = keyboard != null &&
+                    (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+                TryPickup(item, group);
             }
             return;
         }
 
-        held.transform.position = hit.point + Vector3.up * lift;
-        foreach (var f in followers) f.t.position = held.transform.position + f.offset;
-        if (click) Drop(hit.point);
-    }
+        float scroll = mouse.scroll.ReadValue().y;
+        if (scroll != 0)
+            lift = Mathf.Clamp(lift + Mathf.Sign(scroll) * .03f, .05f, .6f);
 
-    void OnGUI()
-    {
-        GUI.DrawTexture(new Rect(pointer.x - 4, Screen.height - pointer.y - 4, 8, 8),
-                        Texture2D.whiteTexture);
-    }
-
-    void TurnStack()
-    {
-        Quaternion turn = Quaternion.Euler(0, 90, 0);
-        held.transform.rotation = turn * held.transform.rotation;
-        for (int i = 0; i < followers.Count; i++)
+        if (followers.Count > 0 && turnStack) TurnStack();
+        if (q) TurnHeld(-90f);
+        if (e) TurnHeld(90f);
+        if (flip && followers.Count == 0)
+            held.transform.rotation = Quaternion.AngleAxis(180f, Vector3.right) *
+                                      NearestOrthogonal(held.transform.rotation);
+        if (freeRotate && delta.sqrMagnitude > 0)
         {
-            followers[i].t.rotation = turn * followers[i].t.rotation;
-            followers[i] = (followers[i].t, turn * followers[i].offset);
+            Transform h = held.transform;
+            // Rotate the root around its existing pivot, so rotation does not
+            // move the drag anchor on the counter.
+            h.rotation = Quaternion.AngleAxis(-delta.x * rotateSpeed, cam.transform.up) * h.rotation;
+            h.rotation = Quaternion.AngleAxis(delta.y * rotateSpeed, cam.transform.right) * h.rotation;
         }
+
+        if (!PointOnPlane(ray, dragPlaneY, out Vector3 point))
+        {
+            canDrop = false;
+            HideMarkers();
+            return;
+        }
+        point += pickupOffset;
+        BuildPlan(point);
+        MoveHeldAbovePlan(point);
+        ShowMarkers();
+        if (click && canDrop && !freeRotate) CommitPlacement();
+    }
+
+    // Same pickup path used by the mouse and the playtest harness.
+    public bool TryPickup(Grabbable item, bool group)
+    {
+        if (held || !item) return false;
+        Collider col = item.GetComponent<Collider>();
+        Renderer rend = item.GetComponent<Renderer>();
+        if (!col || !col.enabled || !rend) return false;
+        held = item;
+        followers.Clear();
+        placements.Clear();
+        canDrop = false;
+        dragPlaneY = rend.bounds.min.y;
+        pickupOffset = Vector3.zero;
+        if (!cam) cam = Camera.main;
+        if (cam && PointOnPlane(cam.ScreenPointToRay(pointer), dragPlaneY, out Vector3 p))
+        {
+            pickupOffset = item.transform.position - p;
+            pickupOffset.y = 0;
+        }
+        col.enabled = false;
+        if (group) Gather(item);
+        Physics.SyncTransforms();
+        return true;
+    }
+
+    static bool PointOnPlane(Ray ray, float height, out Vector3 point)
+    {
+        var plane = new Plane(Vector3.up, new Vector3(0, height, 0));
+        if (plane.Raycast(ray, out float distance))
+        {
+            point = ray.GetPoint(distance);
+            return true;
+        }
+        point = Vector3.zero;
+        return false;
     }
 
     void Gather(Grabbable leader)
@@ -106,17 +202,16 @@ public class GrabController : MonoBehaviour
         if (!leader.TryGetComponent(out FoodState first)) return;
         var queue = new Queue<FoodState>();
         queue.Enqueue(first);
-
         while (queue.Count > 0)
         {
             Bounds b = queue.Dequeue().GetComponent<Renderer>().bounds;
-            b.Expand(0.05f);
+            b.Expand(gatherGap * 2f);
             foreach (var other in FoodState.All)
             {
+                if (!other || other.data != first.data) continue;
                 var col = other.GetComponent<Collider>();
-                if (!col.enabled || other.data != first.data ||
-                    !b.Intersects(other.GetComponent<Renderer>().bounds)) continue;
-
+                var rend = other.GetComponent<Renderer>();
+                if (!col || !col.enabled || !rend || !b.Intersects(rend.bounds)) continue;
                 col.enabled = false;
                 followers.Add((other.transform, other.transform.position - leader.transform.position));
                 queue.Enqueue(other);
@@ -124,44 +219,265 @@ public class GrabController : MonoBehaviour
         }
     }
 
-    void Drop(Vector3 point)
-    {
-        bool single = followers.Count == 0;
-        var all = new List<(Transform t, Vector3 offset)>(followers) { (held.transform, Vector3.zero) };
-        all.Sort((a, b) => a.t.position.y.CompareTo(b.t.position.y)); // πρώτα τα χαμηλά
+    void TurnStack() => TurnHeld(90f);
 
-        foreach (var item in all)
+    void TurnHeld(float degrees)
+    {
+        Quaternion turn = Quaternion.AngleAxis(degrees, Vector3.up);
+        held.transform.rotation = turn * NearestOrthogonal(held.transform.rotation);
+        for (int i = 0; i < followers.Count; i++)
         {
-            if (single) Straighten(item.t);
-            Rest(item.t, point + item.offset);
+            followers[i].t.rotation = turn * NearestOrthogonal(followers[i].t.rotation);
+            followers[i] = (followers[i].t, turn * followers[i].offset);
+        }
+    }
+
+    // Euler-angle rounding is not equivalent to the closest cube orientation.
+    // Choose among the 24 orthogonal orientations instead.
+    public static Quaternion NearestOrthogonal(Quaternion rotation)
+    {
+        Quaternion best = Quaternion.identity;
+        float score = -1;
+        foreach (Vector3 forward in Axes)
+        foreach (Vector3 up in Axes)
+        {
+            if (Mathf.Abs(Vector3.Dot(forward, up)) > .1f) continue;
+            Quaternion candidate = Quaternion.LookRotation(forward, up);
+            float similarity = Mathf.Abs(Quaternion.Dot(candidate, rotation));
+            if (similarity > score)
+            {
+                score = similarity;
+                best = candidate;
+            }
+        }
+        return best;
+    }
+
+    void BuildPlan(Vector3 target)
+    {
+        placements.Clear();
+        ordered.Clear();
+        if (!Holding) { canDrop = false; return; }
+        ordered.Add((held.transform, Vector3.zero));
+        ordered.AddRange(followers);
+        // Stable low-to-high order. When heights match, sort by footprint
+        // position rather than creation order.
+        ordered.Sort((a, b) =>
+        {
+            int order = a.offset.y.CompareTo(b.offset.y);
+            if (order != 0) return order;
+            order = a.offset.x.CompareTo(b.offset.x);
+            if (order != 0) return order;
+            order = a.offset.z.CompareTo(b.offset.z);
+            return order != 0 ? order : a.t.GetInstanceID().CompareTo(b.t.GetInstanceID());
+        });
+
+        Physics.SyncTransforms();
+        canDrop = true;
+        foreach (var item in ordered)
+        {
+            Placement p = PlanSingle(item.t, target + item.offset, NearestOrthogonal(item.t.rotation), placements);
+            placements.Add(p);
+            canDrop &= p.valid;
+        }
+    }
+
+    static Vector3 Abs(Vector3 v) =>
+        new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
+
+    Placement PlanSingle(Transform t, Vector3 target, Quaternion rotation, List<Placement> prior)
+    {
+        // Root mesh is the unchanged simulation proxy. Compute the footprint
+        // at the exact snapped orientation without temporarily moving it.
+        Renderer rend = t.GetComponent<Renderer>();
+        Bounds local = rend.localBounds;
+        Vector3 scale = Abs(t.lossyScale);
+        Vector3 extent = Vector3.Scale(local.extents, scale);
+        Vector3 half = Abs(rotation * new Vector3(extent.x, 0, 0)) +
+                       Abs(rotation * new Vector3(0, extent.y, 0)) +
+                       Abs(rotation * new Vector3(0, 0, extent.z));
+        Vector3 offset = rotation * Vector3.Scale(local.center, scale);
+        Vector3 center = new Vector3(target.x + offset.x, 2.5f, target.z + offset.z);
+        Vector3 box = new Vector3(Mathf.Max(.001f, half.x * .98f), .001f,
+                                  Mathf.Max(.001f, half.z * .98f));
+
+        // A centered support ray rejects entirely off-counter drops; the box
+        // cast catches a real overlapping stack or vessel underneath the footprint.
+        bool middle = Physics.Raycast(center, Vector3.down, out RaycastHit middleHit, 5f, ~0,
+                                      QueryTriggerInteraction.Ignore);
+        bool support = Physics.BoxCast(center, box, Vector3.down, out RaycastHit hit,
+                                       Quaternion.identity, 5f, ~0, QueryTriggerInteraction.Ignore);
+        bool valid = middle && support;
+        float ground = valid ? Mathf.Max(middleHit.point.y, hit.point.y) : dragPlaneY;
+
+        if (valid && prior != null)
+        {
+            // Physics cannot see held followers (their colliders are disabled).
+            // Include previously planned group members as virtual supports.
+            foreach (var other in prior)
+            {
+                if (!other.valid) continue;
+                bool overlaps = Mathf.Abs(center.x - other.center.x) < (half.x + other.half.x) * .98f &&
+                                Mathf.Abs(center.z - other.center.z) < (half.z + other.half.z) * .98f;
+                if (overlaps) ground = Mathf.Max(ground, other.center.y + other.half.y);
+            }
         }
 
-        followers.Clear();
-        held = null;
+        Vector3 position = new Vector3(target.x, ground + half.y - offset.y, target.z);
+        return new Placement { t = t, position = position, center = position + offset,
+            half = half, rotation = rotation, ground = ground, valid = valid };
     }
 
-    void Straighten(Transform t)
+    void MoveHeldAbovePlan(Vector3 point)
     {
-        Vector3 e = t.eulerAngles;
-        t.rotation = Quaternion.Euler(Mathf.Round(e.x / 90) * 90,
-                                      Mathf.Round(e.y / 90) * 90,
-                                      Mathf.Round(e.z / 90) * 90);
+        float y = dragPlaneY;
+        for (int i = 0; i < placements.Count; i++)
+            y = Mathf.Max(y, placements[i].position.y - ordered[i].offset.y);
+        held.transform.position = new Vector3(point.x, y + lift, point.z);
+        foreach (var f in followers)
+            if (f.t) f.t.position = held.transform.position + f.offset;
     }
 
+    // Programmatic placement uses the same planner as the rendered marker.
+    public bool TryPlaceAt(Vector3 point)
+    {
+        if (!Holding) return false;
+        BuildPlan(point);
+        if (!canDrop) { ShowMarkers(); return false; }
+        CommitPlacement();
+        return true;
+    }
+
+    void CommitPlacement()
+    {
+        // Commit the exact poses already approved and previewed this frame.
+        foreach (var p in placements)
+        {
+            p.t.SetPositionAndRotation(p.position, p.rotation);
+            p.t.GetComponent<Collider>().enabled = true;
+        }
+        Physics.SyncTransforms();
+        held = null;
+        followers.Clear();
+        ordered.Clear();
+        placements.Clear();
+        canDrop = false;
+        HideMarkers();
+    }
+
+    // Single-item placement entry retained for testing/interactions which
+    // already use Rest. It shares the same support and rotated footprint rules.
     void Rest(Transform t, Vector3 target)
     {
-        Renderer rend = t.GetComponent<Renderer>();
-        Vector3 half = rend.bounds.extents;
-        float bottom = t.position.y - rend.bounds.min.y;
+        Collider col = t.GetComponent<Collider>();
+        bool previous = col.enabled;
+        col.enabled = false;
+        Physics.SyncTransforms();
+        Placement p = PlanSingle(t, target, NearestOrthogonal(t.rotation), null);
+        if (p.valid)
+        {
+            t.SetPositionAndRotation(p.position, p.rotation);
+            col.enabled = true;
+            Physics.SyncTransforms();
+        }
+        else col.enabled = previous;
+    }
 
-        Vector3 from = new Vector3(target.x, 2f, target.z);
-        Vector3 box = new Vector3(half.x * 0.98f, 0.001f, half.z * 0.98f);
-        float ground = Physics.BoxCast(from, box, Vector3.down, out RaycastHit hit,
-                                       Quaternion.identity, 5f)
-            ? hit.point.y : 0.05f;
+    void MakeMarkerMaterials()
+    {
+        if (validMarker) return;
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (!shader) shader = Shader.Find("Sprites/Default");
+        validMarker = new Material(shader);
+        invalidMarker = new Material(shader);
+        Color yes = new Color(.15f,.95f,.72f,1);
+        Color no = new Color(1f,.26f,.22f,1);
+        validMarker.color = yes;
+        invalidMarker.color = no;
+        if (validMarker.HasProperty("_BaseColor")) validMarker.SetColor("_BaseColor", yes);
+        if (invalidMarker.HasProperty("_BaseColor")) invalidMarker.SetColor("_BaseColor", no);
+    }
 
-        t.position = new Vector3(target.x, ground + bottom, target.z);
-        t.GetComponent<Collider>().enabled = true;
-        Physics.SyncTransforms(); // για να το δει το επόμενο κομμάτι
+    void ShowMarkers()
+    {
+        if (placements.Count == 0) { HideMarkers(); return; }
+        MakeMarkerMaterials();
+        while (markers.Count < placements.Count)
+        {
+            var obj = new GameObject("Placement footprint");
+            obj.transform.SetParent(transform, false);
+            var line = obj.AddComponent<LineRenderer>();
+            line.useWorldSpace = true;
+            line.loop = true;
+            line.positionCount = 4;
+            line.startWidth = line.endWidth = .004f;
+            line.shadowCastingMode = ShadowCastingMode.Off;
+            line.receiveShadows = false;
+            markers.Add(line);
+        }
+        for (int i = 0; i < markers.Count; i++)
+        {
+            var line = markers[i];
+            line.enabled = i < placements.Count;
+            if (!line.enabled) continue;
+            Placement p = placements[i];
+            float height = p.ground + .005f;
+            // Project onto the liquid surface when the actual landing floor
+            // is submerged, so the exact X/Z footprint remains visible.
+            foreach (var pan in Pan.All)
+            {
+                if (!pan) continue;
+                Vector3 local = pan.transform.InverseTransformPoint(p.center);
+                if (local.x * local.x + local.z * local.z < .25f &&
+                    pan.LiquidSurfaceY > height)
+                    height = pan.LiquidSurfaceY + .005f;
+            }
+            line.sharedMaterial = canDrop ? validMarker : invalidMarker;
+            Vector3 c = new Vector3(p.center.x, height, p.center.z);
+            line.SetPosition(0, c + new Vector3(-p.half.x, 0, -p.half.z));
+            line.SetPosition(1, c + new Vector3(-p.half.x, 0, p.half.z));
+            line.SetPosition(2, c + new Vector3(p.half.x, 0, p.half.z));
+            line.SetPosition(3, c + new Vector3(p.half.x, 0, -p.half.z));
+        }
+    }
+
+    void HideMarkers()
+    {
+        foreach (var marker in markers) if (marker) marker.enabled = false;
+    }
+
+    void OnGUI()
+    {
+        if (!InputActive) return;
+        Color old = GUI.color;
+        if (Holding) GUI.color = CanDrop ? new Color(.15f,.95f,.72f) : new Color(1f,.35f,.3f);
+        GUI.DrawTexture(new Rect(pointer.x - 4, Screen.height - pointer.y - 4, 8, 8),
+                        Texture2D.whiteTexture);
+        GUI.color = old;
+        GUI.Label(new Rect(10, Screen.height - 30, Screen.width-20, 25), Holding
+            ? $"Holding {HeldCount} | LMB drop  ·  RMB rotate  ·  Q/E turn  ·  F flip  ·  Wheel height{(CanDrop ? "" : "  |  Move over a support")}"
+            : "LMB pick up  ·  Shift+LMB gather  ·  C cut  ·  R change cut direction");
+    }
+
+    void OnDisable()
+    {
+        HideMarkers();
+        if (held)
+        {
+            var col = held.GetComponent<Collider>();
+            if (col) col.enabled = true;
+            foreach (var f in followers)
+                if (f.t && f.t.TryGetComponent<Collider>(out var c)) c.enabled = true;
+        }
+        held = null;
+        followers.Clear();
+        placements.Clear();
+        canDrop = false;
+    }
+
+    void OnDestroy()
+    {
+        if (validMarker) Destroy(validMarker);
+        if (invalidMarker) Destroy(invalidMarker);
     }
 }
