@@ -10,7 +10,7 @@ Source branches: `fix/cooker-foundation` (fa9570a) and `testing-speeds` (1fb0728
 - Food off the pan cools every face; visual colour now uses its own face temperature. Cut pieces inherit face temperatures and their new cut face starts at core temp.
 
 ## Measured C# simulation
-The actual source files were compiled against a deterministic geometry/input/time harness (Tools/ThermalHarness), not the Unity Editor. Idealised contact and preheated pan, no real player/input overhead. Timings are game seconds, not real-world food advice.
+The first test compiled the actual source files against a deterministic geometry/input/time harness (Tools/ThermalHarness). A separate real Unity validation followed, documented below. Idealised contact and preheated pan, no real player/input overhead. Timings are game seconds, not real-world food advice.
 
 | Scenario | First face | Second face fully seared | Finish at core 58°C | Result |
 |---|---:|---:|---:|---|
@@ -34,4 +34,23 @@ Regression checks passed at simulated 30/60/120 FPS: normal meal, B without butt
 5. Cut fries, test water and oil separately, and test plate quantity/stacking and off-pan cooling. For actual plating, season according to order (thermal harness does not assess seasoning).
 6. Confirm Windows Build Profiles starts in Kitchen. Do not merge to main before successful real Unity validation.
 
-A separately connected Unity-equipped desktop may be needed for Play Mode. Compilation in the harness is not evidence that project import, real physics/rendering, or Windows build pass.
+The headless Unity runtime validation now passes the cases recorded below. A visual/manual mouse test and standalone Windows build remain to be tested.
+
+## Real Unity Play Mode validation — 1 Jan 2027
+
+Validated both source branch `testing-speeds` (1fb0728) and integrated merge `e73ada9` on Unity 6000.3.19f1, on a separate local checkout of the actual Kitchen scene. Used production Pan/FoodState/CookingRules and the actual GrabController.Rest physics placement; temporary runtime keyboard driver injected B before Pan.Update. The original user checkout and its uncommitted settings change were preserved.
+
+| Actual Unity scenario | Measured result |
+|---|---|
+| testing-speeds, sear then passive butter | 163.10s, core 58.01°C, crust 0.990/0.603 — pass |
+| Combined, dry sear faces then active B | 157.70s, core 58.07°C, crust 1.013/0.603 — pass |
+| Combined, butter without B | 173.60s — pass |
+| Combined, dry pan holding B | 236.70s, core 58.01°C, B inactive — pass |
+| Combined, premature butter + B | 74.10s, core 75.04°C, crust 0.133/0 — fails order as intended |
+| Direct fries | 28.30s, core 100°C, crust 0.502 — pass |
+| Boil then fry | 23.00s to 88.03°C + 31.60s to crust 0.500 / core 100°C — pass |
+| Incompatible butter in water | Original solid 100g preserved, pot butter 0g — pass |
+| Plate support, 10s rest | OnPlate true, core 59.37°C, mean surface 54.31°C — pass |
+| Backspace reset | Scene reloaded; fresh steak and pan — pass |
+
+Unity imported and compiled both checkouts. **Zero captured runtime errors in the final integrated run.** A first synthetic keyboard test sent B at the wrong stage of the Editor loop, so the active-basting case was rerun with the actual runtime input driver; it then matched the numerical harness. The real Unity test used a 0.1s game timestep with scripted placements, not a visual/manual mouse playtest. Rendering/UI feel, physical keyboard/manual control and standalone Windows build remain unverified. No changes were made to main or either source branch.
