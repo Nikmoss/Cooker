@@ -17,6 +17,7 @@ Assertions:
 - Cooling outside the pan and 30/60/120 FPS agreement.
 - A 2.5 × 2.5 × 10 cm cut fry reaches the order in oil; water alone does not brown; boiling then frying also works.
 - Actual-cut dimensions from the Kitchen (6×12×6 cm and 3×12×3 cm) heat their cores gradually while retaining a valid golden-crust window.
-- An incompatible oil pan does not consume solid butter.
+- Oil accepts melted butter without losing mass; mixed shallow fat can be used for basting.
+- Liquid layers, capacity, temperature mixing, evaporation accounting, cold/hot reaction, and three heat levels preserve gameplay invariants.
 
 The harness is outside Assets so it is not included in the Unity player or Editor assemblies.

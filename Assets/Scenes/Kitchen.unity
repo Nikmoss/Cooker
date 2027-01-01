@@ -156,8 +156,10 @@ MonoBehaviour:
   temperature: 100
   on: 0
   key: 24
+  heatLevel: 2
   liquid: {fileID: 11400000, guid: f5ad4b7aaf50e1f42845ed3b7490428f, type: 2}
   level: 0.05
+  maxLiquidLevel: 0.22
   butterLiquid: {fileID: 11400000, guid: 757d72ed034ad4347bf5d4005089039f, type: 2}
   butterAmount: 0
   oilLiquid: {fileID: 11400000, guid: 79f04f1093f343247b5eb01c5c226ecb, type: 2}
@@ -170,6 +172,9 @@ MonoBehaviour:
   bastingCrustMultiplier: 0.15
   bastingSurfaceMultiplier: 0.35
   minBastingButter: 5
+  panThermalMass: 250
+  ordinaryEvaporationRate: 0.35
+  hotFatEvaporationRate: 7
 --- !u!64 &72068641
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -5510,8 +5515,10 @@ MonoBehaviour:
   temperature: 100
   on: 0
   key: 22
+  heatLevel: 2
   liquid: {fileID: 0}
   level: 0
+  maxLiquidLevel: 0.22
   butterLiquid: {fileID: 11400000, guid: 757d72ed034ad4347bf5d4005089039f, type: 2}
   butterAmount: 0
   oilLiquid: {fileID: 11400000, guid: 79f04f1093f343247b5eb01c5c226ecb, type: 2}
@@ -5524,6 +5531,9 @@ MonoBehaviour:
   bastingCrustMultiplier: 0.15
   bastingSurfaceMultiplier: 0.35
   minBastingButter: 5
+  panThermalMass: 250
+  ordinaryEvaporationRate: 0.35
+  hotFatEvaporationRate: 7
 --- !u!64 &546071983
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -6559,8 +6569,10 @@ MonoBehaviour:
   temperature: 100
   on: 0
   key: 25
+  heatLevel: 2
   liquid: {fileID: 11400000, guid: 79f04f1093f343247b5eb01c5c226ecb, type: 2}
   level: 0.18
+  maxLiquidLevel: 0.22
   butterLiquid: {fileID: 11400000, guid: 757d72ed034ad4347bf5d4005089039f, type: 2}
   butterAmount: 0
   oilLiquid: {fileID: 11400000, guid: 79f04f1093f343247b5eb01c5c226ecb, type: 2}
@@ -6573,6 +6585,9 @@ MonoBehaviour:
   bastingCrustMultiplier: 0.15
   bastingSurfaceMultiplier: 0.35
   minBastingButter: 5
+  panThermalMass: 250
+  ordinaryEvaporationRate: 0.35
+  hotFatEvaporationRate: 7
 --- !u!64 &1425255438
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -6793,6 +6808,7 @@ GameObject:
   - component: {fileID: 1469512907}
   - component: {fileID: 1469512908}
   - component: {fileID: 1469512909}
+  - component: {fileID: 1469512910}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -6869,6 +6885,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 122a636616d9de345b33a7a5d46ea894, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::Restart
+--- !u!114 &1469512910
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1469512904}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2fb118dd896f420fb08572e74412a92f, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::KitchenLiquidSupplies
+  oil: {fileID: 11400000, guid: 79f04f1093f343247b5eb01c5c226ecb, type: 2}
+  water: {fileID: 11400000, guid: f5ad4b7aaf50e1f42845ed3b7490428f, type: 2}
+  oilPosition: {x: 0.75, y: 0.12, z: -0.42}
+  waterPosition: {x: 0.9, y: 0.12, z: -0.42}
+  supplyGrams: 500
 --- !u!1 &1573365554
 GameObject:
   m_ObjectHideFlags: 0

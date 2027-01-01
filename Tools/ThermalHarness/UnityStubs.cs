@@ -26,6 +26,7 @@ namespace UnityEngine {
         internal readonly List<Component> Components=new();
         public readonly Transform transform=new();
         public GameObject(){transform.gameObject=this;}
+        public bool activeSelf=true; public void SetActive(bool active){activeSelf=active;}
         public T Add<T>(T c) where T:Component {c.gameObject=this; Components.Add(c);return c;}
         public T GetComponent<T>() where T:Component=>Components.OfType<T>().FirstOrDefault();
         public static GameObject CreatePrimitive(PrimitiveType p){var g=new GameObject();g.Add(new Renderer());g.Add(new Collider());return g;}
@@ -54,9 +55,10 @@ namespace UnityEngine {
     public struct Vector2{public float x,y;public Vector2(float x,float y){this.x=x;this.y=y;}public float magnitude=>MathF.Sqrt(x*x+y*y);}
     public struct Bounds{public Vector3 min,max,center; public Bounds(Vector3 c,Vector3 s){center=c;min=c-s*.5f;max=c+s*.5f;}}
     public class Collider:Component{public bool enabled=true; public Bounds bounds=>new(transform.position,transform.lossyScale);}
-    public class Renderer:Component{public Bounds bounds=>new(transform.position,transform.lossyScale);public Material sharedMaterial;}
-    public class Material:Object{}
-    public struct Color{public Color(float r,float g,float b,float a=1){}public static Color white=>new(1,1,1);}
+    public class Renderer:Component{public Bounds bounds=>new(transform.position,transform.lossyScale);public Material sharedMaterial;public void SetPropertyBlock(MaterialPropertyBlock block){}}
+    public class Material:Object{public bool HasProperty(string name)=>true;public Color GetColor(string name)=>Color.white;}
+    public class MaterialPropertyBlock{public void SetColor(string name,Color color){}}
+    public struct Color{public Color(float r,float g,float b,float a=1){}public static Color white=>new(1,1,1);public static Color Lerp(Color a,Color b,float t)=>a;}
     public static class Mathf{
         public static float Min(params float[] values)=>values.Min();public static float Max(float a,float b)=>MathF.Max(a,b);public static float Min(float a,float b)=>MathF.Min(a,b);public static float Abs(float a)=>MathF.Abs(a);public static float Pow(float a,float b)=>MathF.Pow(a,b);public static float Exp(float a)=>MathF.Exp(a);
         public static float Clamp01(float a)=>Math.Clamp(a,0,1);public static float InverseLerp(float a,float b,float v)=>a==b?0:Clamp01((v-a)/(b-a));
@@ -69,7 +71,7 @@ namespace UnityEngine {
 }
 namespace UnityEngine.Serialization{public class FormerlySerializedAsAttribute:Attribute{public FormerlySerializedAsAttribute(string s){}}}
 namespace UnityEngine.InputSystem{
-    public enum Key{H,J,K,B}
+    public enum Key{H,J,K,B,LeftShift,RightShift}
     public class KeyControl{public bool wasPressedThisFrame;public bool isPressed;}
-    public class Keyboard{public static Keyboard current=new();readonly Dictionary<Key,KeyControl> keys=new();public KeyControl this[Key k]=>keys.TryGetValue(k,out var v)?v:keys[k]=new();public KeyControl bKey=>this[Key.B];}
+    public class Keyboard{public static Keyboard current=new();readonly Dictionary<Key,KeyControl> keys=new();public KeyControl this[Key k]=>keys.TryGetValue(k,out var v)?v:keys[k]=new();public KeyControl bKey=>this[Key.B];public KeyControl leftShiftKey=>this[Key.LeftShift];public KeyControl rightShiftKey=>this[Key.RightShift];}
 }

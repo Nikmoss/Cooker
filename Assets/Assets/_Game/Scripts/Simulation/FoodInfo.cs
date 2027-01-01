@@ -4,7 +4,7 @@ public class FoodInfo : MonoBehaviour
 {
     void OnGUI()
     {
-        int y = 35;
+        int y = 60;
         foreach (var f in FoodState.All)
         {
             int s = f.DownSide();

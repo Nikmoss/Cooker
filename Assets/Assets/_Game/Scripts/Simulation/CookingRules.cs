@@ -14,21 +14,26 @@ public class HeatRule : ICookingRule
         float thick = Mathf.Max(0.02f, Mathf.Min(s.x, s.y, s.z));
 
         float totalTemp = 0f;
+        float coreLimit = float.PositiveInfinity;
+        bool liquidContact = false;
 
         for (int i = 0; i < 6; i++)
         {
-            bool touching = p.Touches(f, i);
+            LiquidData contact = p.LiquidAtSide(f, i);
+            if (contact != null)
+            {
+                liquidContact = true;
+                coreLimit = Mathf.Min(coreLimit, p.ContactCoreTemperatureLimit(contact));
+            }
+
+            bool touching = contact != null || p.Touches(f, i);
             bool basted = !touching && p.BastesSide(f, i);
             if (touching || basted)
             {
-                float transfer = basted
-                    ? 0.65f * p.liquid.heatTransfer
-                    : p.Submerged(f, i) && p.liquid != null
-                        ? p.liquid.heatTransfer
-                        : 1f;
+                float transfer = basted ? 0.65f * p.FatHeatTransfer : p.LiquidHeatTransfer(contact);
 
                 float k = 0.08f / thick * transfer;
-                float target = basted ? Mathf.Min(p.temperature, 160f) : p.temperature;
+                float target = basted ? Mathf.Min(p.temperature, 160f) : p.LiquidTemperature(contact);
 
                 f.surfaceTemp[i] +=
                     (target - f.surfaceTemp[i]) *
@@ -50,7 +55,7 @@ public class HeatRule : ICookingRule
 
         if (p.IsBastingFood(f))
             coreRate = p.bastingCoreRate;
-        else if (p.liquid != null)
+        else if (liquidContact)
             coreRate = p.liquidCoreRate;
         else
             coreRate = p.dryCoreRate;
@@ -59,9 +64,7 @@ public class HeatRule : ICookingRule
 
         // A wet core approaches its liquid's limit, instead of heating toward
         // hot oil and then being abruptly clamped to 100°C.
-        float coreTarget = f.temperature;
-        if (p.liquid != null && p.liquid.limitsCoreTemperature)
-            coreTarget = Mathf.Min(coreTarget, p.liquid.coreTemperatureLimit);
+        float coreTarget = Mathf.Min(f.temperature, coreLimit);
 
         f.core += (coreTarget - f.core) *
                   Mathf.Min(1f, coreTransfer * dt);
@@ -74,9 +77,8 @@ public class EvaporationRule : ICookingRule
     {
         for (int i = 0; i < 6; i++)
         {
-            if (p.Submerged(f, i) &&
-                p.liquid != null &&
-                p.liquid.keepsWet)
+            LiquidData contact = p.LiquidAtSide(f, i);
+            if (contact != null && contact.keepsWet)
             {
                 f.moisture[i] = 1f;
             }
@@ -208,9 +210,10 @@ public class MeltRule : ICookingRule
 
         if (melted <= 0) return;
 
-        // Αφαιρούμε μόνο ποσότητα που δέχτηκε πραγματικά το σκεύος.
-        if (!p.TryAddMeltedIngredient(melted, f.data)) return;
-        f.amount -= melted;
+        // A full vessel only accepts the actual available capacity.
+        float accepted = p.AddMeltedIngredient(melted, f.data, f.temperature, f.transform.position);
+        if (accepted <= 0f) return;
+        f.amount -= accepted;
 
         Renderer r = f.GetComponent<Renderer>();
 

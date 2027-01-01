@@ -10,18 +10,31 @@ static class Program {
     static MethodInfo foodLate=typeof(FoodState).GetMethod("LateUpdate",BindingFlags.Instance|BindingFlags.NonPublic);
     static Pan pan; static FoodState steak,butter;
     static LiquidData butterL=new(){liquidName="Butter",maxTemp=180,heatTransfer=1.5f,keepsWet=false};
+    static LiquidData oilL=new(){liquidName="Oil",maxTemp=180,heatTransfer=2,keepsWet=false,limitsCoreTemperature=true,coreTemperatureLimit=100};
+    static LiquidData waterL=new(){liquidName="Water",maxTemp=100,heatTransfer=3,keepsWet=true,limitsCoreTemperature=true,coreTemperatureLimit=100};
     static IngredientData steakD=new(){water=.7f,fat=.1f,protein=.2f,sugar=0};
     static IngredientData butterD=new(){water=.16f,fat=.82f,protein=.01f,sugar=.01f,canMelt=true,meltingTemperature=30,meltingRate=5,meltedLiquid=butterL,liquidLevelPer100g=.01f};
     static void SetFloat(Pan p,string field,float value){typeof(Pan).GetField(field)?.SetValue(p,value);}
     static void Init(float step=1/60f){
         dt=step; t=0;FoodState.All.Clear();Time.frameCount=0;Keyboard.current[Key.B].isPressed=false;
-        var g=new GameObject();pan=g.Add(new Pan());g.transform.position=new(0,.07f,0);g.transform.localScale=new(.5f,.02f,.5f);
-        pan.temperature=200;pan.on=true;pan.level=0;pan.butterLiquid=butterL;
+        pan=NewPan(null,0f,200f);
+
         SetFloat(pan,"dryCoreRate",.0008f);SetFloat(pan,"liquidCoreRate",.0025f);SetFloat(pan,"bastingCoreRate",.004f);
         SetFloat(pan,"bastingCrustMultiplier",.15f);SetFloat(pan,"bastingSurfaceMultiplier",.35f);
         // Optional candidate tuning overrides.
         foreach(var f in typeof(Pan).GetFields())if(f.FieldType==typeof(float)&&Environment.GetEnvironmentVariable(f.Name) is string s&&float.TryParse(s,out float v))f.SetValue(pan,v);
         steak=Food(steakD,350,new(.25f,.08f,.15f),-.03f);butter=null;
+    }
+    static Pan NewPan(LiquidData initial,float depth,float temp)
+    {
+        var g=new GameObject();
+        var p=g.Add(new Pan());
+        g.transform.position=new(0,.07f,0);
+        g.transform.localScale=new(.5f,.02f,.5f);
+        p.temperature=temp; p.on=true; p.level=depth; p.liquid=initial;
+        p.butterLiquid=butterL; p.oilLiquid=oilL; p.waterLiquid=waterL;
+        p.heatLevel=HeatIntensity.High;
+        return p;
     }
     static FoodState Food(IngredientData data,float amount,Vector3 scale,float x){
         var g=new GameObject();var f=g.Add(new FoodState());g.Add(new Renderer());g.Add(new Collider());g.transform.localScale=scale;g.transform.position=new(x,.09f+scale.y/2,0);
@@ -91,7 +104,10 @@ static class Program {
         while(t<240&&fry.core<88)Tick(false);
         Console.WriteLine($"Fries in boiling water: {t:F1}s core {fry.core:F1}, max crust {fry.browning.Max():F2}");
         Check(fry.core>=88&&fry.core<=100&&fry.browning.Max()==0,"boil without browning");
-        float transfer=t;pan.liquid=oil;pan.temperature=180;pan.level=.18f;
+        float transfer=t;
+        // Transfer food from the water vessel into a different oil vessel.
+        pan=NewPan(oilL,.18f,180);
+
         minCrust=0;
         while(t<transfer+240&&minCrust<.5f) {Tick(false);minCrust=fry.browning.OrderByDescending(x=>x).Take(2).Average();}
         Console.WriteLine($"Then fry: {t-transfer:F1}s, core {fry.core:F1}, crust {minCrust:F2}");
@@ -134,12 +150,84 @@ static class Program {
         if(core>100.01f) throw new Exception("FAIL: moist core exceeds its liquid temperature limit");
     }
 
-    static void ButterConservation(float step){
-        Init(step);pan.liquid=new(){liquidName="Oil",heatTransfer=2,keepsWet=false,maxTemp=180,limitsCoreTemperature=true,coreTemperatureLimit=100f};pan.level=.18f;
-        pan.oilLiquid=pan.liquid;pan.temperature=180;AddButter();
-        while(t<30)Tick(true);
-        Check(butter.amount==100f&&pan.butterAmount==0,"incompatible oil prevents butter disappearance");
+    static void ButterConservation(float step)
+    {
+        Init(step);
+        FoodState.All.Clear();
+        pan=NewPan(oilL,.18f,180);
+        AddButter();
+        float peakFoam=0f;
+        while(t<60&&butter.amount>0.001f)
+        {
+            Tick(false);
+            peakFoam=Math.Max(peakFoam,pan.ReactionIntensity);
+        }
+        Check(peakFoam>.02f,"hot melted butter gives visible transient foam in oil");
+        Check(pan.butterAmount>95f&&Math.Abs(butter.amount+pan.butterAmount-100f)<.1f,
+            "oil accepts melted butter; solid plus liquid mass is conserved");
+        Check(Math.Abs(pan.oilAmount-1800f)<.5f&&pan.level>.18f,
+            "initial fryer oil is conserved and fat depth grows");
+        Check(!pan.HasBastingButter,"deep fat is not a shallow basting pan");
+        Console.WriteLine($"Butter in fryer: {pan.butterAmount:F1}g butter, {pan.oilAmount:F1}g oil, depth={pan.level:F3}");
     }
+
+    static void HeatAndMixing(float step)
+    {
+        Init(step);FoodState.All.Clear();
+        pan=NewPan(null,0f,20);
+        pan.heatLevel=HeatIntensity.Low;
+        while(t<20)Tick(false);
+        Check(Math.Abs(pan.temperature-110)<.1f,"low dry heat stabilizes at 110");
+        pan.heatLevel=HeatIntensity.Medium;
+        while(t<40)Tick(false);
+        Check(Math.Abs(pan.temperature-155)<.1f,"medium dry heat stabilizes at 155");
+        pan.heatLevel=HeatIntensity.High;
+        while(t<60)Tick(false);
+        Check(Math.Abs(pan.temperature-200)<.1f,"high dry heat stabilizes at 200");
+        pan.on=false;
+        while(t<65)Tick(false);
+        Check(pan.temperature<200&&pan.temperature>20,"off leaves residual heat");
+
+        Init(step);FoodState.All.Clear();pan=NewPan(null,0f,180);
+        float addedOil=pan.AddLiquid(oilL,100,20,new(0,.1f,0));
+        float afterOil=pan.temperature;
+        float addedButter=pan.AddLiquid(butterL,50,45,new(0,.1f,0));
+        Check(addedOil==100&&addedButter==50&&pan.oilAmount==100&&pan.butterAmount==50,
+            "oil+butter accepts both liquids");
+        Check(Math.Abs(pan.level-.015f)<.00001f&&pan.HasBastingButter,
+            "shallow mixed fat can be used for basting");
+        Check(afterOil<180&&pan.temperature<afterOil&&pan.ReactionIntensity>0,
+            "cold fat mixing cools the vessel and hot butter foams");
+
+        Init(step);FoodState.All.Clear();pan=NewPan(oilL,.04f,180);
+        float before=pan.temperature;
+        float waterAdded=pan.AddLiquid(waterL,40,20,new(.03f,.2f,0));
+        Check(waterAdded==40&&pan.MixedWaterAndFat&&pan.WaterDepth>0&&pan.FatDepth>0,
+            "oil and water remain separate phases");
+        Check(pan.ReactionIntensity>.1f&&pan.temperature<before,
+            "hot mixed liquid causes splash feedback and heat drop");
+        float mass=pan.waterAmount;
+        while(t<20)Tick(false);
+        Check(pan.waterAmount<mass&&Math.Abs(pan.waterAmount+pan.EvaporatedWater-mass)<.2f,
+            "evaporation is explicit and conserves water mass");
+        Check(Math.Abs(pan.oilAmount-400f)<.2f,"water evaporation never consumes oil");
+        Console.WriteLine($"Hot mixture after 20s: oil {pan.oilAmount:F1}g, water {pan.waterAmount:F1}g, evaporated {pan.EvaporatedWater:F1}g");
+
+        Init(step);FoodState.All.Clear();pan=NewPan(waterL,.05f,20);pan.on=false;
+        pan.AddLiquid(oilL,100,20,new(0,.2f,0));
+        Check(pan.MixedWaterAndFat&&pan.ReactionIntensity==0,"cold mixture does not splash");
+        var chunk=Food(new IngredientData{water=.78f},25,new(.06f,.055f,.06f),0);
+        Check(pan.LiquidAtSide(chunk,1)==waterL&&pan.LiquidAtSide(chunk,0)==oilL,
+            "lower submerged face contacts water, upper face contacts fat");
+
+        Init(step);FoodState.All.Clear();pan=NewPan(oilL,.18f,180);
+        float accepted=pan.AddLiquid(waterL,1000,20,new(0,.2f,0));
+        Check(Math.Abs(accepted-400f)<.2f&&pan.level<=pan.maxLiquidLevel+.00001f,
+            "a full pan accepts only its available capacity");
+        Check(pan.AddLiquid(oilL,100,20,new(0,.2f,0))<.01f,
+            "full pan rejects extra without losing supply");
+    }
+
     static void Main(string[] args){
         float[] steps=args.Length>0?new[]{float.Parse(args[0])}:new[]{1f/30,1f/60,1f/120};
         float previous=0;
@@ -156,6 +244,7 @@ static class Program {
             CrossCutFry(step,.06f,25f,40f,60f);
             CrossCutFry(step,.03f,6.25f,20f,32f);
             ButterConservation(step);
+            HeatAndMixing(step);
         }
     }
 }

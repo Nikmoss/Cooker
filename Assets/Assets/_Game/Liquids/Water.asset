@@ -12,10 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 590a31cc3a21892438f43d5b9291f333, type: 3}
   m_Name: Water
   m_EditorClassIdentifier: Assembly-CSharp::LiquidData
-  liquidName: Liquid
+  liquidName: Water
   maxTemp: 100
   keepsWet: 1
   heatTransfer: 3
   material: {fileID: 2100000, guid: c2d684d5c46c06e4089a6bd88906ad56, type: 2}
+  levelPer100g: 0.01
   limitsCoreTemperature: 1
   coreTemperatureLimit: 100

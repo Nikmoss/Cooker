@@ -28,9 +28,10 @@ public class OilBubbleController : MonoBehaviour
     private readonly List<BubbleSource> sources = new();
     private readonly System.Random random = new();
     private ParticleSystem particles;
-    private float ambientRate, foodRate, ambientDebt, foodDebt;
+    private float ambientRate, foodRate, reactionRate, ambientDebt, foodDebt, reactionDebt;
 
-    public float CurrentEmissionRate => ambientRate + foodRate;
+    public float CurrentEmissionRate => ambientRate + foodRate + reactionRate;
+    public float ReactionEmissionRate => reactionRate;
     public float FoodEmissionRate => foodRate;
 
     void Awake()
@@ -61,7 +62,7 @@ public class OilBubbleController : MonoBehaviour
 
     void OnDisable()
     {
-        ambientRate = foodRate = ambientDebt = foodDebt = 0f;
+        ambientRate = foodRate = reactionRate = ambientDebt = foodDebt = reactionDebt = 0f;
         sources.Clear();
         if (particles != null)
             particles.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -71,7 +72,7 @@ public class OilBubbleController : MonoBehaviour
     {
         if (pan == null || pan.liquid == null || pan.level <= 0f)
         {
-            ambientRate = foodRate = ambientDebt = foodDebt = 0f;
+            ambientRate = foodRate = reactionRate = ambientDebt = foodDebt = reactionDebt = 0f;
             sources.Clear();
             return;
         }
@@ -84,38 +85,48 @@ public class OilBubbleController : MonoBehaviour
                                 : minimumOilTemperature;
         float heat = Mathf.InverseLerp(startTemp, pan.liquid.maxTemp, pan.temperature);
         heat = heat * heat * (3f - 2f * heat); // smooth onset near boiling/frying temperature
-        if (heat <= 0f)
+        if (heat <= 0f && pan.ReactionIntensity <= 0f)
         {
-            ambientRate = foodRate = ambientDebt = foodDebt = 0f;
+            ambientRate = foodRate = reactionRate = ambientDebt = foodDebt = reactionDebt = 0f;
             sources.Clear();
             return;
         }
 
-        float totalWeight = CollectWetSources(water);
+        float totalWeight = CollectWetSources();
         float desiredAmbient = Mathf.Min(bubblesWithoutFood * heat, maxBubblesPerSecond);
+        float desiredReaction = Mathf.Min(maxBubblesPerSecond * 0.75f * pan.ReactionIntensity,
+            Mathf.Max(0f, maxBubblesPerSecond - desiredAmbient));
         float desiredFood = Mathf.Min(totalWeight * bubblesPerWetSide * heat,
-                                      Mathf.Max(0f, maxBubblesPerSecond - desiredAmbient));
+            Mathf.Max(0f, maxBubblesPerSecond - desiredAmbient - desiredReaction));
 
         float response = 1f - Mathf.Exp(-8f * dt);
         ambientRate = Mathf.Lerp(ambientRate, desiredAmbient, response);
+        reactionRate = Mathf.Lerp(reactionRate, desiredReaction, response);
         if (sources.Count == 0) { foodRate = foodDebt = 0f; }
         else foodRate = Mathf.Lerp(foodRate, desiredFood, response);
 
         // Bound emission even during slow frames and crowded fryers.
-        foodRate = Mathf.Min(foodRate, Mathf.Max(0f, maxBubblesPerSecond - ambientRate));
+        reactionRate = Mathf.Min(reactionRate, Mathf.Max(0f, maxBubblesPerSecond - ambientRate));
+        foodRate = Mathf.Min(foodRate, Mathf.Max(0f, maxBubblesPerSecond - ambientRate - reactionRate));
         int available = Mathf.Max(0, maxLiveBubbles - particles.particleCount);
         int frameBudget = Mathf.Min(available, 48);
-        int foodCount = TakeEmission(foodRate, dt, ref foodDebt, frameBudget);
+        int reactionCount = TakeEmission(reactionRate, dt, ref reactionDebt, frameBudget);
+        int foodCount = TakeEmission(foodRate, dt, ref foodDebt, frameBudget - reactionCount);
         int ambientCount = TakeEmission(ambientRate, dt, ref ambientDebt,
-                                        frameBudget - foodCount);
+                                        frameBudget - reactionCount - foodCount);
 
+        for (int i = 0; i < reactionCount; i++)
+        {
+            Vector3 point = pan.ReactionPosition + new Vector3(Next(-0.06f, 0.06f), 0f, Next(-0.06f, 0.06f));
+            EmitBubble(ClampToPan(point), water, true);
+        }
         for (int i = 0; i < foodCount; i++)
             EmitBubble(PointNearFood(ChooseSource(totalWeight)), water);
         for (int i = 0; i < ambientCount; i++)
             EmitBubble(PointInPan(), water);
     }
 
-    float CollectWetSources(bool water)
+    float CollectWetSources()
     {
         sources.Clear();
         float total = 0f;
@@ -127,7 +138,8 @@ public class OilBubbleController : MonoBehaviour
 
             for (int side = 0; side < 6; side++)
             {
-                if (!pan.Submerged(food, side)) continue;
+                LiquidData contact = pan.LiquidAtSide(food, side);
+                if (contact == null) continue;
                 float area = side < 2 ? Mathf.Abs(scale.x * scale.z) :
                              side < 4 ? Mathf.Abs(scale.y * scale.z) :
                                         Mathf.Abs(scale.x * scale.y);
@@ -138,7 +150,7 @@ public class OilBubbleController : MonoBehaviour
                 float wetSurface = Mathf.Clamp01(food.moisture[side] / InitialMoisture);
                 float coreSteam = 0.12f * Mathf.Clamp01(food.data.water) *
                                   Mathf.InverseLerp(100f, 75f, food.core);
-                float wet = water ? 0.25f + 0.75f * wetSurface
+                float wet = contact.keepsWet ? 0.25f + 0.75f * wetSurface
                                   : 0.88f * wetSurface + coreSteam;
                 weight += area / ReferenceFaceArea * wet;
             }
@@ -212,16 +224,19 @@ public class OilBubbleController : MonoBehaviour
         return world;
     }
 
-    void EmitBubble(Vector3 position, bool water)
+    void EmitBubble(Vector3 position, bool water, bool reaction = false)
     {
         // Rise from just below the liquid surface and fade shortly after it.
         float size = Next(minBubbleSize, Mathf.Max(minBubbleSize, maxBubbleSize));
         if (water) size *= 1.15f;
+        if (reaction) size *= 1.3f;
         position.y -= Next(0.002f, 0.007f);
         var bubble = new ParticleSystem.EmitParams
         {
             position = position,
-            velocity = new Vector3(Next(-0.02f, 0.02f), Next(0.035f, 0.08f), Next(-0.02f, 0.02f)),
+            velocity = reaction
+                ? new Vector3(Next(-0.06f, 0.06f), Next(0.12f, 0.23f), Next(-0.06f, 0.06f))
+                : new Vector3(Next(-0.02f, 0.02f), Next(0.035f, 0.08f), Next(-0.02f, 0.02f)),
             startSize = size,
             startLifetime = Next(0.22f, 0.5f),
             startColor = new Color(1f, 1f, 1f, Next(0.35f, 0.65f)),

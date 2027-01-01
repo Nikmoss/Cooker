@@ -17,3 +17,4 @@ MonoBehaviour:
   keepsWet: 0
   heatTransfer: 1.5
   material: {fileID: 2100000, guid: 5447db553e9fcdc49ad3ffe2f2bbef53, type: 2}
+  levelPer100g: 0.01
