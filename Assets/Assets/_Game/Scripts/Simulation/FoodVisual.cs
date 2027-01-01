@@ -51,7 +51,7 @@ public class FoodVisual : MonoBehaviour
         Color golden = meat ? new Color(.53f,.27f,.11f) :
             d.canMelt ? d.golden : new Color(.96f,.66f,.21f);
         Color browned = meat ? new Color(.25f,.105f,.045f) : new Color(.43f,.23f,.08f);
-        float k = food.core;
+        float k = food.DonenessCore;
         Color inner = k < d.midTemp
             ? Color.Lerp(raw, mid, Mathf.InverseLerp(30, d.midTemp, k))
             : Color.Lerp(mid, cooked, Mathf.InverseLerp(d.midTemp, d.doneTemp, k));
@@ -59,7 +59,7 @@ public class FoodVisual : MonoBehaviour
         for (int i = 0; i < 6; i++)
         {
             Color faceRaw = !meat && !d.canMelt && !food.isCut[i] ? new Color(.78f,.60f,.36f) : raw;
-            Color baseColor = Color.Lerp(faceRaw, cooked, Mathf.InverseLerp(40,80,food.surfaceTemp[i]));
+            Color baseColor = Color.Lerp(faceRaw, cooked, Mathf.InverseLerp(40,80,food.DonenessSurface(i)));
             Color start = food.isCut[i] ? inner : baseColor;
             start = Color.Lerp(start, cooked, food.surface[i]);
             float b = food.browning[i];

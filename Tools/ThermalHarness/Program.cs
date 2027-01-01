@@ -373,7 +373,111 @@ static class Program {
         Check(new ServiceSession(3).Results.Count==0,"new shift starts with zero scores");
     }
 
+    static void CookSteakForRest(float target, float step)
+    {
+        Init(step);
+        pan.AddLiquid(oilL,50,20,new(0,.1f,0));pan.temperature=180;
+        while(t<300&&steak.browning[1]<.6f) Tick(false);
+        Flip();while(t<300&&steak.browning[0]<.6f) Tick(false);
+        AddButter();float nextFlip=t+10;
+        while(t<300&&steak.core<target)
+        {
+            Tick(true);if(t>=nextFlip){Flip();nextFlip=t+10;}
+        }
+        steak.transform.position=new(3,.1f,0);
+    }
+
+    static void RestTrace(float step=1f/60f, bool verify=false)
+    {
+        CookSteakForRest(58,step);
+        float start=t, initial=steak.core, max=initial, at30=initial, at60=initial;
+        float oldCrust=steak.browning[0];
+        Console.WriteLine($"STEAK removal t={t:F1}s core {steak.core:F2} face avg {steak.temperature:F2} faces {string.Join(",",steak.surfaceTemp.Select(v=>v.ToString("F1")))}");
+        foreach(float seconds in new[]{5f,10f,20f,30f,45f,60f,90f,120f,180f,300f})
+        {
+            while(t<start+seconds){Tick(false);max=Math.Max(max,steak.core);}
+            if(seconds==30)at30=steak.core;
+            if(seconds==60)at60=steak.core;
+            Console.WriteLine($"STEAK rest {seconds:F0}s core {steak.core:F2}, avg {steak.temperature:F2}, peak {steak.DonenessCore:F2}");
+        }
+        if(verify){
+            Check(max-initial>=3f&&max-initial<=7f,"steak gains 3–7 degrees after removing heat");
+            Check(at30>initial+2&&at60>initial,"steak holds a usable warm serving window");
+            Check(steak.core<max&&steak.core>20&&steak.DonenessCore>=max-.01f,"rest cools eventually without reversing doneness");
+            Check(steak.browning[0]==oldCrust,"resting creates no new pan crust");
+        }
+        var salt=new SeasoningData{name="Salt"};var pepper=new SeasoningData{name="Pepper"};
+        steakD.name="SteakData";
+        for(int i=0;i<2;i++){steak.AddSeasoning(salt,3,i);steak.AddSeasoning(pepper,2,i);}
+        var recipe=new Order{dishName="Steak",items=new[]{new Requirement{ingredient=steakD,minAmount=280,minCore=58,maxCore=68,minCrust=.6f,maxCrust=1.3f,bothSides=true,
+            seasonings=new[]{new SeasoningNeed{seasoning=salt,min=2,max=5},new SeasoningNeed{seasoning=pepper,min=1.5f,max=3}}}}};
+        if(verify){
+            var judged=PlateJudge.Evaluate(recipe,new[]{steak});
+            Check(judged.Score==100&&judged.Feedback.Contains("Serving core"),"cooled cooked steak is not judged raw; serving temperature is separate");
+            var cut=Food(steakD,steak.amount/2,new(.125f,.08f,.15f),3);
+            cut.core=steak.core;cut.surfaceTemp=(float[])steak.surfaceTemp.Clone();cut.surfaceTemp[3]=steak.core;cut.InheritDoneness(steak,3);
+            Check(Math.Abs(cut.DonenessCore-steak.DonenessCore)<.01f&&Math.Abs(cut.DonenessSurface(3)-steak.DonenessCore)<.01f,"cut interior retains historical doneness rather than old crust");
+        }
+
+        Init(step);FoodState.All.Clear();
+        var potatoD=new IngredientData{water=.78f,protein=.02f,starch=.18f,sugar=.01f};
+        pan.oilLiquid=oilL;pan.liquid=oilL;pan.temperature=180;pan.level=.18f;
+        var fry=Food(potatoD,25,new(.06f,.12f,.06f),0);
+        while(t<200&&(fry.core<88||fry.browning.OrderByDescending(x=>x).Take(2).Average()<.5f))Tick(false);
+        fry.transform.position=new(3,.1f,0);start=t;
+        float initialFry=fry.core,peakFry=fry.core;
+        Console.WriteLine($"FRY removal t={t:F1}s core {fry.core:F2} avg {fry.temperature:F2}");
+        foreach(float seconds in new[]{5f,10f,20f,30f,45f,60f,90f,120f})
+        {
+            while(t<start+seconds){Tick(false);peakFry=Math.Max(peakFry,fry.core);CheckCoreLimit(fry.core);}
+            Console.WriteLine($"FRY rest {seconds:F0}s core {fry.core:F2}, avg {fry.temperature:F2}");
+        }
+        if(verify){
+            Check(peakFry>initialFry&&peakFry<=100f,"moist fries continue cooking within boiling limit");
+            Check(fry.core<peakFry&&fry.DonenessCore>=peakFry-.01f,"fries cool but cannot become uncooked");
+        }
+    }
+
+    static void RestingSkill(float step)
+    {
+        CookSteakForRest(55,step);
+        float start=t;
+        while(t<start+45)Tick(false);
+        Console.WriteLine($"EARLY PULL: 55 → {steak.core:F2}, peak {steak.DonenessCore:F2}");
+        Check(steak.DonenessCore>=58&&steak.DonenessCore<=68,"slightly early removal plus rest can finish first steak ticket");
+
+        CookSteakForRest(66,step);
+        start=t;
+        while(t<start+45)Tick(false);
+        Console.WriteLine($"LATE PULL: 66 → {steak.core:F2}, peak {steak.DonenessCore:F2}");
+        Check(steak.DonenessCore>68,"late removal can overshoot medium-rare during rest");
+
+        Init(step);FoodState.All.Clear();pan.on=false;
+        var data=new IngredientData{water=.7f};
+        var thick=Food(data,350,new(.25f,.08f,.15f),3);
+        var thin=Food(data,6.25f,new(.03f,.12f,.03f),4);
+        thick.core=thin.core=80;
+        thick.surfaceTemp=Enumerable.Repeat(80f,6).ToArray();
+        thin.surfaceTemp=Enumerable.Repeat(80f,6).ToArray();
+        var raw=Food(data,100,new(.1f,.1f,.1f),5);
+        while(t<60)Tick(false);
+        Check(thin.core+3f<thick.core,"small pieces cool faster than a whole thick steak");
+        Check(Math.Abs(raw.core-20)<.001f&&Math.Abs(raw.temperature-20)<.001f,"ambient food gains no heat on the worktop");
+
+        // A no-convection fixture must redistribute heat without creating it.
+        Init(step);FoodState.All.Clear();
+        var insulated=Food(data,350,new(.25f,.08f,.15f),3);
+        insulated.core=58;insulated.surfaceTemp=new[]{150f,100f,50f,50f,50f,50f};
+        typeof(FoodState).GetField("ambientCoolingRate",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(insulated,0f);
+        float[] w={.25f*.15f,.25f*.15f,.08f*.15f,.08f*.15f,.25f*.08f,.25f*.08f};
+        float energy()=>.75f*insulated.core+.25f*insulated.surfaceTemp.Select((v,i)=>v*w[i]).Sum()/w.Sum();
+        float before=energy();
+        while(t<90)Tick(false);
+        Check(Math.Abs(energy()-before)<.025f&&insulated.core>58,"shell/core conduction conserves thermal energy without ambient losses");
+    }
+
     static void Main(string[] args){
+        if(args.Length>0&&args[0]=="rest-trace"){RestTrace();return;}
         ServiceTests();
         CombinedMealTest();
         var mediumWell=Run("oil then butter",1f/60,68,76);
@@ -395,6 +499,8 @@ static class Program {
             CrossCutFry(step,.03f,6.25f,20f,32f);
             ButterConservation(step);
             HeatAndMixing(step);
+            RestTrace(step,true);
+            RestingSkill(step);
         }
     }
 }

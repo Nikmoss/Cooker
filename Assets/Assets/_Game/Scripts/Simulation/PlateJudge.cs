@@ -47,17 +47,18 @@ public static class PlateJudge
             string quantityNote = amount < r.minAmount ? "too little" :
                 r.maxAmount > 0 && amount > r.maxAmount ? "too much" : "correct";
 
-            float core = Weighted(found, f => InRange(f.core, r.minCore, r.maxCore) ? 1f : 0f);
+            float core = Weighted(found, f => InRange(f.DonenessCore, r.minCore, r.maxCore) ? 1f : 0f);
             float crust = Weighted(found, f => !Burnt(f) &&
                 InRange(Crust(f, r.bothSides), r.minCrust, r.maxCrust) ? 1f : 0f);
 
-            int raw = found.Count(f => f.core < r.minCore);
-            int over = found.Count(f => f.core > r.maxCore);
+            int raw = found.Count(f => f.DonenessCore < r.minCore);
+            int over = found.Count(f => f.DonenessCore > r.maxCore);
             int burnt = found.Count(Burnt);
             int pale = found.Count(f => !Burnt(f) && Crust(f, r.bothSides) < r.minCrust);
             int dark = found.Count(f => !Burnt(f) && Crust(f, r.bothSides) > r.maxCrust);
             feedback.AppendLine($"{name}: {amount:0}g ({quantityNote}), {found.Count} pc");
             feedback.AppendLine($"  Doneness: {found.Count - raw - over} ready / {raw} under / {over} over");
+            feedback.AppendLine($"  Serving core: {Weighted(found, f => f.core):0}°C");
             feedback.AppendLine($"  Crust: {found.Count - burnt - pale - dark} good / {pale} pale / {dark} dark / {burnt} burnt");
 
             float seasoning = 1f;

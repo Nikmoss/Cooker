@@ -27,7 +27,7 @@ public class FoodInfo : MonoBehaviour
             }
             int s = f.DownSide();
             GUI.Label(new Rect(10, y, 600, 22),
-                $"{f.name}: {f.temperature:0}°C  πυρήνας {f.core:0}°C  " +
+                $"{f.name}: {f.temperature:0}°C  πυρήνας {f.core:0}°C  (max {f.DonenessCore:0}°C)  " +
                 $"υγρασία {f.moisture[s]:0.00}  ρόδισμα {f.browning[s]:0.00}");
             y += 20;
 

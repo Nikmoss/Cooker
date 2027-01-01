@@ -104,6 +104,7 @@ public class Cutter : MonoBehaviour
         copy.surface[cutSide] = 0;
         copy.surfaceTemp[cutSide] = src.core;
         copy.isCut[cutSide] = true;
+        copy.InheritDoneness(src, cutSide);
         foreach (var d in copy.seasonings) d.sides[cutSide] = 0;
 
         copy.amount = src.amount * (to - from);
