@@ -97,6 +97,43 @@ static class Program {
         Console.WriteLine($"Then fry: {t-transfer:F1}s, core {fry.core:F1}, crust {minCrust:F2}");
         Check(fry.core>=88&&fry.core<=100&&minCrust>=.5f&&minCrust<=1.3f,"boil then fry gets valid order");
     }
+    // Sizes and masses measured from actual Cutter vertical/horizontal divisions.
+    // These fixtures exercise the production thermal rules after a cut.
+    static void CrossCutFry(float step, float width, float mass, float earliestCore, float latestCore)
+    {
+        Init(step);
+        FoodState.All.Clear();
+        var potatoD = new IngredientData { water=.78f, protein=.02f, starch=.18f, sugar=.01f };
+        var oil = new LiquidData { liquidName="Oil", maxTemp=180, heatTransfer=2, keepsWet=false,
+                                   limitsCoreTemperature=true, coreTemperatureLimit=100 };
+        pan.oilLiquid=oil;
+        pan.liquid=oil;
+        pan.temperature=180;
+        pan.level=.18f;
+        var fry = Food(potatoD, mass, new(width,.12f,width), 0);
+        float core88=-1, golden=-1, tooDark=-1;
+        while(t<180 && tooDark<0)
+        {
+            Tick(false);
+            float crust = fry.browning.OrderByDescending(x=>x).Take(2).Average();
+            if(core88<0 && fry.core>=88) core88=t;
+            if(golden<0 && crust>=.5f) golden=t;
+            if(tooDark<0 && crust>1.3f) tooDark=t;
+            CheckCoreLimit(fry.core);
+        }
+
+        Console.WriteLine($"Cut {width*100:0}cm × 12cm × {width*100:0}cm ({mass:0.##}g): core 88°C at {core88:F1}s, golden at {golden:F1}s, dark crust at {tooDark:F1}s");
+        Check(core88>=earliestCore && core88<=latestCore,
+            "cut potato core progresses gradually rather than hitting boiling early");
+        Check(golden>0 && tooDark>Math.Max(core88,golden)+10,
+            "cut potato has a usable golden and cooked window");
+    }
+
+    static void CheckCoreLimit(float core)
+    {
+        if(core>100.01f) throw new Exception("FAIL: moist core exceeds its liquid temperature limit");
+    }
+
     static void ButterConservation(float step){
         Init(step);pan.liquid=new(){liquidName="Oil",heatTransfer=2,keepsWet=false,maxTemp=180,limitsCoreTemperature=true,coreTemperatureLimit=100f};pan.level=.18f;
         pan.oilLiquid=pan.liquid;pan.temperature=180;AddButter();
@@ -115,7 +152,10 @@ static class Program {
             Check(Math.Abs(dryB.time-dry.time)<.2f,"B without butter cannot boost cooking");
             if(previous>0)Check(Math.Abs(previous-good.time)<1.5f,"timing stable across 30/60/120 FPS");
             previous=good.time;
-            Potato(step);ButterConservation(step);
+            Potato(step);
+            CrossCutFry(step,.06f,25f,40f,60f);
+            CrossCutFry(step,.03f,6.25f,20f,32f);
+            ButterConservation(step);
         }
     }
 }

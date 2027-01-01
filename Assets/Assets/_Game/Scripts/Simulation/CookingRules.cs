@@ -57,16 +57,14 @@ public class HeatRule : ICookingRule
 
         float coreTransfer = coreRate / thick;
 
-        f.core += (f.temperature - f.core) *
-                  Mathf.Min(1f, coreTransfer * dt);
-
+        // A wet core approaches its liquid's limit, instead of heating toward
+        // hot oil and then being abruptly clamped to 100°C.
+        float coreTarget = f.temperature;
         if (p.liquid != null && p.liquid.limitsCoreTemperature)
-        {
-            f.core = Mathf.Min(
-                f.core,
-                p.liquid.coreTemperatureLimit
-            );
-        }
+            coreTarget = Mathf.Min(coreTarget, p.liquid.coreTemperatureLimit);
+
+        f.core += (coreTarget - f.core) *
+                  Mathf.Min(1f, coreTransfer * dt);
     }
 }
 

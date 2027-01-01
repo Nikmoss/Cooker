@@ -16,6 +16,7 @@ Assertions:
 - Passive butter is slower than active B; premature basting fails the desired core/crust combination.
 - Cooling outside the pan and 30/60/120 FPS agreement.
 - A 2.5 × 2.5 × 10 cm cut fry reaches the order in oil; water alone does not brown; boiling then frying also works.
+- Actual-cut dimensions from the Kitchen (6×12×6 cm and 3×12×3 cm) heat their cores gradually while retaining a valid golden-crust window.
 - An incompatible oil pan does not consume solid butter.
 
 The harness is outside Assets so it is not included in the Unity player or Editor assemblies.

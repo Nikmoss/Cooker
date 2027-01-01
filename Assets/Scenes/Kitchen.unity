@@ -536,9 +536,13 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::OilBubbleController
   pan: {fileID: 546071982}
-  bubblesWithoutFood: 0
-  bubblesPerWetSide: 50
-  minimumOilTemperature: 90
+  bubblesWithoutFood: 8
+  bubblesPerWetSide: 18
+  minimumOilTemperature: 100
+  maxBubblesPerSecond: 240
+  maxLiveBubbles: 400
+  minBubbleSize: 0.009
+  maxBubbleSize: 0.023
 --- !u!199 &92112494
 ParticleSystemRenderer:
   serializedVersion: 7
@@ -7232,9 +7236,13 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::OilBubbleController
   pan: {fileID: 72068640}
-  bubblesWithoutFood: 100
-  bubblesPerWetSide: 100
+  bubblesWithoutFood: 65
+  bubblesPerWetSide: 10
   minimumOilTemperature: 85
+  maxBubblesPerSecond: 240
+  maxLiveBubbles: 400
+  minBubbleSize: 0.009
+  maxBubbleSize: 0.023
 --- !u!199 &1946192524
 ParticleSystemRenderer:
   serializedVersion: 7
@@ -16903,9 +16911,13 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::OilBubbleController
   pan: {fileID: 1425255437}
-  bubblesWithoutFood: 20
-  bubblesPerWetSide: 100
-  minimumOilTemperature: 150
+  bubblesWithoutFood: 1.5
+  bubblesPerWetSide: 24
+  minimumOilTemperature: 130
+  maxBubblesPerSecond: 240
+  maxLiveBubbles: 400
+  minBubbleSize: 0.009
+  maxBubbleSize: 0.023
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

@@ -44,6 +44,7 @@ public class Pan : MonoBehaviour
         { new HeatRule(), new EvaporationRule(), new SurfaceRule(), new BrowningRule(), new ShrinkRule(), new MeltRule() };
 
     float Bottom => transform.position.y + transform.lossyScale.y;
+    public float LiquidSurfaceY => Bottom + Mathf.Max(0f, level);
 
     void Start()
     {
