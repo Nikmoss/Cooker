@@ -96,9 +96,11 @@ public class Cutter : MonoBehaviour
         copy.moisture = (float[])src.moisture.Clone();
         copy.browning = (float[])src.browning.Clone();
         copy.surface = (float[])src.surface.Clone();
+        copy.surfaceTemp = (float[])src.surfaceTemp.Clone();
         copy.moisture[cutSide] = 0.3f;
         copy.browning[cutSide] = 0;
         copy.surface[cutSide] = 0;
+        copy.surfaceTemp[cutSide] = src.core;
         copy.isCut[cutSide] = true;
         foreach (var d in copy.seasonings) d.sides[cutSide] = 0;
 

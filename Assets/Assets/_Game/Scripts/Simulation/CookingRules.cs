@@ -1,6 +1,10 @@
+
 using UnityEngine;
 
-public interface ICookingRule { void Apply(FoodState food, Pan pan, float dt); }
+public interface ICookingRule
+{
+    void Apply(FoodState food, Pan pan, float dt);
+}
 
 public class HeatRule : ICookingRule
 {
@@ -9,22 +13,60 @@ public class HeatRule : ICookingRule
         Vector3 s = f.transform.lossyScale;
         float thick = Mathf.Max(0.02f, Mathf.Min(s.x, s.y, s.z));
 
-        float transfer = 1f;
+        float totalTemp = 0f;
 
-        if (p.liquid != null && p.Submerged(f, f.DownSide()))
-            transfer = p.liquid.heatTransfer;
+        for (int i = 0; i < 6; i++)
+        {
+            bool touching = p.Touches(f, i);
+            bool basted = !touching && p.BastesSide(f, i);
+            if (touching || basted)
+            {
+                float transfer = basted
+                    ? 0.65f * p.liquid.heatTransfer
+                    : p.Submerged(f, i) && p.liquid != null
+                        ? p.liquid.heatTransfer
+                        : 1f;
 
-        float k = 0.08f / thick * transfer;
+                float k = 0.08f / thick * transfer;
+                float target = basted ? Mathf.Min(p.temperature, 160f) : p.temperature;
 
-        if (!p.Submerged(f, f.DownSide()) && !p.OnBottom(f)) k *= 0.15f;
+                f.surfaceTemp[i] +=
+                    (target - f.surfaceTemp[i]) *
+                    Mathf.Min(1f, 0.03f * k * dt);
+            }
+            else
+            {
+                f.surfaceTemp[i] +=
+                    (f.core - f.surfaceTemp[i]) *
+                    Mathf.Min(1f, 0.005f / thick * dt);
+            }
 
-        float targetTemp = Mathf.Min(p.temperature, 200f);
+            totalTemp += f.surfaceTemp[i];
+        }
 
-        f.temperature += (targetTemp - f.temperature) *
-                         Mathf.Min(1, 0.03f * k * dt);
+        f.temperature = totalTemp / 6f;
+
+        float coreRate;
+
+        if (p.IsBastingFood(f))
+            coreRate = p.bastingCoreRate;
+        else if (p.liquid != null)
+            coreRate = p.liquidCoreRate;
+        else
+            coreRate = p.dryCoreRate;
+
+        float coreTransfer = coreRate / thick;
 
         f.core += (f.temperature - f.core) *
-                  Mathf.Min(1, 0.04f * k * dt);
+                  Mathf.Min(1f, coreTransfer * dt);
+
+        if (p.liquid != null && p.liquid.limitsCoreTemperature)
+        {
+            f.core = Mathf.Min(
+                f.core,
+                p.liquid.coreTemperatureLimit
+            );
+        }
     }
 }
 
@@ -34,9 +76,22 @@ public class EvaporationRule : ICookingRule
     {
         for (int i = 0; i < 6; i++)
         {
-            if (p.Submerged(f, i) && p.liquid.keepsWet) f.moisture[i] = 1;
-            else if (p.Touches(f, i) && p.temperature > 100)
-                f.moisture[i] = Mathf.Max(0, f.moisture[i] - (p.temperature - 100) / 600 * dt);
+            if (p.Submerged(f, i) &&
+                p.liquid != null &&
+                p.liquid.keepsWet)
+            {
+                f.moisture[i] = 1f;
+            }
+            else if (p.Touches(f, i) && f.surfaceTemp[i] > 100f)
+            {
+                float evaporation =
+                    (f.surfaceTemp[i] - 100f) / 900f;
+
+                f.moisture[i] = Mathf.Max(
+                    0f,
+                    f.moisture[i] - evaporation * dt
+                );
+            }
         }
     }
 }
@@ -45,10 +100,25 @@ public class SurfaceRule : ICookingRule
 {
     public void Apply(FoodState f, Pan p, float dt)
     {
-        if (p.temperature <= 70) return;
         for (int i = 0; i < 6; i++)
-            if (p.Touches(f, i))
-                f.surface[i] = Mathf.Min(1, f.surface[i] + (p.temperature - 70) / 800 * dt);
+        {
+            if (!p.Touches(f, i)) continue;
+
+            float temp = f.surfaceTemp[i];
+
+            if (temp <= 70f) continue;
+
+            float multiplier = p.IsBastingFood(f)
+                ? p.bastingSurfaceMultiplier
+                : 1f;
+
+            float speed = (temp - 70f) / 1200f;
+
+            f.surface[i] = Mathf.Min(
+                1f,
+                f.surface[i] + speed * multiplier * dt
+            );
+        }
     }
 }
 
@@ -56,11 +126,31 @@ public class BrowningRule : ICookingRule
 {
     public void Apply(FoodState f, Pan p, float dt)
     {
-        if (p.temperature < 140) return;
-        float speed = 0.7f + 1.5f * f.data.protein + 10 * f.data.sugar;
+        float speed = 0.7f +
+                      1.5f * f.data.protein +
+                      10f * f.data.sugar;
+
+        float multiplier = p.IsBastingFood(f)
+            ? p.bastingCrustMultiplier
+            : 1f;
+
         for (int i = 0; i < 6; i++)
-            if (p.Touches(f, i) && f.moisture[i] <= 0)
-                f.browning[i] = Mathf.Min(2, f.browning[i] + (p.temperature - 140) / 60 * 0.06f * speed * dt);
+        {
+            if (!p.Touches(f, i)) continue;
+
+            float temp = f.surfaceTemp[i];
+
+            if (temp < 140f || f.moisture[i] > 0f)
+                continue;
+
+            float browningSpeed =
+                (temp - 140f) / 60f * 0.06f * speed;
+
+            f.browning[i] = Mathf.Min(
+                2f,
+                f.browning[i] + browningSpeed * multiplier * dt
+            );
+        }
     }
 }
 
@@ -71,11 +161,22 @@ public class ShrinkRule : ICookingRule
         if (f.data.protein > 0.1f && f.core > 55)
         {
             float old = f.juice;
-            f.juice = Mathf.Max(0.75f, old - (f.core - 55) * 0.00015f * dt);
+
+            f.juice = Mathf.Max(
+                0.75f,
+                old - (f.core - 55) * 0.00015f * dt
+            );
+
             f.transform.localScale *= Mathf.Pow(f.juice / old, 1f / 3);
         }
+
         if (f.data.fat > 0 && f.temperature > 60)
-            f.fatLeft = Mathf.Max(0.4f, f.fatLeft - (f.temperature - 60) * 0.0001f * dt);
+        {
+            f.fatLeft = Mathf.Max(
+                0.4f,
+                f.fatLeft - (f.temperature - 60) * 0.0001f * dt
+            );
+        }
     }
 }
 
@@ -89,7 +190,6 @@ public class MeltRule : ICookingRule
         if (f.temperature < f.data.meltingTemperature)
             return;
 
-        // Αποθήκευση αρχικού μεγέθους και ποσότητας.
         if (!f.meltInitialized)
         {
             f.meltInitialized = true;
@@ -114,7 +214,6 @@ public class MeltRule : ICookingRule
         if (!p.TryAddMeltedIngredient(melted, f.data)) return;
         f.amount -= melted;
 
-        // Μίκρυνση του κύβου.
         Renderer r = f.GetComponent<Renderer>();
 
         if (r != null)
@@ -134,7 +233,6 @@ public class MeltRule : ICookingRule
             f.transform.position += Vector3.up * (oldBottom - newBottom);
         }
 
-        // Όταν λιώσει ολόκληρος ο κύβος.
         if (f.amount <= 0.001f)
             Object.Destroy(f.gameObject);
     }

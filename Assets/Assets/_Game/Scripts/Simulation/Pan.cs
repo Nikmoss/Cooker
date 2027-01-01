@@ -20,6 +20,26 @@ public class Pan : MonoBehaviour
     public LiquidData waterLiquid;
     public float waterAmount;
 
+    [Header("Cooking Tuning")]
+    [Min(0f)] public float dryCoreRate = 0.0008f;
+    [Min(0f)] public float liquidCoreRate = 0.0025f;
+    [Min(0f)] public float bastingCoreRate = 0.004f;
+    [Range(0f, 1f)] public float bastingCrustMultiplier = 0.15f;
+    [Range(0f, 1f)] public float bastingSurfaceMultiplier = 0.35f;
+    [Min(0.01f)] public float minBastingButter = 5f;
+
+    public bool HasBastingButter => liquid != null && liquid == butterLiquid &&
+                                    butterAmount >= minBastingButter;
+
+    // Το λιωμένο βούτυρο από μόνο του δεν είναι basting: κράτα B για να περιχύνεις.
+    public bool IsBasting => HasBastingButter && temperature >= 100f &&
+                             Keyboard.current != null && Keyboard.current.bKey.isPressed;
+
+    public bool IsBastingFood(FoodState food) => IsBasting && !food.data.canMelt;
+
+    public bool BastesSide(FoodState food, int side) =>
+        IsBastingFood(food) && side == (food.DownSide() ^ 1);
+
     readonly ICookingRule[] rules =
         { new HeatRule(), new EvaporationRule(), new SurfaceRule(), new BrowningRule(), new ShrinkRule(), new MeltRule() };
 
@@ -149,6 +169,10 @@ public class Pan : MonoBehaviour
                bounds.min.y <= Bottom + Mathf.Max(level, 0f) + ContactTolerance;
     }
 
-    void OnGUI() => GUI.Label(new Rect(10 + (int)(key == Key.H ? 0 : key == Key.J ? 220 : 440), 10, 220, 25),
-        $"{name} {temperature:0}°C ({key}: {(on ? "on" : "off")})");
+    void OnGUI()
+    {
+        string basting = HasBastingButter ? (IsBasting ? " | BASTING" : " | Hold B") : "";
+        GUI.Label(new Rect(10 + (int)(key == Key.H ? 0 : key == Key.J ? 220 : 440), 10, 220, 25),
+            $"{name} {temperature:0}°C ({key}: {(on ? "on" : "off")}){basting}");
+    }
 }

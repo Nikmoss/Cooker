@@ -17,3 +17,5 @@ MonoBehaviour:
   keepsWet: 0
   heatTransfer: 2
   material: {fileID: 2100000, guid: 504ccdfa6c49ccc4fa682024ca5663c6, type: 2}
+  limitsCoreTemperature: 1
+  coreTemperatureLimit: 100

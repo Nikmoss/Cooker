@@ -29,9 +29,9 @@ public class FoodVisual : MonoBehaviour
     ? Color.Lerp(d.raw, d.mid, (k - 30) / (d.midTemp - 30))
     : Color.Lerp(d.mid, d.cooked, (k - d.midTemp) / (d.doneTemp - d.midTemp));
 
-        Color baseColor = Color.Lerp(d.raw, d.cooked, (food.temperature - 40) / 40);
         for (int i = 0; i < 6; i++)
         {
+            Color baseColor = Color.Lerp(d.raw, d.cooked, (food.surfaceTemp[i] - 40) / 40);
             float b = food.browning[i];
             Color start = food.isCut[i] ? inner : baseColor;
             start = Color.Lerp(start, d.cooked, food.surface[i]);
