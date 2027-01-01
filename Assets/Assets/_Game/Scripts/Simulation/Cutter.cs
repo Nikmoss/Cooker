@@ -24,7 +24,9 @@ public class Cutter : MonoBehaviour
     void Update()
     {
         preview.gameObject.SetActive(false);
-        if (Keyboard.current.rKey.wasPressedThisFrame) across = !across;
+        var keyboard = Keyboard.current;
+        if (keyboard == null) return;
+        if (keyboard.rKey.wasPressedThisFrame) across = !across;
         if (grab.Holding) return;
 
         Ray ray = Camera.main.ScreenPointToRay(grab.Pointer);
@@ -36,7 +38,7 @@ public class Cutter : MonoBehaviour
         preview.localScale = across ? new Vector3(bladeLength, 0.004f, 0.004f)
                                     : new Vector3(0.004f, 0.004f, bladeLength);
 
-        if (!Keyboard.current.cKey.wasPressedThisFrame) return;
+        if (!keyboard.cKey.wasPressedThisFrame) return;
 
         Vector3 normal = across ? Vector3.forward : Vector3.right;
         int blade = across ? 0 : 2;
