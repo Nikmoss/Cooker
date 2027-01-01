@@ -15,14 +15,14 @@ public class HeatRule : ICookingRule
 
         float totalTemp = 0f;
         float coreLimit = float.PositiveInfinity;
-        bool liquidContact = false;
+        int submergedFaces = 0;
 
         for (int i = 0; i < 6; i++)
         {
             LiquidData contact = p.LiquidAtSide(f, i);
             if (contact != null)
             {
-                liquidContact = true;
+                submergedFaces++;
                 coreLimit = Mathf.Min(coreLimit, p.ContactCoreTemperatureLimit(contact));
             }
 
@@ -55,8 +55,14 @@ public class HeatRule : ICookingRule
 
         if (p.IsBastingFood(f))
             coreRate = p.bastingCoreRate;
-        else if (liquidContact)
-            coreRate = p.liquidCoreRate;
+        else if (submergedFaces > 0)
+        {
+            // A shallow oil film should not transfer heat to the core like a
+            // fully submerged fry. Complete immersion retains the fryer rate.
+            coreRate = p.oilAmount > 0.001f && !p.HasWater
+                ? Mathf.Lerp(p.dryCoreRate, p.liquidCoreRate, submergedFaces / 6f)
+                : p.liquidCoreRate;
+        }
         else
             coreRate = p.dryCoreRate;
 

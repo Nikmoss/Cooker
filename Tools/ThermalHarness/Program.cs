@@ -51,12 +51,20 @@ static class Program {
     static void Print(string label){Console.WriteLine($"{label,-26} t={t,7:F1}s | core={steak.core,6:F1} | surf avg={steak.temperature,6:F1} | crust1={steak.browning[1]:F2} crust0={steak.browning[0]:F2} | butter={pan.butterAmount:F1}g");}
     static (float time,bool pass) Run(string mode,float step=1/60f){
         Init(step);Console.WriteLine($"\nScenario: {mode}, dt={dt:F4}");bool early=mode=="early butter", dry=mode.StartsWith("dry"), baste=mode!="butter no B";
+        if(mode=="oil then butter")
+        {
+            pan.AddLiquid(oilL,50f,20f,new(0,.1f,0));
+            pan.temperature=180;
+        }
         if(early)AddButter();
         while(t<300&&steak.browning[1]<.6f&&steak.core<75)Tick(early&&baste);
         Print("first face");
         Flip();
         while(t<450&&steak.browning[0]<.6f&&steak.core<75)Tick(early&&baste);
         Print("second face");
+        if(mode=="oil then butter")
+            Check(steak.core<58f&&steak.browning[0]>=.6f&&steak.browning[1]>=.6f,
+                "shallow oil sear leaves room for butter finishing");
         if(!early&&!dry)AddButter();
         float start=t,nextFlip=t+10;bool meltReported=false;
         while(t<600&&steak.core<58){
@@ -65,6 +73,8 @@ static class Program {
             if(t>=nextFlip){Flip();nextFlip=t+10;}
         }
         Print("core>=58 / timeout");
+        if(mode=="oil then butter")
+            Check(pan.butterAmount>=5f,"mixed-oil steak gets active butter basting before target core");
         float elapsed=t;
         bool crustPass=steak.browning[0]>=.6f&&steak.browning[0]<=1.3f&&steak.browning[1]>=.6f&&steak.browning[1]<=1.3f&&steak.browning.Max()<=1.5f;
         bool corePass=steak.core>=58&&steak.core<=68;
@@ -232,8 +242,9 @@ static class Program {
         float[] steps=args.Length>0?new[]{float.Parse(args[0])}:new[]{1f/30,1f/60,1f/120};
         float previous=0;
         foreach(float step in steps){
-            var good=Run("sear then butter",step);var dry=Run("dry only",step);var early=Run("early butter",step);var passive=Run("butter no B",step);var dryB=Run("dry B",step);
+            var good=Run("sear then butter",step);var oilGood=Run("oil then butter",step);var dry=Run("dry only",step);var early=Run("early butter",step);var passive=Run("butter no B",step);var dryB=Run("dry B",step);
             Check(good.pass&&good.time>=120&&good.time<=210,"sear then active baste reaches the order in 2–3.5 minutes");
+            Check(oilGood.pass&&oilGood.time>100&&oilGood.time<175,"shallow oil then butter is a valid alternate recipe");
             Check(dry.time>good.time+45,"dry-only is meaningfully slower");
             Check(passive.time>good.time+5,"active basting beats passive butter");
             Check(!early.pass,"early active basting cannot shortcut crust");

@@ -60,7 +60,11 @@ public class LiquidPourer : MonoBehaviour
         if (stream.enabled)
         {
             Vector3 point = transform.position;
-            stream.SetPosition(0, point + Vector3.down * 0.06f);
+            Vector3 origin = point + Vector3.up * 0.02f;
+            // Keep the prototype stream descending even when the player lowers
+            // a bottle close to the liquid surface.
+            origin.y = Mathf.Max(origin.y, target.LiquidSurfaceY + 0.015f);
+            stream.SetPosition(0, origin);
             point.y = target.LiquidSurfaceY;
             stream.SetPosition(1, point);
         }

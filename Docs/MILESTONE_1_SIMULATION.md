@@ -17,7 +17,7 @@ Three conserved amounts per vessel (oil, butter, water) and derived depth. An ex
 
 Adding room-temperature liquid cools the vessel based on existing contents and a configurable thermal mass. Heat has Low/Medium/High targets, with thermal inertia after switching off. Water evaporation is tracked explicitly (rather than silently lost): the amount disappearing is accounted as evaporatedWater, while oil and butter remain. Hot mixed water/fat produces a brief localized in-game splash/steam response, and hot oil/butter gives a smaller foam response. Existing bubble material and bounded particles are reused; the reaction also drives the sizzle sound. No change to real-world cooking safety is implied.
 
-Pure steak/potato tuning is preserved. Earlier reports of incompatible butter being rejected are historical, superseded by this liquid system.
+Pure steak/potato tuning is preserved. Shallow oil transfers heat to the core according to the submerged face fraction, so it leaves room to add butter after searing instead of treating a thin oil film as deep frying. An additional shallow-oil steak route reaches both golden faces in ~103s with core ~45°C, then reaches 58°C with butter and B in ~122s. Earlier reports of incompatible butter being rejected are historical, superseded by this liquid system.
 
 ## Seasoning
 
@@ -31,7 +31,7 @@ Actual isolated Unity seasoning tests (17/17 passed, zero runtime errors):
 
 ## Game-rule regression (C# numerical harness)
 
-110 checks passed across simulated 30/60/120 FPS, using actual source compiled with test-only engine stubs. The previous sear/baste timing (157.8s), fry readiness (49.5s coarse center, 30.6s golden thin fry), and rest cooling remain stable.
+122 checks passed across simulated 30/60/120 FPS, using actual source compiled with test-only engine stubs. The previous sear/baste timing (157.8s), fry readiness (49.5s coarse center, 30.6s golden thin fry), and rest cooling remain stable.
 
 - Dry heat reaches Low 110 / Medium 155 / High 200 game-degrees, and Off cools gradually.
 - Solid butter melts into fryer oil, conserving the original 1800g oil and 100g butter; 0.18 → 0.19 depth. Deep fat cannot trigger shallow basting.
