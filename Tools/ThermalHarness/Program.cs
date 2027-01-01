@@ -185,6 +185,28 @@ static class Program {
     {
         Init(step);FoodState.All.Clear();
         pan=NewPan(null,0f,20);
+        pan.on=false;
+        Keyboard.current[Key.H].isPressed=true;
+        Tick(false);
+        Check(pan.on,"H rising edge switches on");
+        Tick(false);
+        Check(pan.on,"holding H does not toggle repeatedly");
+        Keyboard.current[Key.H].isPressed=false;
+        Tick(false);
+        Keyboard.current[Key.LeftShift].isPressed=true;
+        Keyboard.current[Key.H].isPressed=true;
+        Tick(false);
+        Check(pan.heatLevel==HeatIntensity.Medium&&pan.on,"Shift+H cycles from High to Medium");
+        Tick(false);
+        Check(pan.heatLevel==HeatIntensity.Medium,"holding Shift+H does not cycle repeatedly");
+        Keyboard.current[Key.H].isPressed=false;
+        Keyboard.current[Key.LeftShift].isPressed=false;
+        Tick(false);
+        Keyboard.current[Key.H].isPressed=true;
+        Tick(false);
+        Check(!pan.on,"next H press switches off");
+        Keyboard.current[Key.H].isPressed=false;
+        pan.on=true;
         pan.heatLevel=HeatIntensity.Low;
         while(t<20)Tick(false);
         Check(Math.Abs(pan.temperature-110)<.1f,"low dry heat stabilizes at 110");

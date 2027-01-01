@@ -31,7 +31,7 @@ Actual isolated Unity seasoning tests (17/17 passed, zero runtime errors):
 
 ## Game-rule regression (C# numerical harness)
 
-122 checks passed across simulated 30/60/120 FPS, using actual source compiled with test-only engine stubs. The previous sear/baste timing (157.8s), fry readiness (49.5s coarse center, 30.6s golden thin fry), and rest cooling remain stable.
+137 checks passed across simulated 30/60/120 FPS, using actual source compiled with test-only engine stubs. The previous sear/baste timing (157.8s), fry readiness (49.5s coarse center, 30.6s golden thin fry), and rest cooling remain stable.
 
 - Dry heat reaches Low 110 / Medium 155 / High 200 game-degrees, and Off cools gradually.
 - Solid butter melts into fryer oil, conserving the original 1800g oil and 100g butter; 0.18 → 0.19 depth. Deep fat cannot trigger shallow basting.

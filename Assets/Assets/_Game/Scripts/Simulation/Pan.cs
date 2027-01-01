@@ -42,6 +42,7 @@ public class Pan : MonoBehaviour
     private Transform waterVisual, fatVisual;
     private MaterialPropertyBlock fatProperties;
     private bool initialized;
+    private bool heatKeyWasDown;
     private float reactionIntensity, evaporatedWater;
     private Vector3 reactionPosition;
 
@@ -141,7 +142,10 @@ public class Pan : MonoBehaviour
     void HandleHeatInput()
     {
         var keyboard = Keyboard.current;
-        if (keyboard == null || !keyboard[key].wasPressedThisFrame) return;
+        bool down = keyboard != null && keyboard[key].isPressed;
+        bool pressed = down && !heatKeyWasDown;
+        heatKeyWasDown = down;
+        if (!pressed) return;
         if (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed)
         {
             // Keep H/J/K as their original on/off shortcuts. Shift cycles levels.
