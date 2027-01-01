@@ -49,7 +49,7 @@ static class Program {
         t+=dt;
     }
     static void Print(string label){Console.WriteLine($"{label,-26} t={t,7:F1}s | core={steak.core,6:F1} | surf avg={steak.temperature,6:F1} | crust1={steak.browning[1]:F2} crust0={steak.browning[0]:F2} | butter={pan.butterAmount:F1}g");}
-    static (float time,bool pass) Run(string mode,float step=1/60f){
+    static (float time,bool pass) Run(string mode,float step=1/60f,float targetCore=58,float maxCore=68){
         Init(step);Console.WriteLine($"\nScenario: {mode}, dt={dt:F4}");bool early=mode=="early butter", dry=mode.StartsWith("dry"), baste=mode!="butter no B";
         if(mode=="oil then butter")
         {
@@ -67,17 +67,17 @@ static class Program {
                 "shallow oil sear leaves room for butter finishing");
         if(!early&&!dry)AddButter();
         float start=t,nextFlip=t+10;bool meltReported=false;
-        while(t<600&&steak.core<58){
+        while(t<600&&steak.core<targetCore){
             Tick((!dry||mode=="dry B")&&baste);
             if(!meltReported&&pan.butterAmount>=5){meltReported=true;Print("butter >=5g");}
             if(t>=nextFlip){Flip();nextFlip=t+10;}
         }
-        Print("core>=58 / timeout");
+        Print($"core>={targetCore} / timeout");
         if(mode=="oil then butter")
             Check(pan.butterAmount>=5f,"mixed-oil steak gets active butter basting before target core");
         float elapsed=t;
         bool crustPass=steak.browning[0]>=.6f&&steak.browning[0]<=1.3f&&steak.browning[1]>=.6f&&steak.browning[1]<=1.3f&&steak.browning.Max()<=1.5f;
-        bool corePass=steak.core>=58&&steak.core<=68;
+        bool corePass=steak.core>=targetCore&&steak.core<=maxCore;
         Console.WriteLine($"finish time after two sides={t-start:F1}s; crust pass={crustPass}; core pass={corePass}");
         if(foodLate!=null){
             steak.transform.position=new(1,.1f,0);
@@ -260,6 +260,64 @@ static class Program {
             "full pan rejects extra without losing supply");
     }
 
+    static void CombinedMealTest()
+    {
+        Init(1f/60);
+        pan.AddLiquid(oilL,50,20,new(0,.1f,0));
+        pan.temperature=180;
+        var fryer=NewPan(oilL,.18f,180);
+        fryer.key=Key.J;
+        fryer.transform.position=new(1,.07f,0);
+        var potato=new IngredientData{ name="PotatoData",water=.78f,protein=.02f,starch=.18f,sugar=.01f };
+        var salt=new SeasoningData{name="Salt"};var pepper=new SeasoningData{name="Pepper"};
+        var fries=Enumerable.Range(0,16).Select(i => Food(potato,6.25f,new(.03f,.12f,.03f),2)).ToArray();
+        void Both(bool baste)
+        {
+            Time.deltaTime=dt;Time.frameCount++;Keyboard.current[Key.B].isPressed=baste;
+            panUpdate.Invoke(pan,null);panUpdate.Invoke(fryer,null);
+            foreach(var f in FoodState.All.ToArray())foodLate.Invoke(f,null);
+            t+=dt;
+        }
+        void DropFries()
+        {
+            for(int i=0;i<fries.Length;i++)
+                fries[i].transform.position=new(1+(i%4-1.5f)*.04f,.09f+fries[i].transform.localScale.y*.5f,(i/4-1.5f)*.04f);
+        }
+        while(t<300&&steak.browning[1]<.6f) Both(false);
+        Flip();bool frying=false;
+        while(t<300&&steak.browning[0]<.6f)
+        {
+            if(!frying&&t>=95){DropFries();frying=true;}
+            Both(false);
+        }
+        if(!frying) DropFries();
+        AddButter();float nextFlip=t+10;
+        bool steakReady=false,friesReady=false;
+        while(t<300&&(!steakReady||!friesReady))
+        {
+            Both(!steakReady);
+            if(!steakReady&&t>=nextFlip){Flip();nextFlip=t+10;}
+            if(!steakReady&&steak.core>=60)
+            {
+                steak.transform.position=new(3,.1f,0);steakReady=true;
+                for(int face=0;face<2;face++){steak.AddSeasoning(salt,3,face);steak.AddSeasoning(pepper,2,face);}
+            }
+            if(!friesReady&&fries.All(f=>f.core>=92&&f.browning.OrderByDescending(x=>x).Take(2).Average()>=.5f))
+            {
+                friesReady=true;
+                foreach(var f in fries){f.transform.position=new(3,.2f,0);f.AddSeasoning(salt,1,0);f.AddSeasoning(pepper,1,0);}
+            }
+        }
+        var recipe=new Order{dishName="Steak & fries",items=new[]{
+            new Requirement{ingredient=steakD,minAmount=280,minCore=58,maxCore=68,minCrust=.6f,maxCrust=1.3f,bothSides=true,
+                seasonings=new[]{new SeasoningNeed{seasoning=salt,min=2,max=5},new SeasoningNeed{seasoning=pepper,min=1.5f,max=3}}},
+            new Requirement{ingredient=potato,minAmount=80,minCore=88,maxCore=100,minCrust=.5f,maxCrust=1.3f,
+                seasonings=new[]{new SeasoningNeed{seasoning=salt,min=.5f,max=1.5f},new SeasoningNeed{seasoning=pepper,min=.5f,max=1.5f}}}}};
+        var result=PlateJudge.Evaluate(recipe,fries.Append(steak).ToArray());
+        Console.WriteLine($"Combined meal: {t:F1}s score {result.Score}; steak core {steak.core:F1}, fries core {fries[0].core:F1}");
+        Check(steakReady&&friesReady&&result.Score==100,"concurrent steak and 16 thin fries make a complete first ticket");
+    }
+
     static void ServiceTests()
     {
         Init();
@@ -317,6 +375,9 @@ static class Program {
 
     static void Main(string[] args){
         ServiceTests();
+        CombinedMealTest();
+        var mediumWell=Run("oil then butter",1f/60,68,76);
+        Check(mediumWell.pass,"medium-well ticket attainable with shallow oil, searing then butter baste");
         float[] steps=args.Length>0?new[]{float.Parse(args[0])}:new[]{1f/30,1f/60,1f/120};
         float previous=0;
         foreach(float step in steps){
