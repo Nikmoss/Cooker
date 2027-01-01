@@ -20,11 +20,11 @@ RenderSettings:
   m_FogDensity: 0.01
   m_LinearFogStart: 0
   m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.212, g: 0.227, b: 0.259, a: 1}
-  m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
-  m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
+  m_AmbientSkyColor: {r: 0.5372549, g: 0.5882353, b: 0.60784316, a: 1}
+  m_AmbientEquatorColor: {r: 0.4509804, g: 0.4862745, b: 0.46666667, a: 1}
+  m_AmbientGroundColor: {r: 0.3254902, g: 0.3647059, b: 0.34509805, a: 1}
   m_AmbientIntensity: 1
-  m_AmbientMode: 0
+  m_AmbientMode: 1
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
   m_SkyboxMaterial: {fileID: 10304, guid: 0000000000000000f000000000000000, type: 0}
   m_HaloStrength: 0.5
@@ -35,7 +35,7 @@ RenderSettings:
   m_DefaultReflectionMode: 0
   m_DefaultReflectionResolution: 128
   m_ReflectionBounces: 1
-  m_ReflectionIntensity: 1
+  m_ReflectionIntensity: 0.65
   m_CustomReflection: {fileID: 0}
   m_Sun: {fileID: 0}
   m_UseRadianceAmbientProbe: 0
@@ -447,7 +447,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
+  - {fileID: 2100000, guid: 22ee21b65659a0a49abbbdc000334ffa, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -5408,7 +5408,7 @@ Light:
   m_Enabled: 1
   serializedVersion: 12
   m_Type: 1
-  m_Color: {r: 1, g: 0.95686275, b: 0.8392157, a: 1}
+  m_Color: {r: 0.98039216, g: 0.9882353, b: 1, a: 1}
   m_Intensity: 1
   m_Range: 10
   m_SpotAngle: 30
@@ -5471,7 +5471,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 203844586}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.40821788, y: -0.23456968, z: 0.10938163, w: 0.8754261}
+  m_LocalRotation: {x: 0.4094404, y: -0.27891418, z: 0.13303524, w: 0.85840964}
   m_LocalPosition: {x: 0, y: 3, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -5821,8 +5821,8 @@ Camera:
   m_GameObject: {fileID: 961739749}
   m_Enabled: 1
   serializedVersion: 2
-  m_ClearFlags: 1
-  m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.6784314, g: 0.7176471, b: 0.7294118, a: 1}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0
@@ -5843,9 +5843,9 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.3
-  far clip plane: 1000
-  field of view: 60
+  near clip plane: 0.1
+  far clip plane: 30
+  field of view: 56
   orthographic: 0
   orthographic size: 5
   m_Depth: -1
@@ -6060,8 +6060,6 @@ MonoBehaviour:
   - 0
   juice: 1
   fatLeft: 1
-  ambientCoolingRate: 0.05
-  coreCoolingRate: 0.025
   surfaceTemp:
   - 20
   - 20
@@ -6069,7 +6067,70 @@ MonoBehaviour:
   - 20
   - 20
   - 20
+  ambientCoolingRate: 0.05
+  coreCoolingRate: 0.025
   seasonings: []
+--- !u!1001 &1218775133
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 446782016308627682, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
+      propertyPath: m_Name
+      value: KitchenEnvironment
+      objectReference: {fileID: 0}
+    - target: {fileID: 2348201324319680459, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
+      propertyPath: m_Intensity
+      value: 0.16
+      objectReference: {fileID: 0}
+    - target: {fileID: 8395848321209916904, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8395848321209916904, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8395848321209916904, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8395848321209916904, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8395848321209916904, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8395848321209916904, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8395848321209916904, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8395848321209916904, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8395848321209916904, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8395848321209916904, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 363599ff892f86b4387fb694aaed8e85, type: 3}
 --- !u!1 &1232248558
 GameObject:
   m_ObjectHideFlags: 0
@@ -6106,6 +6167,10 @@ MonoBehaviour:
   seasoning: {fileID: 11400000, guid: 40b2a7306cfee774f8dd3fc4225ca424, type: 2}
   shake: {fileID: 8300000, guid: c1f0c4918eed7d841bfd9fdd7fc06b6d, type: 3}
   volume: 0.3
+  spread: 0.35
+  reach: 0.75
+  raysPerPulse: 24
+  grainSize: 0.003
 --- !u!114 &1232248560
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6420,8 +6485,6 @@ MonoBehaviour:
   - 0
   juice: 1
   fatLeft: 1
-  ambientCoolingRate: 0.05
-  coreCoolingRate: 0.025
   surfaceTemp:
   - 20
   - 20
@@ -6429,6 +6492,8 @@ MonoBehaviour:
   - 20
   - 20
   - 20
+  ambientCoolingRate: 0.05
+  coreCoolingRate: 0.025
   seasonings: []
 --- !u!114 &1347008936
 MonoBehaviour:
@@ -6886,7 +6951,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 122a636616d9de345b33a7a5d46ea894, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Restart
 --- !u!114 &1469512910
 MonoBehaviour:
@@ -6898,7 +6963,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2fb118dd896f420fb08572e74412a92f, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KitchenLiquidSupplies
   oil: {fileID: 11400000, guid: 79f04f1093f343247b5eb01c5c226ecb, type: 2}
   water: {fileID: 11400000, guid: f5ad4b7aaf50e1f42845ed3b7490428f, type: 2}
@@ -7063,8 +7128,6 @@ MonoBehaviour:
   - 0
   juice: 1
   fatLeft: 1
-  ambientCoolingRate: 0.05
-  coreCoolingRate: 0.025
   surfaceTemp:
   - 20
   - 20
@@ -7072,6 +7135,8 @@ MonoBehaviour:
   - 20
   - 20
   - 20
+  ambientCoolingRate: 0.05
+  coreCoolingRate: 0.025
   seasonings: []
 --- !u!114 &1573365560
 MonoBehaviour:
@@ -7133,6 +7198,10 @@ MonoBehaviour:
   seasoning: {fileID: 11400000, guid: 9814457a16397614d8ac8561926ffa28, type: 2}
   shake: {fileID: 8300000, guid: c1f0c4918eed7d841bfd9fdd7fc06b6d, type: 3}
   volume: 0.3
+  spread: 0.35
+  reach: 0.75
+  raysPerPulse: 24
+  grainSize: 0.003
 --- !u!114 &1814215506
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -16971,3 +17040,4 @@ SceneRoots:
   - {fileID: 1305273268}
   - {fileID: 1232248564}
   - {fileID: 1814215510}
+  - {fileID: 1218775133}

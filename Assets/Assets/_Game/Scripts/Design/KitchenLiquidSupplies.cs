@@ -13,6 +13,7 @@ public class KitchenLiquidSupplies : MonoBehaviour
     {
         CreateBottle(oil, oilPosition);
         CreateBottle(water, waterPosition);
+        KitchenPropsArt.Install();
     }
 
     void CreateBottle(LiquidData data, Vector3 position)
@@ -27,3 +28,4 @@ public class KitchenLiquidSupplies : MonoBehaviour
         pourer.Configure(data, supplyGrams);
     }
 }
+

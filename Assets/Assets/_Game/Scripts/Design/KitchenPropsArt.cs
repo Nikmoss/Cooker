@@ -1,0 +1,165 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// Visual-only replacements. Physics and simulation continue using each original
+// root mesh/collider/scale; the imported Blender children never have colliders.
+public static class KitchenPropsArt
+{
+    const string ModelPath = "CookerArt/Models/";
+    const string TexturePath = "CookerArt/Textures/";
+    static readonly Dictionary<string, Material> materials = new();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ClearCache()
+    {
+        foreach (var m in materials.Values) if (m) Object.Destroy(m);
+        materials.Clear();
+    }
+
+    public static void Install()
+    {
+        foreach (var pan in Pan.All)
+        {
+            if (pan == null) continue;
+            string model = pan.key == UnityEngine.InputSystem.Key.H ? "Skillet" :
+                pan.key == UnityEngine.InputSystem.Key.J ? "Stockpot" : "Fryer";
+            float diameter = pan.transform.lossyScale.x;
+            Replace(pan.transform, model, Vector3.one * diameter,
+                pan.transform.lossyScale.y);
+        }
+        foreach (var plate in Object.FindObjectsByType<Plate>(FindObjectsSortMode.None))
+        {
+            var size = plate.GetComponent<Renderer>().bounds.size;
+            float top = plate.GetComponent<Collider>().bounds.max.y - plate.transform.position.y;
+            Replace(plate.transform, "Plate", Vector3.one * size.x, top);
+        }
+        foreach (var shaker in Object.FindObjectsByType<Shaker>(FindObjectsSortMode.None))
+        {
+            var size = shaker.GetComponent<Renderer>().bounds.size;
+            string name = shaker.seasoning != null && shaker.seasoning.name.ToLowerInvariant().Contains("pepper")
+                ? "Pepper" : "Salt";
+            Replace(shaker.transform, name, size, 0);
+        }
+        foreach (var bottle in Object.FindObjectsByType<LiquidPourer>(FindObjectsSortMode.None))
+        {
+            var size = bottle.GetComponent<Renderer>().bounds.size;
+            Replace(bottle.transform, bottle.name.ToLowerInvariant().Contains("water") ? "WaterBottle" : "OilBottle", size, 0);
+        }
+    }
+
+    static void Replace(Transform root, string asset, Vector3 size, float topOffset)
+    {
+        if (root.Find("Cooker Art") != null) return;
+        var model = Resources.Load<GameObject>(ModelPath + asset);
+        if (!model) return; // Keep proxy visible if an art asset is unavailable.
+        Vector3 s = root.lossyScale;
+        if (s.x <= 0 || s.y <= 0 || s.z <= 0) return;
+        GameObject obj;
+        if (asset == "Plate")
+        {
+            // Compensate the flattened physical plate scale before applying the
+            // imported FBX root's axis/unit conversion. A wrapper keeps the art
+            // upright and circular without changing the proxy or collider.
+            var wrapper = new GameObject("Cooker Art");
+            wrapper.transform.SetParent(root, false);
+            wrapper.transform.localPosition = new Vector3(0, topOffset / s.y, 0);
+            wrapper.transform.localScale = new Vector3(size.x / s.x, size.y / s.y, size.z / s.z);
+            obj = Object.Instantiate(model, wrapper.transform, false);
+            var artRenderers = obj.GetComponentsInChildren<MeshRenderer>();
+            if (artRenderers.Length > 0)
+            {
+                Bounds artBounds = artRenderers[0].bounds;
+                for (int i = 1; i < artRenderers.Length; i++) artBounds.Encapsulate(artRenderers[i].bounds);
+                float diameter = Mathf.Max(artBounds.size.x, artBounds.size.z);
+                if (diameter > 0.00001f) wrapper.transform.localScale *= size.x / diameter;
+            }
+        }
+        else
+        {
+            obj = Object.Instantiate(model, root, false);
+            obj.name = "Cooker Art";
+            obj.transform.localPosition = new Vector3(0, topOffset / s.y, 0);
+            obj.transform.localRotation = asset == "Skillet" ? Quaternion.Euler(0, 180f, 0) : Quaternion.identity;
+            obj.transform.localScale = new Vector3(size.x / s.x, size.y / s.y, size.z / s.z);
+        }
+        foreach (var renderer in obj.GetComponentsInChildren<MeshRenderer>())
+        {
+            var old = renderer.sharedMaterials;
+            for (int i = 0; i < old.Length; i++)
+                if (old[i] && MaterialFor(old[i].name) is Material replacement) old[i] = replacement;
+            renderer.sharedMaterials = old;
+        }
+        foreach (var collider in obj.GetComponentsInChildren<Collider>())
+        {
+            collider.enabled = false;
+            Object.Destroy(collider);
+        }
+        root.GetComponent<Renderer>().enabled = false;
+    }
+
+    public static Material FoodMaterial(IngredientData ingredient)
+    {
+        if (ingredient.canMelt)
+            return Create("ButterFood", Color.white, 0, .30f, "ButterGrain");
+        if (ingredient.protein > .1f && ingredient.starch < .05f)
+            return Create("MeatFood", Color.white, 0, .30f, "MeatGrain", "MeatNormal", .35f);
+        return Create("VegetableFood", Color.white, 0, .25f, "PotatoGrain", "PotatoNormal", .30f);
+    }
+
+    static Material MaterialFor(string name)
+    {
+        // FBX material names identify the authored parts, independent of submesh order.
+        switch (name.Split('.')[0].Trim())
+        {
+            case "CastIron": return Create(name, new Color(.105f,.11f,.115f), .55f,.39f,"IronGrain","IronNormal",.30f);
+            case "Copper": return Create(name, new Color(.68f,.36f,.20f), .78f,.42f,"BrushedMetal","MetalNormal",.20f);
+            case "BrushedSteel": return Create(name, new Color(.72f,.75f,.77f), .82f,.47f,"BrushedMetal","MetalNormal",.24f);
+            case "DarkSteel": return Create(name, new Color(.19f,.21f,.22f), .78f,.40f,"BrushedMetal","MetalNormal",.20f);
+            case "Walnut": return Create(name, new Color(.42f,.23f,.12f), 0,.26f,"WoodGrain");
+            case "Porcelain": return Create(name, new Color(.20f,.22f,.21f), 0,.45f);
+            case "RimAccent": return Create(name, new Color(.09f,.11f,.11f), .12f,.42f);
+            case "SaltCeramic": return Create(name, new Color(.89f,.87f,.79f), 0,.60f);
+            case "PepperCeramic": return Create(name, new Color(.21f,.25f,.25f), 0,.54f);
+            case "OilGlass": return Create(name, new Color(.35f,.48f,.10f), .12f,.75f);
+            case "WaterGlass": return Create(name, new Color(.22f,.58f,.66f), .08f,.75f);
+            case "PaperLabel": return Create(name, new Color(.83f,.79f,.66f), 0,.22f);
+            case "CapDark": return Create(name, new Color(.15f,.16f,.14f), .2f,.34f);
+            case "Holes": return Create(name, new Color(.025f,.027f,.025f), 0,.05f);
+            default: return null;
+        }
+    }
+
+    static Material Create(string name, Color color, float metal, float smooth, string texture = null,
+                           string normal = null, float strength = 1)
+    {
+        if (materials.TryGetValue(name, out var cached) && cached) return cached;
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null) shader = Shader.Find("Standard");
+        var m = new Material(shader) { name = name + " (Cooker Art)" };
+        m.SetColor("_BaseColor", color);
+        m.SetFloat("_Metallic", metal);
+        m.SetFloat("_Smoothness", smooth);
+        if (texture != null)
+        {
+            var tex = Resources.Load<Texture2D>(TexturePath + texture);
+            if (tex) m.SetTexture("_BaseMap", tex);
+        }
+        if (normal != null)
+        {
+            var tex = Resources.Load<Texture2D>(TexturePath + normal);
+            if (tex)
+            {
+                m.SetTexture("_BumpMap", tex);
+                m.SetFloat("_BumpScale", strength);
+                m.EnableKeyword("_NORMALMAP");
+            }
+        }
+        materials[name] = m;
+        return m;
+    }
+}
+
+
+
+
+
