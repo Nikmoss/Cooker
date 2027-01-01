@@ -12,8 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1c05ae285d4d3364bbfdbe156814baa7, type: 3}
   m_Name: steak mr fries
   m_EditorClassIdentifier: Assembly-CSharp::Order
-  request: "\u039C\u03C0\u03C1\u03B9\u03B6\u03BF\u03BB\u03B1 medium-rare \u03BC\u03B5
-    \u03C4\u03C1\u03B1\u03B3\u03B1\u03BD\u03B5\u03C2 \u03C0\u03B1\u03C4\u03B1\u03C4\u03BF\u03C5\u03BB\u03B5\u03C2"
+  dishName: Steak & fries
+  customerName: Alex
+  request: Medium-rare steak, seared on both sides, with seasoned golden fries.
   items:
   - ingredient: {fileID: 11400000, guid: 28f752be1a7412a4bb22124c9c17b2d5, type: 2}
     minAmount: 280

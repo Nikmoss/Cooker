@@ -6246,6 +6246,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Plate
   order: {fileID: 11400000, guid: 5a255bea5d07bd84495ef202b2574411, type: 2}
+  followingOrders:
+  - {fileID: 11400000, guid: 7ec5f65ee604424ea2c45a420c5cc80d, type: 2}
+  - {fileID: 11400000, guid: b251264948594770b165cb49915e798f, type: 2}
 --- !u!64 &1305273265
 MeshCollider:
   m_ObjectHideFlags: 0

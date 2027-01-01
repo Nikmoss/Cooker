@@ -260,7 +260,63 @@ static class Program {
             "full pan rejects extra without losing supply");
     }
 
+    static void ServiceTests()
+    {
+        Init();
+        steakD.name = "SteakData";
+        var salt = new SeasoningData { name = "Salt" };
+        var pepper = new SeasoningData { name = "Pepper" };
+        var potato = new IngredientData { name = "PotatoData" };
+        Requirement steakReq = new() {
+            ingredient = steakD, minAmount = 280, minCore = 58, maxCore = 68, minCrust = .6f, maxCrust = 1.3f,
+            bothSides = true, seasonings = new[] {new SeasoningNeed { seasoning = salt, min=2, max=5 },
+                new SeasoningNeed { seasoning=pepper, min=1.5f,max=3 }} };
+        Requirement fryReq = new() {
+            ingredient = potato, minAmount=80, minCore=88,maxCore=100,minCrust=.5f,maxCrust=1.3f,
+            seasonings=new[] { new SeasoningNeed { seasoning=salt,min=.5f,max=1.5f }, new SeasoningNeed { seasoning=pepper,min=.5f,max=1.5f }} };
+        var first = new Order { dishName="Steak & fries",items=new[] {steakReq,fryReq} };
+        var second = new Order { dishName="Fries",items=new[] {fryReq} };
+        var third = new Order { dishName="Medium-well steak",items=new[] {new Requirement {
+            ingredient=steakD,minAmount=280,minCore=68,maxCore=76,minCrust=.6f,maxCrust=1.3f,
+            bothSides=true,seasonings=steakReq.seasonings }} };
+        var fries = Enumerable.Range(0,4).Select(i => Food(potato,25,new(.06f,.12f,.06f),i*.06f)).ToArray();
+        steak.core=62; steak.browning[0]=.8f;steak.browning[1]=.9f;
+        for(int i=0;i<2;i++){steak.AddSeasoning(salt,3,i);steak.AddSeasoning(pepper,2,i);}
+        foreach(var f in fries){f.core=93;f.browning[0]=.8f;f.browning[1]=.8f;f.AddSeasoning(salt,1,0);f.AddSeasoning(pepper,1,0);}
+        var all = fries.Append(steak).ToArray();
+        var empty = PlateJudge.Evaluate(first,Array.Empty<FoodState>());
+        Check(!empty.HasFood && empty.Score==0,"empty plate cannot serve");
+        var perfect = PlateJudge.Evaluate(first,all);
+        Check(perfect.Score==100,"first correctly completed meal scores 100");
+        Check(PlateJudge.Evaluate(first,new[]{steak}).Score==50,"missing fries scores 50");
+        Check(PlateJudge.Evaluate(second,fries).Score==100,"fries-only ticket scores 100");
+        Check(PlateJudge.Evaluate(second,all).Score==80,"extra steak penalizes fries ticket");
+        Check(PlateJudge.Evaluate(second,new[]{fries[0]}).Score==31,"tiny portion caps score by mass");
+        fries[0].core=20;
+        Check(PlateJudge.Evaluate(second,fries).Score==91,"raw quarter penalized proportionally");
+        fries[0].core=93;fries[0].browning[2]=1.7f;
+        Check(PlateJudge.Evaluate(second,fries).Score==94,"burnt face penalized even with golden other faces");
+        fries[0].browning[2]=0;
+        fries[0].AddSeasoning(salt,-1,0);fries[1].AddSeasoning(salt,1,0);
+        var uneven=PlateJudge.Evaluate(second,fries);
+        Check(uneven.Score==95 && uneven.Feedback.Contains("uneven"),"uneven seasoning cannot hide behind an average");
+        Check(PlateJudge.Evaluate(third,new[]{steak}).Score==65,"medium-rare steak fails medium-well doneness");
+        steak.core=72;
+        Check(PlateJudge.Evaluate(third,new[]{steak}).Score==100,"medium-well steak scores 100");
+        var shift=new ServiceSession(3);
+        Check(!shift.Submit(perfect)&&shift.Phase==ServicePhase.Arriving,"arrival blocks serving");
+        Check(shift.Arrive()&&!shift.Submit(empty)&&shift.Phase==ServicePhase.Cooking,"empty does not advance shift");
+        Check(shift.Submit(perfect)&&!shift.Submit(perfect)&&shift.Results.Count==1,"one immutable result per guest");
+        Check(shift.Advance()&&shift.OrderIndex==1&&shift.Phase==ServicePhase.Arriving,"second customer arrives");
+        Check(!shift.Advance()&&shift.Arrive()&&shift.Submit(uneven),"judged state is required to advance");
+        Check(shift.Advance()&&shift.OrderIndex==2&&shift.Arrive(),"third customer arrives");
+        Check(shift.Submit(PlateJudge.Evaluate(third,new[]{steak}))&&!shift.Advance()&&shift.Phase==ServicePhase.Finished,"three guests ends shift");
+        Check(shift.AverageScore==98&&!shift.Submit(perfect)&&!shift.Advance(),"final summary stable");
+        Check(new ServiceSession(3).Results.Count==0,"new shift starts with zero scores");
+    }
+
     static void Main(string[] args){
+        ServiceTests();
         float[] steps=args.Length>0?new[]{float.Parse(args[0])}:new[]{1f/30,1f/60,1f/120};
         float previous=0;
         foreach(float step in steps){

@@ -7,5 +7,8 @@
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/IngredientData.cs" Link="Game/IngredientData.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/LiquidData.cs" Link="Game/LiquidData.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/SeasoningData.cs" Link="Game/SeasoningData.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/Order.cs" Link="Game/Order.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/PlateJudge.cs" Link="Game/PlateJudge.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/ServiceSession.cs" Link="Game/ServiceSession.cs" />
   </ItemGroup>
 </Project>

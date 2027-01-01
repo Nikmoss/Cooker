@@ -18,6 +18,8 @@ public class Requirement
 [CreateAssetMenu(menuName = "Cooking/Order")]
 public class Order : ScriptableObject
 {
+    public string dishName;
+    public string customerName;
     [TextArea] public string request;
     public Requirement[] items;
 }
