@@ -16,6 +16,8 @@ MonoBehaviour:
     \u03C4\u03C1\u03B1\u03B3\u03B1\u03BD\u03B5\u03C2 \u03C0\u03B1\u03C4\u03B1\u03C4\u03BF\u03C5\u03BB\u03B5\u03C2"
   items:
   - ingredient: {fileID: 11400000, guid: 28f752be1a7412a4bb22124c9c17b2d5, type: 2}
+    minAmount: 280
+    maxAmount: 0
     minCore: 58
     maxCore: 68
     minCrust: 0.6
@@ -29,6 +31,8 @@ MonoBehaviour:
       max: 3
     bothSides: 1
   - ingredient: {fileID: 11400000, guid: dbf7f78dc747fd5488fe6331223952a4, type: 2}
+    minAmount: 80
+    maxAmount: 0
     minCore: 88
     maxCore: 100
     minCrust: 0.5

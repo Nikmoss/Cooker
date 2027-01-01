@@ -21,6 +21,30 @@ public class FoodState : MonoBehaviour
     public float[] moisture = new float[6];
     public float[] browning = new float[6];
     public float juice = 1, fatLeft = 1;
+    [SerializeField, Min(0)] float ambientCoolingRate = 0.05f;
+    [SerializeField, Min(0)] float coreCoolingRate = 0.025f;
+    const float AmbientTemperature = 20f;
+    int lastCookingFrame = -1;
+
+    // Το τηγάνι ενημερώνει την θερμοκρασία πριν το LateUpdate.
+    public bool TryBeginCooking()
+    {
+        if (lastCookingFrame == Time.frameCount) return false;
+        lastCookingFrame = Time.frameCount;
+        return true;
+    }
+
+    void LateUpdate()
+    {
+        if (lastCookingFrame == Time.frameCount) return;
+
+        float dt = Time.deltaTime;
+        temperature = Mathf.Lerp(temperature, AmbientTemperature,
+            1f - Mathf.Exp(-ambientCoolingRate * dt));
+        core = Mathf.Lerp(core, temperature,
+            1f - Mathf.Exp(-coreCoolingRate * dt));
+    }
+
 
     void Awake() { for (int i = 0; i < 6; i++) moisture[i] = 0.3f; }
     void OnEnable() => All.Add(this);

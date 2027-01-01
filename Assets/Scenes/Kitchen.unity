@@ -158,11 +158,11 @@ MonoBehaviour:
   key: 24
   liquid: {fileID: 11400000, guid: f5ad4b7aaf50e1f42845ed3b7490428f, type: 2}
   level: 0.05
-  butterLiquid: {fileID: 0}
+  butterLiquid: {fileID: 11400000, guid: 757d72ed034ad4347bf5d4005089039f, type: 2}
   butterAmount: 0
-  oilLiquid: {fileID: 0}
+  oilLiquid: {fileID: 11400000, guid: 79f04f1093f343247b5eb01c5c226ecb, type: 2}
   oilAmount: 0
-  waterLiquid: {fileID: 0}
+  waterLiquid: {fileID: 11400000, guid: f5ad4b7aaf50e1f42845ed3b7490428f, type: 2}
   waterAmount: 0
 --- !u!64 &72068641
 MeshCollider:
@@ -6034,6 +6034,8 @@ MonoBehaviour:
   - 0
   juice: 1
   fatLeft: 1
+  ambientCoolingRate: 0.05
+  coreCoolingRate: 0.025
   seasonings: []
 --- !u!1 &1232248558
 GameObject:
@@ -6382,6 +6384,8 @@ MonoBehaviour:
   - 0
   juice: 1
   fatLeft: 1
+  ambientCoolingRate: 0.05
+  coreCoolingRate: 0.025
   seasonings: []
 --- !u!114 &1347008936
 MonoBehaviour:
@@ -6527,11 +6531,11 @@ MonoBehaviour:
   key: 25
   liquid: {fileID: 11400000, guid: 79f04f1093f343247b5eb01c5c226ecb, type: 2}
   level: 0.18
-  butterLiquid: {fileID: 0}
+  butterLiquid: {fileID: 11400000, guid: 757d72ed034ad4347bf5d4005089039f, type: 2}
   butterAmount: 0
-  oilLiquid: {fileID: 0}
+  oilLiquid: {fileID: 11400000, guid: 79f04f1093f343247b5eb01c5c226ecb, type: 2}
   oilAmount: 0
-  waterLiquid: {fileID: 0}
+  waterLiquid: {fileID: 11400000, guid: f5ad4b7aaf50e1f42845ed3b7490428f, type: 2}
   waterAmount: 0
 --- !u!64 &1425255438
 MeshCollider:
@@ -6752,6 +6756,7 @@ GameObject:
   - component: {fileID: 1469512905}
   - component: {fileID: 1469512907}
   - component: {fileID: 1469512908}
+  - component: {fileID: 1469512909}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -6816,6 +6821,18 @@ MonoBehaviour:
   bladeLength: 0.35
   chop: {fileID: 8300000, guid: dfc824cecdee7024c8592f302ff4b851, type: 3}
   chopVolume: 0.5
+--- !u!114 &1469512909
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1469512904}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 122a636616d9de345b33a7a5d46ea894, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Restart
 --- !u!1 &1573365554
 GameObject:
   m_ObjectHideFlags: 0
@@ -6974,6 +6991,8 @@ MonoBehaviour:
   - 0
   juice: 1
   fatLeft: 1
+  ambientCoolingRate: 0.05
+  coreCoolingRate: 0.025
   seasonings: []
 --- !u!114 &1573365560
 MonoBehaviour:

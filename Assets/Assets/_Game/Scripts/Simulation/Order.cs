@@ -8,6 +8,8 @@ public class SeasoningNeed { public SeasoningData seasoning; public float min = 
 public class Requirement
 {
     public IngredientData ingredient;
+    [Min(0)] public float minAmount; // γραμμάρια, 0 = χωρίς όριο
+    [Min(0)] public float maxAmount; // 0 = χωρίς όριο
     public float minCore, maxCore, minCrust, maxCrust;
     public SeasoningNeed[] seasonings;
     public bool bothSides;

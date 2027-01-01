@@ -110,11 +110,9 @@ public class MeltRule : ICookingRule
 
         if (melted <= 0) return;
 
-        // Μείωση στερεού βουτύρου.
+        // Αφαιρούμε μόνο ποσότητα που δέχτηκε πραγματικά το σκεύος.
+        if (!p.TryAddMeltedIngredient(melted, f.data)) return;
         f.amount -= melted;
-
-        // Προσθήκη υγρού βουτύρου στο τηγάνι.
-        p.AddMeltedIngredient(melted, f.data);
 
         // Μίκρυνση του κύβου.
         Renderer r = f.GetComponent<Renderer>();

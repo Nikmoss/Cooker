@@ -6,7 +6,7 @@ public class Restart : MonoBehaviour
 {
     void Update()
     {
-        if (Keyboard.current.backspaceKey.wasPressedThisFrame)
+        if (Keyboard.current != null && Keyboard.current.backspaceKey.wasPressedThisFrame)
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 }

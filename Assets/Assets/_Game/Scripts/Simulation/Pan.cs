@@ -40,7 +40,7 @@ public class Pan : MonoBehaviour
 
     void Update()
     {
-        if (Keyboard.current[key].wasPressedThisFrame) on = !on;
+        if (Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame) on = !on;
         float target = on ? (liquid ? liquid.maxTemp : 200) : 20;
         temperature = Mathf.MoveTowards(temperature, target, 30 * Time.deltaTime);
 
@@ -67,18 +67,22 @@ public class Pan : MonoBehaviour
         {
             if (food == null) continue;
 
-            if (Contains(food))
+            if (Contains(food) && food.TryBeginCooking())
             {
                 foreach (var rule in rules)
                     rule.Apply(food, this, Time.deltaTime);
             }
         }
     }
-    public void AddMeltedIngredient(float grams, IngredientData ingredient)
+    public bool TryAddMeltedIngredient(float grams, IngredientData ingredient)
     {
-        if (ingredient.meltedLiquid == null) return;
+        if (grams <= 0f || ingredient == null || ingredient.meltedLiquid == null) return false;
 
         LiquidData melted = ingredient.meltedLiquid;
+
+        // Μην αφαιρούμε στερεό όταν το σκεύος δεν μπορεί να δεχτεί το υγρό.
+        // Προς το παρόν υποστηρίζεται ένα είδος υγρού ανά σκεύος.
+        if (liquid != null && liquid != melted) return false;
 
         if (melted == butterLiquid)
             butterAmount += grams;
@@ -87,7 +91,7 @@ public class Pan : MonoBehaviour
         else if (melted == waterLiquid)
             waterAmount += grams;
         else
-            return;
+            return false;
 
         // Κρατάμε την υπάρχουσα λογική για το συνολικό επίπεδο.
         level += grams / 100f * ingredient.liquidLevelPer100g;
@@ -106,45 +110,43 @@ public class Pan : MonoBehaviour
             if (melted.material != null)
                 visual.GetComponent<Renderer>().sharedMaterial = melted.material;
         }
+        return true;
     }
+
+    const float ContactTolerance = 0.015f;
 
     public bool Submerged(FoodState f, int side)
     {
-        if (liquid == null)
+        if (liquid == null || level <= 0f || !Contains(f))
             return false;
 
-        Vector3 point = f.transform.TransformPoint(
-            FoodState.Sides[side] * 0.5f
-        );
-
+        Vector3 point = f.transform.TransformPoint(FoodState.Sides[side] * 0.5f);
         Vector3 localPoint = transform.InverseTransformPoint(point);
+        bool insideHorizontal = localPoint.x * localPoint.x + localPoint.z * localPoint.z < 0.48f * 0.48f;
 
-        // Όρια του fryer στο τοπικό σύστημα συντεταγμένων.
-        bool insideHorizontal =
-            Mathf.Abs(localPoint.x) < 0.48f &&
-            Mathf.Abs(localPoint.z) < 0.48f;
-
-        // Ύψος επιφάνειας λαδιού.
-        float oilSurfaceY = transform.InverseTransformPoint(
-            new Vector3(transform.position.x, Bottom + level, transform.position.z)
-        ).y;
-
-        bool belowOilSurface = localPoint.y < oilSurfaceY;
-
-        return insideHorizontal && belowOilSurface;
+        // Ελέγχουμε και τον πυθμένα, όχι μόνο την επιφάνεια του υγρού.
+        return insideHorizontal &&
+               point.y >= Bottom - ContactTolerance &&
+               point.y <= Bottom + level;
     }
 
     public bool OnBottom(FoodState f) =>
-     f.GetComponent<Renderer>().bounds.min.y < Bottom + 0.015f;
+        Contains(f) && Mathf.Abs(f.GetComponent<Renderer>().bounds.min.y - Bottom) <= ContactTolerance;
 
     public bool Touches(FoodState f, int side) =>
         Submerged(f, side) || (side == f.DownSide() && OnBottom(f));
 
     public bool Contains(FoodState f)
     {
+        if (!f.GetComponent<Collider>().enabled) return false;
+
         Vector3 d = f.transform.position - transform.position;
-        return f.GetComponent<Collider>().enabled && Mathf.Abs(d.y) < 0.25f &&
-               new Vector2(d.x, d.z).magnitude < transform.lossyScale.x * 0.5f;
+        if (new Vector2(d.x, d.z).magnitude >= transform.lossyScale.x * 0.5f)
+            return false;
+
+        Bounds bounds = f.GetComponent<Renderer>().bounds;
+        return bounds.min.y >= Bottom - ContactTolerance &&
+               bounds.min.y <= Bottom + Mathf.Max(level, 0f) + ContactTolerance;
     }
 
     void OnGUI() => GUI.Label(new Rect(10 + (int)(key == Key.H ? 0 : key == Key.J ? 220 : 440), 10, 220, 25),
