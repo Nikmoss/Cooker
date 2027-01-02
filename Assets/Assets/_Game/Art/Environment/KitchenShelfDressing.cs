@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Visual-only finishing touches on the rear ledge, well outside the reachable
-// cooking counter. The original dressing is found once and its authored
-// rounded box mesh is reused. No physics, input or per-frame work.
+// cooking counter. The original dressing is found once and replaced by local
+// procedural meshes, never by a static-batched renderer mesh. No physics or per-frame work.
 [DisallowMultipleComponent]
 public sealed class KitchenShelfDressing : MonoBehaviour
 {
@@ -11,7 +11,7 @@ public sealed class KitchenShelfDressing : MonoBehaviour
     readonly List<MeshRenderer> replaced = new();
     Material linenMaterial, porcelainMaterial;
     Texture2D linenWeave;
-    Mesh plateStackMesh;
+    Mesh linenMesh, plateStackMesh;
 
     void Start()
     {
@@ -25,18 +25,17 @@ public sealed class KitchenShelfDressing : MonoBehaviour
     void InstallLinen(Transform rear, MeshRenderer[] original)
     {
         MeshRenderer sample = null;
-        Mesh linenMesh = null;
         foreach (MeshRenderer item in original)
         {
-            if (item.name != "Folded linen layer") continue;
-            var filter = item.GetComponent<MeshFilter>();
-            if (!filter || !filter.sharedMesh || !item.sharedMaterial) continue;
+            if (item.name != "Folded linen layer" || !item.sharedMaterial) continue;
             sample = item;
-            linenMesh = filter.sharedMesh;
             break;
         }
-        if (!sample || !linenMesh) return;
+        if (!sample) return;
 
+        // A static-batched MeshFilter can expose the entire combined scene
+        // geometry. Build a fresh, correctly sized local unit mesh instead.
+        linenMesh = BuildRoundedLinenMesh();
         linenWeave = MakeLinenTexture();
         linenMaterial = new Material(sample.sharedMaterial) { name = "Folded cotton • woven stripe" };
         linenMaterial.SetTexture("_BaseMap", linenWeave);
@@ -61,6 +60,55 @@ public sealed class KitchenShelfDressing : MonoBehaviour
             new Vector3(-.829f, .159f, .950f), new Vector3(.267f, .016f, .176f), .8f);
         AddMesh(rear, "Folded cotton • top fold", linenMesh, linenMaterial,
             new Vector3(-.821f, .176f, .943f), new Vector3(.262f, .015f, .170f), -1.1f);
+    }
+
+    static Mesh BuildRoundedLinenMesh()
+    {
+        // Six locally normalized face grids with rounded edges, all within
+        // [-.5,.5]^3. Shared analytical normals smooth the face seams. UVs
+        // follow local X on top/front so the woven stripe folds continuously.
+        const float core = .36f, radius = .14f;
+        float[] grid = { -.5f, -.479f, -.44f, -.36f, 0f, .36f, .44f, .479f, .5f };
+        Vector3[] normalsByFace = { Vector3.up, Vector3.down, Vector3.back, Vector3.forward, Vector3.left, Vector3.right };
+        Vector3[] uByFace = { Vector3.right, Vector3.right, Vector3.left, Vector3.right, Vector3.forward, Vector3.back };
+        Vector3[] vByFace = { Vector3.back, Vector3.forward, Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+        var verts = new List<Vector3>(6 * grid.Length * grid.Length);
+        var normals = new List<Vector3>(verts.Capacity);
+        var uv = new List<Vector2>(verts.Capacity);
+        var indices = new List<int>(6 * (grid.Length - 1) * (grid.Length - 1) * 6);
+        for (int face = 0; face < 6; ++face)
+        {
+            int start = verts.Count;
+            for (int v = 0; v < grid.Length; ++v)
+            for (int u = 0; u < grid.Length; ++u)
+            {
+                Vector3 p = .5f * normalsByFace[face] + grid[u] * uByFace[face] + grid[v] * vByFace[face];
+                Vector3 center = new Vector3(Mathf.Clamp(p.x, -core, core),
+                    Mathf.Clamp(p.y, -core, core), Mathf.Clamp(p.z, -core, core));
+                Vector3 normal = (p - center).normalized;
+                verts.Add(center + radius * normal);
+                normals.Add(normal);
+                uv.Add(face < 2 ? new Vector2(p.x + .5f, p.z + .5f) :
+                    face < 4 ? new Vector2(p.x + .5f, p.y + .5f) :
+                    new Vector2(p.z + .5f, p.y + .5f));
+            }
+            int stride = grid.Length;
+            for (int v = 0; v < stride - 1; ++v)
+            for (int u = 0; u < stride - 1; ++u)
+            {
+                int a = start + v * stride + u;
+                int b = a + 1, c = a + stride, d = c + 1;
+                indices.Add(a); indices.Add(b); indices.Add(c);
+                indices.Add(c); indices.Add(b); indices.Add(d);
+            }
+        }
+        var mesh = new Mesh { name = "Original unit rounded linen fold", hideFlags = HideFlags.DontSave };
+        mesh.SetVertices(verts);
+        mesh.SetNormals(normals);
+        mesh.SetUVs(0, uv);
+        mesh.SetTriangles(indices, 0);
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     static Texture2D MakeLinenTexture()
@@ -206,6 +254,7 @@ public sealed class KitchenShelfDressing : MonoBehaviour
         foreach (GameObject obj in additions) if (obj) Destroy(obj);
         foreach (MeshRenderer renderer in replaced) if (renderer) renderer.enabled = true;
         if (plateStackMesh) Destroy(plateStackMesh);
+        if (linenMesh) Destroy(linenMesh);
         if (porcelainMaterial) Destroy(porcelainMaterial);
         if (linenMaterial) Destroy(linenMaterial);
         if (linenWeave) Destroy(linenWeave);
