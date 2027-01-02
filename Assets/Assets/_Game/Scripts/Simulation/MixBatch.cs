@@ -201,7 +201,8 @@ public sealed class MixBatch
                 Damage+=(Temperature-optimum)*.012f*dt;
             if(Damage>=1)Curdled=true;
         }
-        else if(y>=1 && Temperature>90 && f<25)
+        else if(y>=1 && Temperature>90 && f<25&&
+            (this[MixIngredient.Milk]>1f||this[MixIngredient.Acid]>1f)&&(o+b)>1f)
         {
             Damage+=(Temperature-90)*.03f*dt;
             if(Damage>=1)Curdled=true;
@@ -220,7 +221,14 @@ public sealed class MixBatch
     public void AdvanceCooking(float dt,float surroundings,float agitation,bool heated)
     {
         if(!Finite(dt)||!Finite(surroundings)||!Finite(agitation)||dt<=0||Mass<=Eps)return;
-        Advance(dt,agitation,surroundings,heated);
+        // The wet bulk and the hot contacted surface are distinct. Water-
+        // rich egg, milk and batter heat toward the boiling range; the
+        // actual surrounding pan temperature still drives sear/caramel.
+        float aqueous=this[MixIngredient.Water]+.87f*this[MixIngredient.Milk]+.87f*this[MixIngredient.White]+
+            .5f*this[MixIngredient.Yolk]+.9f*this[MixIngredient.Acid]+.15f*this[MixIngredient.Butter];
+        float wetRatio=aqueous/Math.Max(Eps,Mass);
+        float bulk=heated&&wetRatio>.12f?Math.Min(surroundings,103f+Math.Max(0f,.30f-wetRatio)*90f):surroundings;
+        Advance(dt,agitation,bulk,heated);
         if(!heated)return;
         float oldMass=Mass;
         float protein=this[MixIngredient.White]+this[MixIngredient.Yolk]+.11f*this[MixIngredient.Flour]+.035f*this[MixIngredient.Milk];

@@ -177,8 +177,18 @@ public sealed class MixBowl : MonoBehaviour
                 Vector3 d=food.transform.position-transform.position;
                 if(d.x*d.x+d.z*d.z>=.09f*.09f||!BreadingCoating.TouchesSupport(food,body))continue;
                 newBatterContacts.Add(food);
-                if(!batterContacts.Contains(food)&&Batch.Result==MixResult.Batter&&BreadingCoating.CanCoat(food))
-                    DipBatter(food);
+                if(!batterContacts.Contains(food)&&Batch.Mass>.001f&&BreadingCoating.CanCoat(food))
+                {
+                    bool plainBatter=Batch.Result==MixResult.Batter&&
+                        Batch.Mass-Batch[MixIngredient.Flour]-Batch[MixIngredient.Water]<.001f;
+                    if(plainBatter)DipBatter(food);
+                    else
+                    {
+                        float accepted=SurfaceMixtureCoating.Apply(food,Batch);
+                        if(accepted>.001f){Tell($"{accepted:0.0}g actual coating • F flip");batterNoticeUntil=Time.time+3f;
+                            KitchenSfx.PlayAt(KitchenSound.WetDip,food.transform.position,.23f);}
+                    }
+                }
             }
         }
         batterContacts.Clear();foreach(var food in newBatterContacts)batterContacts.Add(food);
@@ -266,7 +276,7 @@ public sealed class MixBowl : MonoBehaviour
         =>VesselTransfer.Portion(Batch,desired,Batch.Result==MixResult.Dough?70:40);
     bool AimingAtBatter()
     {
-        if(Batch.Result!=MixResult.Batter||!grab||!grab.Holding||!body.enabled)return false;
+        if(Batch.Mass<=.001f||!grab||!grab.Holding||!body.enabled)return false;
         foreach(var food in FoodState.All)
             if(food&&grab.HoldsSingle(food.GetComponent<Grabbable>())&&BreadingCoating.CanCoat(food)&&CanReceiveAt(food.transform.position))
                 return true;
@@ -277,7 +287,7 @@ public sealed class MixBowl : MonoBehaviour
     {
         if(!Focused()&&!AimingAtBatter()&&Time.time>=batterNoticeUntil)return;
         string status=Batch.Result==MixResult.Unmixed&&Batch.Candidate!=MixResult.Unmixed?
-            $"{Batch.Candidate} {Batch.Progress*100:0}%":Batch.Result.ToString();
+            $"{Batch.Candidate} {Batch.Progress*100:0}%":VesselTransfer.Describe(Batch);
         GUI.Box(new Rect(10,Screen.height-150,520,86),"");
         GUI.Label(new Rect(18,Screen.height-147,508,22),
             $"Mixture • {Batch.Mass:0}/{MixBatch.Capacity:0}g • {Batch.Temperature:0}°C • {status} {_CargoLabel()}");

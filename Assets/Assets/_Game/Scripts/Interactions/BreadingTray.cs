@@ -256,7 +256,14 @@ public sealed class BreadingTray : MonoBehaviour
         {
             BreadingStage kind=mixed.OnlyEgg?BreadingStage.Wash:
                 mixed.Result==MixResult.Batter?BreadingStage.Batter:BreadingStage.Flour;
-            if(!mixed.OnlyEgg&&mixed.Result!=MixResult.Batter&&!mixed.Only(MixIngredient.Flour))return 0f;
+            bool plainBatter=mixed.Result==MixResult.Batter&&mixed.Mass-mixed[MixIngredient.Flour]-mixed[MixIngredient.Water]<.001f;
+            if(!mixed.OnlyEgg&&!plainBatter&&!mixed.Only(MixIngredient.Flour))
+            {
+                float actual=SurfaceMixtureCoating.Apply(food,mixed);
+                if(mixed.Mass<=.001f)mixed=null;
+                if(actual>0){RefreshFill();KitchenSfx.PlayAt(KitchenSound.WetDip,food.transform.position,.23f);}
+                return actual;
+            }
             if(!food.TryGetComponent(out BreadingCoating coatingState))coatingState=food.gameObject.AddComponent<BreadingCoating>();
             var part=mixed.Preview(coatingState.Model.AvailableCapacity(kind,food.transform.lossyScale,side));
             if(part==null)return 0f;
@@ -324,7 +331,7 @@ public sealed class BreadingTray : MonoBehaviour
     {
         if(!targeted)return "";
         if(mixed!=null&&!mixed.OnlyEgg&&mixed.Result!=MixResult.Batter&&!mixed.Only(MixIngredient.Flour))
-            return "Mixed tray • M stir or G scoop contents";
+            return "Mixed tray • drop to coat • M stir • G scoop";
         if(!BreadingCoating.CanCoat(targeted))return "Coat raw ordinary ingredients";
         if(Grams<=.001f)return Stage==BreadingStage.Wash?"Empty: pour beaten eggs from the bowl":"Tray is empty";
         var state=targeted.GetComponent<BreadingCoating>();

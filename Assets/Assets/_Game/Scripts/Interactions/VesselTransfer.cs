@@ -172,9 +172,15 @@ public static class VesselTransfer
     public static string Describe(MixBatch batch)
     {
         if(batch==null||batch.Mass<=.001f)return "Empty";
-        if(batch.Only(batch.Dominant))return IngredientLabel(batch.Dominant);
+        if(batch.Only(batch.Dominant))
+        {
+            var ingredient=batch.Dominant;
+            return batch.CookProgress>=.7f?
+                (ingredient==MixIngredient.Sugar?"Caramel":"Cooked "+IngredientLabel(ingredient).ToLowerInvariant()):
+                IngredientLabel(ingredient);
+        }
         if(batch.Finished||batch.Split||batch.Curdled)return batch.Result.ToString();
-        return "Mixture";
+        return batch.CookProgress>=.7f?"Cooked mixture":batch.CookProgress>.05f?"Setting mixture":"Mixture";
     }
     public static string IngredientLabel(MixIngredient ingredient)=>
         ingredient==MixIngredient.White?"Egg white":
