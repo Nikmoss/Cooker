@@ -81,6 +81,7 @@ public static class MixingSupply
         {
             case MixResult.Meringue:return new Color(.99f,.98f,.92f);
             case MixResult.Dough:return new Color(.88f,.76f,.55f);
+            case MixResult.Batter:return new Color(.94f,.87f,.71f);
             case MixResult.Mayonnaise:return new Color(.99f,.91f,.60f);
             case MixResult.Hollandaise:return new Color(.99f,.76f,.24f);
             case MixResult.Custard:return new Color(.98f,.86f,.48f);

@@ -97,7 +97,7 @@ public static class CookerRecipeBook
             new[] {
                 "Hold one raw egg over the larger mixing bowl and press Shift + X. The other fraction is saved in a nearby cup.",
                 "Hold the sugar jar above this bowl and Space until the HUD shows about 45g sugar.",
-                "Hold M to whisk, or seat the bowl on the mixer and press N. Watch the mixture grow airy.",
+                "Hold M to whisk, or drop the bowl near the mixer base and press N. Watch the mixture grow airy.",
                 "Lift the finished bowl over a clear support and press P for a real portion."
             },
             "Yolk or oil contamination prevents the foam. Raw meringue is a practice component, not a finished baked dish."),
@@ -106,7 +106,7 @@ public static class CookerRecipeBook
             new[] {
                 "Hold the flour jar over the large mixing bowl; hold Space until 100g is in the bowl.",
                 "Use the existing water bottle and Space to meter roughly 62g of water.",
-                "Hold M to knead, or dock the bowl on the stand mixer and toggle N. Wait for Dough.",
+                "Hold M to knead, or place the bowl near the mixer base and toggle N. Wait for Dough.",
                 "Lift the bowl over a clear board or plate; P releases a grabbable dough portion."
             },
             "An overly wet or dry ratio will not develop. Raw dough is not scored as a finished baked dish."),
@@ -114,7 +114,7 @@ public static class CookerRecipeBook
             "18g yolk + 6g lemon juice + 60g oil. Keep cool and incorporate gradually.",
             new[] {
                 "Hold an egg over the large bowl, Ctrl + X for yolk; retain the white cup for another mixture.",
-                "Add about 6g lemon juice with Space. Set the bowl on the mixer base; point at it and press N.",
+                "Add about 6g lemon juice with Space. Drop the bowl near the mixer base until it snaps in; press N from anywhere.",
                 "While the mixer runs, add oil in small pulses with Space. Between pulses allow the loose fat to incorporate.",
                 "When Mayonnaise is displayed, lift the bowl over a clean support and press P."
             },
@@ -141,10 +141,19 @@ public static class CookerRecipeBook
             "Flour → beaten egg wash → crumbs. Coating uses actual finite tray contents.",
             new[] {
                 "Crack eggs into either mixing bowl and hold M until beaten. Move above the empty EGG WASH tray and press Space.",
-                "Cut the raw ingredient first if desired. Hold one raw piece above FLOUR and hold Space.",
-                "Move it above EGG WASH, hold Space; then do the same over CRUMBS. Watch coverage and tray stocks.",
-                "Cook the breaded piece in H or K normally. Look for a golden, crisp crumb crust."
+                "Drop a raw piece into FLOUR with LMB. Pick it up, F to flip and drop again for the other face.",
+                "Repeat both faces in EGG WASH. For double coating repeat flour and wash, then put both faces in CRUMBS.",
+                "Cook in H or K. Watch the actual coated surfaces; no need to hold Space to coat."
             },
-            "No wash means no crumb adhesion. Flour can be topped up from the existing flour jar; fully cooked pieces cannot be breaded.")
+            "No wash means no crumb adhesion. The flour jar refills the flour tray; only raw pieces can be coated."),
+        new Entry("Flour-water batter", "FREE COOKING", "Mix a wetter flour-and-water batter, then dip raw ingredients.",
+            "100g flour + roughly 120g water; whisk into a distinct Batter mixture.",
+            new[] {
+                "Pour flour from its jar and water from the original bottle into the large mixing bowl using Space.",
+                "Hold M to whisk or dock the bowl and press N until Batter is shown.",
+                "Rest the bowl on the counter; drop a raw piece into it to coat the contacting face. Pick up, F flip, and drop again.",
+                "Lift the coated piece and cook it in hot oil. The bowl loses actual batter grams with each contact."
+            },
+            "A drier mixture becomes dough instead. Batter and egg wash are distinct, with real ingredient mass.")
     };
 }

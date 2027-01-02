@@ -168,8 +168,12 @@ public class FoodVisual : MonoBehaviour
                 block.SetFloat("_Browning",b);
                 block.SetFloat("_OilSheen",film);
                 block.SetVector("_Breading",coating?new Vector4(
-                    coating.Coverage(BreadingStage.Flour,i),coating.Coverage(BreadingStage.Wash,i),
+                    coating.VisualFlour(i),coating.VisualWash(i),
                     coating.Coverage(BreadingStage.Crumbs,i),set):Vector4.zero);
+                block.SetFloat("_BatterCoverage",coating?coating.Coverage(BreadingStage.Batter,i):0f);
+                block.SetFloat("_DoubleCoat",coating?Mathf.Max(
+                    coating.Model.LayerCoverage(BreadingStage.Flour,food.transform.lossyScale,i,2),
+                    coating.Model.LayerCoverage(BreadingStage.Wash,food.transform.lossyScale,i,2)):0f);
                 block.SetVector("_BandDepthA",bandA);
                 block.SetVector("_BandDepthB",bandB);
                 block.SetVector("_CrustA",crustA);

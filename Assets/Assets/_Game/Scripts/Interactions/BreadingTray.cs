@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
+
 
 // A fixed physical prep tray, not a held ingredient. All rim/fill art has
 // no collider; its original root box owns real placement support. Dipping
-// uses the exact held single FoodState and actual tray-center footprint.
+// uses the actual supported face and tray-center footprint on fresh physical contact.
 [DefaultExecutionOrder(105)]
 [RequireComponent(typeof(Collider),typeof(MeshRenderer),typeof(MeshFilter))]
 public sealed class BreadingTray : MonoBehaviour
@@ -22,10 +22,12 @@ public sealed class BreadingTray : MonoBehaviour
     Material metal,coating;
     Texture2D grain;
     FoodState targeted;
+    readonly HashSet<FoodState> contacts=new();
+    readonly HashSet<FoodState> currentContacts=new();
     float lastDipSound=-10f;
 
     void OnEnable()=>All.Add(this);
-    void OnDisable(){All.Remove(this);targeted=null;}
+    void OnDisable(){All.Remove(this);targeted=null;contacts.Clear();currentContacts.Clear();}
     void Start()=>grab=FindAnyObjectByType<GrabController>();
 
     public void Configure(BreadingStage stage,float stock)
@@ -165,32 +167,30 @@ public sealed class BreadingTray : MonoBehaviour
         RefreshFill();KitchenSfx.PlayAt(KitchenSound.WetDip,transform.position,.24f);return edible.EdibleGrams;
     }
 
-    // The same entry point is used by actual SPACE input and the playtester.
-    public float DipHeld(FoodState food,float requestedGrams)
+    // Actual supported food transfers one face only on fresh contact.
+    float DipContact(FoodState food)
     {
-        if(!grab)grab=FindAnyObjectByType<GrabController>();
-        if(inventory==null||!food||requestedGrams<=0f||Grams<=.001f||
-           !grab||!grab.InputActive||!BreadingCoating.CanCoat(food)||
-           !grab.HoldsSingle(food.GetComponent<Grabbable>())||
-           Nearest(food.transform.position)!=this)return 0f;
+        if(inventory==null||!food||Grams<=.001f||
+           !BreadingCoating.CanCoat(food)||Nearest(food.transform.position)!=this||
+           !BreadingCoating.TouchesSupport(food,GetComponent<Collider>()))return 0f;
+        int side=food.DownSide();
         if(!food.TryGetComponent(out BreadingCoating state))
         {
             if(Stage==BreadingStage.Crumbs)return 0f;
             state=food.gameObject.AddComponent<BreadingCoating>();
         }
-        if(state.Model.AvailableCapacity(Stage,food.transform.lossyScale)<=.000001f)return 0f;
-        BreadingPortion offered=inventory.Preview(requestedGrams);
-        BreadingPortion accepted=state.Add(Stage,offered);
+        float capacity=state.Model.AvailableCapacity(Stage,food.transform.lossyScale,side);
+        if(capacity<=.000001f)return 0f;
+        BreadingPortion offered=inventory.Preview(capacity);
+        BreadingPortion accepted=state.Add(Stage,offered,side);
         if(accepted.Grams<=.000001f)return 0f;
-        // Acceptance is constructed solely from the preview; synchronous
-        // commit cannot overdraw any constituent.
         if(!inventory.Commit(accepted))
         {
             Debug.LogError("Breading tray transfer exceeded the finite preview",this);
             return 0f;
         }
         RefreshFill();
-        if(Time.unscaledTime-lastDipSound>.38f)
+        if(Time.unscaledTime-lastDipSound>.18f)
         {
             KitchenSfx.PlayAt(Stage==BreadingStage.Wash?KitchenSound.WetDip:KitchenSound.Crumbs,
                 food.transform.position,Stage==BreadingStage.Wash?.26f:.24f);
@@ -201,36 +201,35 @@ public sealed class BreadingTray : MonoBehaviour
 
     void Update()
     {
-        targeted=null;
-        if(!grab||!grab.Holding||!grab.InputActive)return;
+        targeted=null;currentContacts.Clear();
+        var support=GetComponent<Collider>();
         foreach(var food in FoodState.All)
         {
-            if(!food||!grab.HoldsSingle(food.GetComponent<Grabbable>())||
-               Nearest(food.transform.position)!=this)continue;
-            targeted=food;
-            var keyboard=Keyboard.current;
-            if(keyboard!=null&&keyboard.spaceKey.isPressed)
-            {
-                float rate=Stage==BreadingStage.Flour?20f:Stage==BreadingStage.Wash?30f:40f;
-                DipHeld(food,Mathf.Max(0f,Time.deltaTime)*rate);
-            }
-            break;
+            if(!food||Nearest(food.transform.position)!=this)continue;
+            if(grab&&grab.Holding&&grab.HoldsSingle(food.GetComponent<Grabbable>()))targeted=food;
+            if(!BreadingCoating.TouchesSupport(food,support))continue;
+            currentContacts.Add(food);
+            if(!contacts.Contains(food))DipContact(food);
+            if(!targeted)targeted=food;
         }
+        // A held or lifted piece leaves the contact set. Idle food cannot
+        // consume more powder/wash every frame, even when a tray is refilled.
+        contacts.Clear();foreach(var f in currentContacts)contacts.Add(f);
     }
 
     string Instruction()
     {
         if(!targeted)return "";
-        if(!BreadingCoating.CanCoat(targeted))return "Coat a raw ordinary ingredient, one piece at a time";
+        if(!BreadingCoating.CanCoat(targeted))return "Coat raw ordinary ingredients";
         if(Grams<=.001f)return Stage==BreadingStage.Wash?"Empty: pour beaten eggs from the bowl":"Tray is empty";
         var state=targeted.GetComponent<BreadingCoating>();
-        if(Stage==BreadingStage.Crumbs&&(!state||state.Coverage(BreadingStage.Wash)<=.001f))
-            return "Breadcrumbs need the egg wash first";
-        if(state&&state.Model.AvailableCapacity(Stage,targeted.transform.lossyScale)<=.001f)
-            return "Layer complete • move to the next tray";
-        if(Stage==BreadingStage.Wash&&(!state||state.Coverage(BreadingStage.Flour)<.5f))
-            return "SPACE: dip in wash • missing flour reduces adhesion";
-        return "Hold SPACE to dip and coat all sides";
+        int side=targeted.DownSide();
+        if(Stage==BreadingStage.Crumbs&&(!state||state.Model.AvailableCapacity(Stage,targeted.transform.lossyScale,side)<=.001f))
+            return "Crumbs need a wet facing side first";
+        if(contacts.Contains(targeted))return "Contact coated this face • pick up, F flip, drop again";
+        if(state&&state.Model.AvailableCapacity(Stage,targeted.transform.lossyScale,side)<=.001f)
+            return "This face is complete • flip or use next tray";
+        return "Left click to drop this face into tray • F flip";
     }
 
     void OnGUI()
@@ -248,10 +247,13 @@ public sealed class BreadingTray : MonoBehaviour
         float w=state?state.Coverage(BreadingStage.Wash):0f;
         float c=state?state.Coverage(BreadingStage.Crumbs):0f;
         float grams=state?state.Contents.Grams:0f;
+        int side=targeted.DownSide();
+        float f2=state?state.Model.LayerCoverage(BreadingStage.Flour,targeted.transform.lossyScale,side,2):0f;
+        float w2=state?state.Model.LayerCoverage(BreadingStage.Wash,targeted.transform.lossyScale,side,2):0f;
         float x=Mathf.Max(10f,Screen.width-440f);
         GUI.Box(new Rect(x,Screen.height-116f,430f,62f),"");
         GUI.Label(new Rect(x+8f,Screen.height-115f,414f,20f),
-            $"{targeted.name} | Flour {f:P0} • Wash {w:P0} • Crumbs {c:P0} ({grams:0.0}g)");
+            $"{targeted.name} | F {f:P0} W {w:P0} C {c:P0} | face F2 {f2:P0} W2 {w2:P0} ({grams:0.0}g)");
         GUI.Label(new Rect(x+8f,Screen.height-94f,414f,20f),Instruction());
     }
 

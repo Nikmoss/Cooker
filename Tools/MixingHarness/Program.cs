@@ -59,7 +59,10 @@ static class Program
         b=Dough();Run(b,15);Check(b.Result==MixResult.Dough,"hydrated kneaded dough");
         p=b.Take(70);Near(p.Mass,70,.001f,"dough portion mass");Check(b.Result==MixResult.Dough,"remaining dough retains kneading");
         Near(p[MixIngredient.Water]+b[MixIngredient.Water],62,.001f,"dough water conserved");
-        b=Dough();b.Add(MixIngredient.Water,100);Run(b,30,2);Check(!b.Finished,"overhydrated dough");
+        b=Dough();b.Add(MixIngredient.Water,100);Run(b,30,2);
+        Check(b.Result==MixResult.Batter,"higher hydration creates batter, never dough");
+        b=Bowl((MixIngredient.Flour,80),(MixIngredient.Water,200));Run(b,30,2);
+        Check(!b.Finished,"excess water beyond batter ratio rejected");
         b=Bowl((MixIngredient.Flour,100),(MixIngredient.Milk,70));Run(b,15);
         Check(b.Result==MixResult.Dough,"milk hydrates flour");
         b=Mayo(60);Console.WriteLine($"Mayo {b.Result} {b.Progress:0.00}, loose {b.LooseFat:0.00}");

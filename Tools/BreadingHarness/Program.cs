@@ -12,10 +12,12 @@ static class Program
     }
 
     static BreadingPortion Sum(BreadingPortion a,BreadingPortion b) =>
-        new BreadingPortion(a.Flour+b.Flour,a.White+b.White,a.Yolk+b.Yolk,a.Crumbs+b.Crumbs);
+        new BreadingPortion(a.Flour+b.Flour,a.White+b.White,a.Yolk+b.Yolk,a.Crumbs+b.Crumbs,
+            a.BatterFlour+b.BatterFlour,a.Water+b.Water);
 
     static bool Same(BreadingPortion a,BreadingPortion b) =>
-        Near(a.Flour,b.Flour)&&Near(a.White,b.White)&&Near(a.Yolk,b.Yolk)&&Near(a.Crumbs,b.Crumbs);
+        Near(a.Flour,b.Flour)&&Near(a.White,b.White)&&Near(a.Yolk,b.Yolk)&&Near(a.Crumbs,b.Crumbs)&&
+        Near(a.BatterFlour,b.BatterFlour)&&Near(a.Water,b.Water);
 
     static float Dip(BreadingModel model,BreadingInventory tray,Vector3 size,float rate,float dt)
     {
@@ -160,6 +162,67 @@ static class Program
         Check(full.AddWash(BeatenBowl(3).TakeForCoating(162))&&Near(full.Grams,162)&&full.FreeCapacity==0,
             "finite wash tray capacity");
         Check(!full.AddWash(BeatenBowl(1).TakeForCoating(5))&&Near(full.Grams,162),"full wash rejects surplus");
+        // A live dip is only one orientation's actual contacted face.
+        var physical=new BreadingModel();
+        var dry=new BreadingInventory(BreadingStage.Flour,150);
+        var wet=new BreadingInventory(BreadingStage.Wash,0);
+        Check(wet.AddWash(BeatenBowl(3).TakeForCoating(162)),"actual wash for double dredging");
+        BreadingPortion beforeDouble=Sum(dry.Contents,wet.Contents);
+        void Contact(BreadingStage stage,BreadingInventory inventory,int side)
+        {
+            var offer=inventory.Preview(physical.AvailableCapacity(stage,chicken,side));
+            var accepted=physical.Accept(stage,offer,chicken,side);
+            Check(inventory.Commit(accepted),"finite facing contact commits");
+        }
+        Contact(BreadingStage.Flour,dry,1);
+        Check(physical.LayerCoverage(BreadingStage.Flour,chicken,1,1)>.999f&&
+            physical.Face(0).Grams==0&&physical.Face(2).Grams==0,"single face only, uncontacted surfaces remain clean");
+        float afterFirst=dry.Grams;
+        Contact(BreadingStage.Flour,dry,1);
+        Check(Near(afterFirst,dry.Grams),"already full dry face cannot stack another dry layer");
+        Contact(BreadingStage.Flour,dry,0);
+        Check(physical.LayerCoverage(BreadingStage.Flour,chicken,0,1)>.999f,"flipped face independently receives coating");
+        foreach(int side in new[]{0,1})
+        {
+            Contact(BreadingStage.Wash,wet,side);
+            Contact(BreadingStage.Flour,dry,side);
+            Check(physical.LayerCoverage(BreadingStage.Flour,chicken,side,2)>.999f&&physical.VisualWash(chicken,side)==0,
+                "second flour layer visible over first wash");
+            Contact(BreadingStage.Wash,wet,side);
+            Check(physical.LayerCoverage(BreadingStage.Wash,chicken,side,2)>.999f&&physical.VisualWash(chicken,side)>.999f,
+                "second wash independently completed");
+            float flourLeft=dry.Grams;
+            Contact(BreadingStage.Flour,dry,side);
+            Check(Near(flourLeft,dry.Grams),"bounded double coat rejects unintended third flour layer");
+        }
+        Check(Same(beforeDouble,Sum(Sum(dry.Contents,wet.Contents),physical.Total)),"double-layer constituent mass conservation");
+        var firstPart=physical.Slice(0,-.5f,0,3);
+        var secondPart=physical.Slice(0,0,.5f,2);
+        Check(Same(physical.Total,Sum(firstPart.Total,secondPart.Total)),"double coat preserved on cutting");
+
+        var batter=new MixBatch();
+        batter.Add(MixIngredient.Flour,100);batter.Add(MixIngredient.Water,120);
+        Check(batter.Candidate==MixResult.Batter&&batter.Result==MixResult.Unmixed,"high hydration identifies distinct unmixed batter");
+        for(int i=0;i<480;i++)batter.Advance(1f/60,1f);
+        Check(batter.Result==MixResult.Batter&&batter.Finished,"real whisking produces finished batter");
+        var fish=new BreadingModel();
+        float bMass=Math.Min(batter.Mass,fish.AvailableCapacity(BreadingStage.Batter,chicken,1));
+        var bOffered=new BreadingPortion(0,0,0,0,bMass*batter[MixIngredient.Flour]/batter.Mass,bMass*batter[MixIngredient.Water]/batter.Mass);
+        var bAccept=fish.Accept(BreadingStage.Batter,bOffered,chicken,1);
+        var bTaken=batter.Take(bAccept.Grams);
+        Check(Near(bTaken[MixIngredient.Flour],bAccept.BatterFlour)&&Near(bTaken[MixIngredient.Water],bAccept.Water)&&
+            Near(batter.Mass+fish.Total.Grams,220),"batter contact conserves exact flour and water mass");
+        Check(fish.Coverage(BreadingStage.Batter,chicken,1)>.999f&&fish.Face(0).Grams==0&&
+            fish.Total.Wash==0&&fish.Total.Flour==0,"batter is physically per-face and not mislabeled as egg or dry flour");
+        Check(fish.Accept(BreadingStage.Batter,bOffered,chicken,1).Grams==0,"already coated face rejects repeated batter");
+        Check(fish.AvailableCapacity(BreadingStage.Crumbs,chicken,1)>.001f,"real batter binds crumbs");
+        var batterA=fish.Slice(0,-.5f,0,3);var batterB=fish.Slice(0,0,.5f,2);
+        Check(Same(fish.Total,Sum(batterA.Total,batterB.Total)),"batter components conserved through cut");
+        var dough=new MixBatch();dough.Add(MixIngredient.Flour,100);dough.Add(MixIngredient.Water,60);
+        Check(dough.Candidate==MixResult.Dough,"lower-hydration dough stays distinct");
+        batter.Add(MixIngredient.White,1);
+        Check(batter.Candidate!=MixResult.Batter,"egg cannot masquerade as plain flour-water batter");
+
         Console.WriteLine($"Breading model: {checks}/{checks} checks passed");
     }
 }

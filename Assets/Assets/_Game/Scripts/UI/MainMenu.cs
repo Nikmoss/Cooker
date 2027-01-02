@@ -350,13 +350,13 @@ public sealed class MainMenu : MonoBehaviour
 
     static readonly string[,] PrepKeys=
     {
-        {"LMB","Pick up or confirm the exact placement footprint."},
+        {"LMB","Pick up or drop; rest food in a prep tray to coat."},
         {"Shift + LMB","Gather neighboring pieces of the same ingredient."},
         {"Scroll","Adjust the height of a held object."},
         {"RMB • move","Free rotate a single item; rotate held groups."},
         {"Q / E • F","Turn by 90°; F flips the held item."},
         {"R • C • Ctrl","Set knife direction, cut, or make a precise free cut."},
-        {"Space","Pour liquids or ingredients, season, or dip in breading trays."},
+        {"Space","Pour liquids, add ingredients, fill egg wash, or season."},
         {"Shift/Ctrl + X","Separate white / yolk into the large bowl; retain the other."},
         {"P","Portion a finished mixture onto a clear support."},
         {"Esc • click","Release / recapture the kitchen cursor."}
@@ -368,10 +368,11 @@ public sealed class MainMenu : MonoBehaviour
         {"B (hold)","Baste when shallow hot butter is present."},
         {"X","Crack raw eggs; peel / halve cooked boiled eggs."},
         {"M (hold)","Whisk or knead a bowl; stir unset egg in a skillet."},
-        {"N","Toggle mixer after seating the large bowl on its base."},
+        {"N","Start or stop the mixer once the bowl snaps onto its base."},
         {"Enter","Serve the active campaign plate; advance results."},
         {"Backspace","Reset the current station."},
-        {"F1","Show or hide detailed food readings."}
+        {"F1","Show or hide detailed food readings."},
+        {"- / +","Adjust the gameplay cursor speed (default 2.2x)."}
     };
 
     void DrawControls(Layout l)

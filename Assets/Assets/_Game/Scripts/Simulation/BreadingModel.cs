@@ -1,39 +1,45 @@
 using UnityEngine;
 
-public enum BreadingStage { Flour, Wash, Crumbs }
+public enum BreadingStage { Flour, Wash, Crumbs, Batter }
 
-// Edible coating and each constituent are explicit. Shell waste stays in the
-// source EggMixModel ledger and is never part of wash or food coating.
+// Dry flour, eggs, crumbs and batter ingredients retain separate ownership.
 public readonly struct BreadingPortion
 {
-    public readonly float Flour, White, Yolk, Crumbs;
-    public BreadingPortion(float flour,float white,float yolk,float crumbs)
-    { Flour=flour;White=white;Yolk=yolk;Crumbs=crumbs; }
+    public readonly float Flour, White, Yolk, Crumbs, BatterFlour, Water;
+    public BreadingPortion(float flour,float white,float yolk,float crumbs,float batterFlour=0,float water=0)
+    { Flour=flour;White=white;Yolk=yolk;Crumbs=crumbs;BatterFlour=batterFlour;Water=water; }
     public float Wash => White+Yolk;
-    public float Grams => Flour+Wash+Crumbs;
-    public BreadingPortion Scale(float fraction) => new BreadingPortion(Flour*fraction,White*fraction,Yolk*fraction,Crumbs*fraction);
+    public float Batter => BatterFlour+Water;
+    public float Grams => Flour+Wash+Crumbs+Batter;
+    public BreadingPortion Scale(float fraction) => new BreadingPortion(
+        Flour*fraction,White*fraction,Yolk*fraction,Crumbs*fraction,BatterFlour*fraction,Water*fraction);
 }
 
 [System.Serializable]
 public sealed class BreadingModel
 {
     // Proportional coating capacity per m² of the existing six-face proxy.
-    // These are compressed-gameplay tuning values, not real recipe quantities.
-    public const float FlourDensity=85f, WashDensity=145f, CrumbDensity=170f;
+    public const float FlourDensity=85f, WashDensity=145f, CrumbDensity=170f, BatterDensity=190f;
     const float Epsilon=.000001f;
     [SerializeField] float[] flour = new float[6];
     [SerializeField] float[] white = new float[6];
     [SerializeField] float[] yolk = new float[6];
     [SerializeField] float[] crumbs = new float[6];
+    [SerializeField] float[] flour2 = new float[6];
+    [SerializeField] float[] white2 = new float[6];
+    [SerializeField] float[] yolk2 = new float[6];
+    [SerializeField] float[] batterFlour = new float[6];
+    [SerializeField] float[] water = new float[6];
 
-    public BreadingPortion Face(int side) => new BreadingPortion(flour[side],white[side],yolk[side],crumbs[side]);
+    public BreadingPortion Face(int side) => new BreadingPortion(flour[side]+flour2[side],
+        white[side]+white2[side],yolk[side]+yolk2[side],crumbs[side],batterFlour[side],water[side]);
     public BreadingPortion Total
     {
         get
         {
-            float f=0,w=0,y=0,c=0;
-            for(int i=0;i<6;i++){f+=flour[i];w+=white[i];y+=yolk[i];c+=crumbs[i];}
-            return new BreadingPortion(f,w,y,c);
+            float f=0,w=0,y=0,c=0,b=0,h=0;
+            for(int i=0;i<6;i++){var part=Face(i);f+=part.Flour;w+=part.White;y+=part.Yolk;c+=part.Crumbs;b+=part.BatterFlour;h+=part.Water;}
+            return new BreadingPortion(f,w,y,c,b,h);
         }
     }
 
@@ -45,13 +51,17 @@ public sealed class BreadingModel
 
     public static float Target(BreadingStage stage,Vector3 size,int side)
     {
-        float density=stage==BreadingStage.Flour?FlourDensity:stage==BreadingStage.Wash?WashDensity:CrumbDensity;
+        float density=stage==BreadingStage.Flour?FlourDensity:stage==BreadingStage.Wash?WashDensity:
+            stage==BreadingStage.Crumbs?CrumbDensity:BatterDensity;
         return Area(size,side)*density;
     }
 
-    public float Mass(BreadingStage stage,int side) =>
-        stage==BreadingStage.Flour?flour[side]:stage==BreadingStage.Wash?white[side]+yolk[side]:crumbs[side];
-
+    public float Mass(BreadingStage stage,int side)
+    {
+        var face=Face(side);
+        return stage==BreadingStage.Flour?face.Flour:stage==BreadingStage.Wash?face.Wash:
+            stage==BreadingStage.Crumbs?face.Crumbs:face.Batter;
+    }
     public float Coverage(BreadingStage stage,Vector3 size,int side) =>
         Mathf.Clamp01(Mass(stage,side)/Mathf.Max(Epsilon,Target(stage,size,side)));
 
@@ -62,73 +72,113 @@ public sealed class BreadingModel
         return covered/Mathf.Max(Epsilon,area);
     }
 
-    float Deficit(BreadingStage stage,Vector3 size,int side)
+    float Ratio(float mass,BreadingStage stage,Vector3 size,int side) =>
+        Mathf.Clamp01(mass/Mathf.Max(Epsilon,Target(stage,size,side)));
+    float FirstWash(int side)=>white[side]+yolk[side];
+    float SecondWash(int side)=>white2[side]+yolk2[side];
+    float Batter(int side)=>batterFlour[side]+water[side];
+    public float LayerCoverage(BreadingStage stage,Vector3 size,int side,int layer) =>
+        stage==BreadingStage.Flour?Ratio(layer==2?flour2[side]:flour[side],stage,size,side):
+        stage==BreadingStage.Wash?Ratio(layer==2?SecondWash(side):FirstWash(side),stage,size,side):
+        layer==1?Coverage(stage,size,side):0f;
+
+    // Outer visible dry flour after a wet first layer masks the underlying
+    // sheen; a second wet layer replaces it again. Batter stays distinguishable.
+    public float VisualFlour(Vector3 size,int side) => Ratio(
+        flour2[side]>Epsilon?flour2[side]:flour[side],BreadingStage.Flour,size,side);
+    public float VisualWash(Vector3 size,int side) =>
+        flour2[side]>Epsilon?Ratio(SecondWash(side),BreadingStage.Wash,size,side):
+        Ratio(FirstWash(side),BreadingStage.Wash,size,side);
+
+    bool SecondLayer(BreadingStage stage,Vector3 size,int side) =>
+        stage==BreadingStage.Flour?LayerCoverage(BreadingStage.Wash,size,side,1)>=.95f:
+        stage==BreadingStage.Wash&&flour2[side]>Epsilon;
+    public float AvailableCapacity(BreadingStage stage,Vector3 size,int side)
     {
+        if(side<0||side>=6||crumbs[side]>Epsilon&&stage!=BreadingStage.Crumbs)return 0;
         float cap=Target(stage,size,side);
         if(stage==BreadingStage.Flour)
         {
-            // Flour is dusted first. It cannot retroactively repair a face
-            // already wetted/crumbed, otherwise players could skip and undo.
-            if(white[side]+yolk[side]+crumbs[side]>Epsilon)return 0;
+            if(Batter(side)>Epsilon)return 0;
+            if(FirstWash(side)>Epsilon)
+                return SecondLayer(stage,size,side)&&SecondWash(side)<=Epsilon?Mathf.Max(0,cap-flour2[side]):0;
+            return Mathf.Max(0,cap-flour[side]);
         }
-        else if(stage==BreadingStage.Wash)
+        if(stage==BreadingStage.Wash)
         {
-            if(crumbs[side]>Epsilon)return 0;
-            // Direct egg adheres to raw protein/vegetables, but poorly.
-            // Full flour gives full wash adhesion; skipping flour caps at 35%.
-            cap*=.35f+.65f*Coverage(BreadingStage.Flour,size,side);
+            if(Batter(side)>Epsilon)return 0;
+            if(SecondLayer(stage,size,side))
+                return Mathf.Max(0,cap*LayerCoverage(BreadingStage.Flour,size,side,2)-SecondWash(side));
+            return Mathf.Max(0,cap*(.35f+.65f*LayerCoverage(BreadingStage.Flour,size,side,1))-FirstWash(side));
         }
-        else
-        {
-            // Dry crumbs do not adhere by themselves. Partial wash supports
-            // only its actual washed fraction of the surface.
-            cap*=Coverage(BreadingStage.Wash,size,side);
-        }
-        return Mathf.Max(0,cap-Mass(stage,side));
+        if(stage==BreadingStage.Batter)
+            return FirstWash(side)+SecondWash(side)+flour2[side]>Epsilon?0:Mathf.Max(0,cap-Batter(side));
+        // Crumbs adhere to the outermost wet layer, never to dry flour.
+        float wet=flour2[side]>Epsilon?LayerCoverage(BreadingStage.Wash,size,side,2):
+            Mathf.Max(LayerCoverage(BreadingStage.Wash,size,side,1),Coverage(BreadingStage.Batter,size,side));
+        return Mathf.Max(0,cap*wet-crumbs[side]);
     }
 
     public float AvailableCapacity(BreadingStage stage,Vector3 size)
     {
         float sum=0;
-        for(int i=0;i<6;i++)sum+=Deficit(stage,size,i);
+        for(int i=0;i<6;i++)sum+=AvailableCapacity(stage,size,i);
         return sum;
     }
 
-    // Receive no more than both the finite source's offered constituent and
-    // the actual adhesion capacity. Return the exact accepted constituents so
-    // the supplying tray decrements only those grams.
-    public BreadingPortion Accept(BreadingStage stage,BreadingPortion offered,Vector3 size)
+    static float OfferedMass(BreadingStage stage,BreadingPortion offered) =>
+        stage==BreadingStage.Flour?offered.Flour:stage==BreadingStage.Wash?offered.Wash:
+        stage==BreadingStage.Crumbs?offered.Crumbs:offered.Batter;
+    public BreadingPortion Accept(BreadingStage stage,BreadingPortion offered,Vector3 size,int side)
     {
-        float available=stage==BreadingStage.Flour?offered.Flour:
-            stage==BreadingStage.Wash?offered.Wash:offered.Crumbs;
-        float cap=AvailableCapacity(stage,size);
-        if(available<=Epsilon||cap<=Epsilon)return default;
-        if(stage==BreadingStage.Wash&&(offered.White<0||offered.Yolk<0))return default;
-        float remaining=Mathf.Min(available,cap);
-        float remainingCap=cap;
-        float acceptedF=0,acceptedW=0,acceptedY=0,acceptedC=0;
-        float whiteFraction=stage==BreadingStage.Wash?offered.White/available:0f;
-        for(int i=0;i<6;i++)
+        if(offered.Flour<0||offered.White<0||offered.Yolk<0||offered.Crumbs<0||
+           offered.BatterFlour<0||offered.Water<0)return default;
+        float available=OfferedMass(stage,offered);
+        float take=Mathf.Min(available,AvailableCapacity(stage,size,side));
+        if(take<=Epsilon||float.IsNaN(take)||float.IsInfinity(take))return default;
+        if(stage==BreadingStage.Flour)
         {
-            float deficit=Deficit(stage,size,i);
-            if(deficit<=Epsilon)continue;
-            float take=Mathf.Min(deficit,remaining*deficit/Mathf.Max(Epsilon,remainingCap));
-            take=Mathf.Min(take,remaining);
-            remaining-=take;remainingCap-=deficit;
-            if(stage==BreadingStage.Flour){flour[i]+=take;acceptedF+=take;}
-            else if(stage==BreadingStage.Wash)
-            {
-                float w=take*whiteFraction,y=take-w;
-                white[i]+=w;yolk[i]+=y;acceptedW+=w;acceptedY+=y;
-            }
-            else{crumbs[i]+=take;acceptedC+=take;}
+            if(SecondLayer(stage,size,side))flour2[side]+=take;else flour[side]+=take;
+            return new BreadingPortion(take,0,0,0);
         }
-        return new BreadingPortion(acceptedF,acceptedW,acceptedY,acceptedC);
+        if(stage==BreadingStage.Wash)
+        {
+            float w=take*offered.White/available,y=take-w;
+            if(SecondLayer(stage,size,side)){white2[side]+=w;yolk2[side]+=y;}
+            else{white[side]+=w;yolk[side]+=y;}
+            return new BreadingPortion(0,w,y,0);
+        }
+        if(stage==BreadingStage.Batter)
+        {
+            float f=take*offered.BatterFlour/available,h=take-f;
+            batterFlour[side]+=f;water[side]+=h;
+            return new BreadingPortion(0,0,0,0,f,h);
+        }
+        crumbs[side]+=take;return new BreadingPortion(0,0,0,take);
     }
 
-    // A cut creates a clean new face. Its original exterior end belongs
-    // wholly to the adjacent surviving piece; parallel old faces are divided
-    // by their true area ratio. Total layer grams are therefore conserved.
+    // Model-only aggregate helper for deterministic legacy whole-face tests;
+    // live dipping always calls the overload with the actually contacting side.
+    public BreadingPortion Accept(BreadingStage stage,BreadingPortion offered,Vector3 size)
+    {
+        float available=OfferedMass(stage,offered),cap=AvailableCapacity(stage,size);
+        if(available<=Epsilon||cap<=Epsilon)return default;
+        float remaining=Mathf.Min(available,cap),remainingCap=cap;
+        float f=0,w=0,y=0,c=0,b=0,h=0;
+        for(int i=0;i<6;i++)
+        {
+            float deficit=AvailableCapacity(stage,size,i);
+            if(deficit<=Epsilon)continue;
+            float take=Mathf.Min(deficit,remaining*deficit/Mathf.Max(Epsilon,remainingCap));
+            var part=Accept(stage,offered.Scale(take/available),size,i);
+            remaining-=part.Grams;remainingCap-=deficit;
+            f+=part.Flour;w+=part.White;y+=part.Yolk;c+=part.Crumbs;b+=part.BatterFlour;h+=part.Water;
+        }
+        return new BreadingPortion(f,w,y,c,b,h);
+    }
+
+    // A cut creates a clean new face. Existing layers retain all component
+    // grams, including second flour/wash and batter, in proportion to true area.
     public BreadingModel Slice(int axis,float from,float to,int cutSide)
     {
         var result=new BreadingModel();
@@ -142,6 +192,8 @@ public sealed class BreadingModel
                 negative?(from<=-.499999f?1f:0f):(to>=.499999f?1f:0f);
             result.flour[i]=flour[i]*share;result.white[i]=white[i]*share;
             result.yolk[i]=yolk[i]*share;result.crumbs[i]=crumbs[i]*share;
+            result.flour2[i]=flour2[i]*share;result.white2[i]=white2[i]*share;
+            result.yolk2[i]=yolk2[i]*share;result.batterFlour[i]=batterFlour[i]*share;result.water[i]=water[i]*share;
         }
         return result;
     }
@@ -199,7 +251,7 @@ public sealed class BreadingInventory
 
     public bool Commit(BreadingPortion accepted)
     {
-        if(accepted.Flour<0f||accepted.White<0f||accepted.Yolk<0f||accepted.Crumbs<0f)return false;
+        if(accepted.Flour<0f||accepted.White<0f||accepted.Yolk<0f||accepted.Crumbs<0f||accepted.Batter>0f)return false;
         BreadingPortion old=Contents;
         if(accepted.Flour>old.Flour+.0001f||accepted.White>old.White+.0001f||
            accepted.Yolk>old.Yolk+.0001f||accepted.Crumbs>old.Crumbs+.0001f)return false;
