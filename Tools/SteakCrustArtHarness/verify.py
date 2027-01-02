@@ -50,22 +50,24 @@ def noise3(p):
 
 
 def stable(original):
-    return noise3(original*np.array([17,23,19])+np.array([3.1,7.7,11.4]))
+    fine=noise3(original*np.array([17,23,19])+np.array([3.1,7.7,11.4]))
+    coarse=noise3(original*np.array([6,7,5])+np.array([8.7,2.1,4.6]))
+    return lerp(fine,coarse,.75)
 
 
 def response(b, data, stable_noise, oil=0):
     r,g,p=data.transpose(2,0,1)
-    contact=np.clip(.76*g+.24*stable_noise,0,1)
+    contact=np.clip(.52*g+.48*stable_noise,0,1)
     coverage=smoothstep(.04,.64,b+(contact-.5)*.70)*smoothstep(0,.14,b)
-    roast=smoothstep(.13,1.14,b+(contact-.5)*.65)
+    roast=smoothstep(.12,1.02,b+(contact-.5)*.98)
     char=smoothstep(.95,1.68,b+(p-.5)*.60)
-    color=lerp([.37,.155,.045],[.085,.028,.007],roast[...,None])*lerp(.50,1.34,r)[...,None]
-    pit=smoothstep(.72,.93,p)*smoothstep(.48,1.18,b)*.30
+    color=lerp([.29,.103,.035],[.052,.016,.006],roast[...,None])*lerp(.78,1.20,r)[...,None]
+    pit=smoothstep(.72,.93,p)*smoothstep(.48,1.18,b)*.17
     color=lerp(color,[.021,.012,.007],np.maximum(char*lerp(.50,.98,p),pit)[...,None])
-    dry=lerp(.69,.92,p)
+    dry=lerp(.65,.89,p)
     glint=smoothstep(.36,.78,g)*(1-smoothstep(.58,.94,p))
     sm=np.clip(1-dry+np.clip(oil,0,1)*lerp(.08,.33,glint)-.06*char,.07,.62)
-    strength=.85*lerp(.55,1,smoothstep(.08,.72,b))*lerp(1,.84,oil)
+    strength=.62*lerp(.55,1,smoothstep(.08,.72,b))*lerp(1,.84,oil)
     return coverage,char,color,sm,strength
 
 
@@ -109,10 +111,12 @@ def run():
     check(all(np.all(b[0]>=a[0]-1e-12) for a,b in zip(stages,stages[1:])),'coverage progresses monotonically with actual browning')
     check(np.mean(stages[3][0])>.80 and np.mean(stages[3][1])<.20,'properly seared face has broad crust without premature char')
     check(np.mean(stages[5][1])>.85,'burnt stage genuinely blackens later')
+    check(np.mean(stages[3][2][...,0])<.13 and np.mean(stages[3][2][...,0])> .045,'good-sear crust is rich brown rather than pale toast or premature black')
+    check(np.std(stages[3][2][...,0])>.010,'good-sear color retains irregular contact islands')
     check(np.mean(stages[3][3])<.34 and np.std(stages[3][3])>.025,'dry crust is matte/rough and varies across pits')
     oiled=response(.8,packed,noise,oil=1)
     check(np.all(oiled[3]>=stages[3][3]-1e-12) and np.std(oiled[3]-stages[3][3])>.025,'actual oil-film adds selective glossy islands, not uniform sheen')
-    check(np.max(oiled[3])<=.62 and oiled[4]>.65,'oil stays bounded and does not erase normal relief')
+    check(np.max(oiled[3])<=.62 and oiled[4]>.50,'oil stays bounded and does not erase normal relief')
     check(np.array_equal(noise[80:160,100:200],stable(original[80:160,100:200])),'same original coordinates preserve pattern after slice/reload')
     check(all(np.isfinite(s[2]).all() and (s[2]>=0).all() for s in stages),'bounded finite crust color at all stages')
     for name,is_normal in [('SteakSearedDetailMap',False),('SteakSearedDetailNormal',True)]:

@@ -12,7 +12,7 @@ Shader "Cooker/SteakFatLit"
         _SteakSearedDetailMap("Steak contact/dry pore detail (linear)", 2D) = "gray" {}
         _SteakSearedDetailNormal("Steak raised sear microrelief", 2D) = "bump" {}
         _SteakSearedDetailEnabled("Steak sear detail A/B", Range(0,1)) = 0
-        _SteakSearedNormalScale("Steak sear relief strength", Float) = .85
+        _SteakSearedNormalScale("Steak sear relief strength", Float) = .62
         _InteriorMap("Cut muscle detail", 2D) = "white" {}
         _InteriorNormal("Cut muscle normal", 2D) = "bump" {}
         _OilSheen("Retained oil/butter film", Range(0,1)) = 0
@@ -245,15 +245,15 @@ Shader "Cooker/SteakFatLit"
             void SteakSearResponse(float b,float3 detail,float stableNoise,
                 out half coverage,out half roast,out half charring,out half3 crustColor)
             {
-                float contact=saturate(.76*detail.g+.24*stableNoise);
+                float contact=saturate(.52*detail.g+.48*stableNoise);
                 coverage=smoothstep(.04,.64,b+(contact-.5)*.70)*smoothstep(0,.14,b);
-                roast=smoothstep(.13,1.14,b+(contact-.5)*.65);
+                roast=smoothstep(.12,1.02,b+(contact-.5)*.98);
                 charring=smoothstep(.95,1.68,b+(detail.b-.5)*.60);
                 // Amber-brown islands become deeper mahogany; do not make
                 // a properly seared steak look painted black before burning.
-                crustColor=lerp(half3(.37,.155,.045),half3(.085,.028,.007),roast);
-                crustColor*=lerp(.50,1.34,detail.r);
-                half pitChar=smoothstep(.72,.93,detail.b)*smoothstep(.48,1.18,b)*.30;
+                crustColor=lerp(half3(.29,.103,.035),half3(.052,.016,.006),roast);
+                crustColor*=lerp(.78,1.20,detail.r);
+                half pitChar=smoothstep(.72,.93,detail.b)*smoothstep(.48,1.18,b)*.17;
                 crustColor=lerp(crustColor,half3(.021,.012,.007),
                     max(charring*lerp(.50,.98,detail.b),pitChar));
             }
@@ -263,7 +263,7 @@ Shader "Cooker/SteakFatLit"
                 // Dry pores scatter highlights. Oil creates selective glints
                 // on raised/contact islands instead of coating every pixel
                 // with mirror smoothness. True geometric bounds stay intact.
-                half dryRoughness=lerp(.69,.92,detail.b);
+                half dryRoughness=lerp(.65,.89,detail.b);
                 half glint=smoothstep(.36,.78,detail.g)*(1.0-smoothstep(.58,.94,detail.b));
                 return clamp(1.0-dryRoughness+saturate(oil)*lerp(.08,.33,glint)-.06*charring,.07,.62);
             }
@@ -402,7 +402,10 @@ Shader "Cooker/SteakFatLit"
                 beefCrust=lerp(beefCrust,half3(.021,.012,.007),max(charring*lerp(.40,.98,crustData.b),hotPatch*.56));
                 if(enhancedSteak>.5)
                 {
-                    float stableContact=Noise3(original*float3(17,23,19)+float3(3.1,7.7,11.4));
+                    // Broad meat-colored contact islands, with fine detail inside them.
+                    float coarseContact=Noise3(original*float3(6,7,5)+float3(8.7,2.1,4.6));
+                    float fineContact=Noise3(original*float3(17,23,19)+float3(3.1,7.7,11.4));
+                    float stableContact=lerp(fineContact,coarseContact,.75);
                     SteakSearResponse(b,crustData,stableContact,coverage,roast,charring,beefCrust);
                 }
                 half3 fryCrust=lerp(half3(.93,.57,.12),half3(.43,.17,.025),roast);

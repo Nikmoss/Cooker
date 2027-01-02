@@ -192,7 +192,7 @@ public static class KitchenPropsArt
                     {
                         m.SetTexture("_SteakSearedDetailMap", searMap);
                         m.SetTexture("_SteakSearedDetailNormal", searNormal);
-                        m.SetFloat("_SteakSearedNormalScale", .85f);
+                        m.SetFloat("_SteakSearedNormalScale", .62f);
                     }
                     m.SetFloat("_SteakSearedDetailEnabled", available ? 1f : 0f);
                 }
