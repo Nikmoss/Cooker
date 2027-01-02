@@ -101,6 +101,7 @@ public static class KitchenPropsArt
 
     public static Material FoodMaterial(IngredientData ingredient)
     {
+        if(ingredient.appearanceProfile)return ProfileMaterial(ingredient.appearanceProfile);
         switch (ingredient.Appearance)
         {
             case FoodAppearance.Butter:
@@ -118,6 +119,23 @@ public static class KitchenPropsArt
             default:
                 return Create("VegetableFood", Color.white, 0, .25f, "PotatoGrain", "PotatoNormal", .38f);
         }
+    }
+
+    static Material ProfileMaterial(IngredientAppearanceProfile profile)
+    {
+        string key="ProfileFood:"+profile.GetInstanceID();
+        if(materials.TryGetValue(key,out var cached)&&cached)return cached;
+        var shader=Resources.Load<Shader>("CookerArt/SteakFat");
+        if(!shader)shader=Shader.Find("Universal Render Pipeline/Lit");
+        var m=new Material(shader){name=profile.name+" (Cooker Profile)"};
+        m.SetColor("_BaseColor",Color.white);m.SetFloat("_FoodKind",6f);m.SetFloat("_FatEnabled",0f);
+        m.SetFloat("_Metallic",0f);m.SetFloat("_Smoothness",profile.drySmoothness);
+        void Texture(string property,Texture2D texture){if(texture&&m.HasProperty(property))m.SetTexture(property,texture);}
+        Texture("_BaseMap",profile.skinMap);Texture("_SkinMap",profile.skinMap);Texture("_SkinNormal",profile.skinNormal);
+        Texture("_BumpMap",profile.skinNormal);Texture("_InteriorMap",profile.cutMap);Texture("_InteriorNormal",profile.cutNormal);
+        Texture("_CrustMap",profile.crustMap);Texture("_CrustNormal",profile.crustNormal);
+        m.SetFloat("_BumpScale",profile.normalStrength);m.SetFloat("_CrustBumpScale",profile.crustNormalStrength);
+        materials[key]=m;return m;
     }
 
     static Material MaterialFor(string name)

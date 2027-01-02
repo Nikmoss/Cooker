@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ff793030ef566f4ca3ca3314b23370c, type: 3}
+  m_Name: GarlicData
+  m_EditorClassIdentifier: Assembly-CSharp::IngredientData
+  water: 0.6
+  fat: 0.005
+  protein: 0.063
+  starch: 0.29
+  sugar: 0.035
+  taste: {sweet: 0.28, sour: 0.02, salty: 0, bitter: 0.15, umami: 0.4, chiliHeat: 0, richness: 0.065}
+  tasteSavoryPotential: 0.18
+  displayName: Garlic
+  appearance: 0
+  appearanceProfile: {fileID: 11400000, guid: c953e291832f4873816b3976b1e5a747, type: 2}
+  skin: {r: 1, g: 1, b: 1, a: 1}
+  raw: {r: 0.95, g: 0.91, b: 0.75, a: 1}
+  mid: {r: 0.93, g: 0.84, b: 0.59, a: 1}
+  cooked: {r: 0.83, g: 0.65, b: 0.32, a: 1}
+  golden: {r: 0.84, g: 0.49, b: 0.13, a: 1}
+  browned: {r: 0.29, g: 0.115, b: 0.035, a: 1}
+  midTemp: 65
+  doneTemp: 94
+  canMelt: 0
+  renderedFat: {fileID: 0}
+  physicalProfile:
+    enabled: 1
+    version: 1
+    stableId: garlic
+    referenceMassGrams: 9
+    referenceDimensions: {x: 0.037, y: 0.022, z: 0.025}
+    densityGramsPerLiter: 900
+    geometryFillFraction: 0.49
+    specificHeat: 3.1
+    thermalConductivity: 0.34
+    surfaceHeatMultiplier: 0.95
+    coreHeatMultiplier: 1.25
+    dryContactMultiplier: 1
+    wetContactMultiplier: 1
+    evaporationGramsPerSecond: 0.12
+    waterRetentionFraction: 0.35
+    waterReleaseGramsPerSecond: 0.08
+    waterReleaseStartTemperature: 65
+    browningStartTemperature: 105
+    browningMultiplier: 1.35
+    burnStartTemperature: 165
+    burnRate: 1.2
+    softeningStartTemperature: 65
+    softeningFullTemperature: 94
+    softeningRate: 0.075
+    surfaceSetStartTemperature: 55
+    surfaceSetFullTemperature: 95
+    surfaceSetRate: 0.09
+    shrinkMultiplier: 0.76
+    initialSurfaceMoisture: 0.26
+    retainSurfaceWater: 1
+    canCut: 1
+    canCoat: 1
+    allowSeasoning: 1
+    edible: 1
+    allowSlenderTumble: 0
+    grayBand: 0
+    uniformRenderFat: 0
+    aromaticReleaseRate: 0.1
+    aromaticReleaseStartTemperature: 70
+    aromaticReleaseFraction: 0.55

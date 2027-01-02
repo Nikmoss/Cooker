@@ -38,6 +38,7 @@ public class KitchenLiquidSupplies : MonoBehaviour
             EggSupply.SpawnBowl(new Vector3(1.68f, top+EggSupply.BowlSize.y*.5f, .60f));
         }
         AdvancedPrepStation.Install();
+        GenericIngredientSupplies.Install();
     }
 
     void CreateBottle(LiquidData data, Vector3 position)

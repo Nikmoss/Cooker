@@ -108,6 +108,7 @@ Shader "Cooker/SteakFatLit"
                 float4 tangentOS : TANGENT;
                 float2 uv : TEXCOORD0;
                 float2 surfaceInfo : TEXCOORD1;
+                float4 profileTint : COLOR;
             };
             struct Varyings
             {
@@ -121,6 +122,7 @@ Shader "Cooker/SteakFatLit"
                 half3 vertexLighting : TEXCOORD6;
                 half exterior : TEXCOORD7;
                 half3 normalOS : TEXCOORD8;
+                half4 profileTint : COLOR;
             };
             Varyings Vert(Attributes v)
             {
@@ -134,6 +136,7 @@ Shader "Cooker/SteakFatLit"
                 i.uv = TRANSFORM_TEX(v.uv, _BaseMap);
                 i.positionOS = v.positionOS.xyz;
                 i.exterior = v.surfaceInfo.x;
+                i.profileTint=v.profileTint;
                 i.normalOS = v.normalOS;
                 i.fog = ComputeFogFactor(pos.positionCS.z);
                 i.vertexLighting = VertexLighting(pos.positionWS,n.normalWS);
@@ -361,7 +364,7 @@ Shader "Cooker/SteakFatLit"
                         color=lerp(color,color*half3(1.03,1.20,1.13),coreBand*.82);
                         color=lerp(color,peel,skin);
                     }
-                    else
+                    else if (_FoodKind<5.5)
                     {
                         // Onion's natural translucent lamellae; warm papery
                         // outside with ivory rings left visible after slicing.
@@ -373,6 +376,21 @@ Shader "Cooker/SteakFatLit"
                         color=lerp(color,color*half3(.72,.80,.85),ring*saturate(_FaceCut)*.64);
                         float papery=Noise3(original*float3(36,7,36));
                         color=lerp(color,_SkinColor.rgb*lerp(.80,1.15,papery),skin);
+                    }
+                    else
+                    {
+                        // One authored profile path for every future solid.
+                        // Original-coordinate pigment and exterior/cut masks
+                        // survive slicing, no named ingredient conditions.
+                        skin=saturate(i.exterior);
+                        half3 peel=SAMPLE_TEXTURE2D(_SkinMap,sampler_SkinMap,i.uv).rgb;
+                        half3 interior=SAMPLE_TEXTURE2D(_InteriorMap,sampler_InteriorMap,i.uv).rgb;
+                        half3 skinN=UnpackNormalScale(SAMPLE_TEXTURE2D(_SkinNormal,sampler_SkinNormal,i.uv),_BumpScale);
+                        half3 innerN=UnpackNormalScale(SAMPLE_TEXTURE2D(_InteriorNormal,sampler_InteriorNormal,i.uv),_BumpScale);
+                        half3 outside=_SkinColor.rgb*lerp(.78,1.19,peel);
+                        half3 inside=_BaseColor.rgb*lerp(.74,1.22,interior);
+                        color=lerp(inside,outside,skin)*i.profileTint.rgb;
+                        normalTS=normalize(lerp(innerN,skinN,skin));
                     }
                 }
 

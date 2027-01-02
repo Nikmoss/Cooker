@@ -79,23 +79,26 @@ static class FoodArtMesh
 
     static Vector3 Original(Vector3 p,Vector3 min,Vector3 size)=>
         min+Vector3.Scale(p+Vector3.one*.5f,size);
-    static Vector3 ImplicitNormal(Vector3 q,Vector3 range,FoodAppearance appearance)
+    static Vector3 ImplicitNormal(Vector3 q,Vector3 range,FoodAppearance appearance,IngredientAppearanceProfile profile)
     {
         const float h=.0012f;
-        float x=Metric(q+Vector3.right*h,appearance)-Metric(q-Vector3.right*h,appearance);
-        float y=Metric(q+Vector3.up*h,appearance)-Metric(q-Vector3.up*h,appearance);
-        float z=Metric(q+Vector3.forward*h,appearance)-Metric(q-Vector3.forward*h,appearance);
+        float Sample(Vector3 p)=>profile?profile.Metric(p):Metric(p,appearance);
+        float x=Sample(q+Vector3.right*h)-Sample(q-Vector3.right*h);
+        float y=Sample(q+Vector3.up*h)-Sample(q-Vector3.up*h);
+        float z=Sample(q+Vector3.forward*h)-Sample(q-Vector3.forward*h);
         return Vector3.Scale(new Vector3(x,y,z),range).normalized;
     }
 
-    public static Mesh Build(FoodState state,float bevel,FoodAppearance appearance)
+    public static Mesh Build(FoodState state,float bevel,FoodAppearance appearance,IngredientAppearanceProfile profile=null)
     {
-        int n=appearance==FoodAppearance.Steak&&!state.data.canMelt?
+        float Sample(Vector3 p)=>profile?profile.Metric(p):Metric(p,appearance);
+        int n=profile?profile.GridSize:appearance==FoodAppearance.Steak&&!state.data.canMelt?
             SteakReliefMath.GridSize(state.transform.lossyScale):GridSize;
         var verts=new List<Vector3>(6*n*n);
         var normals=new List<Vector3>(6*n*n);
         var uv=new List<Vector2>(6*n*n);
         var info=new List<Vector2>(6*n*n);
+        var tint=profile?new List<Color>(6*n*n):null;
         var faces=new List<int>[6];
         Vector3 min=state.FatMaskMin,range=state.FatMaskSize;
         Vector3 scale=state.transform.localScale;
@@ -104,15 +107,28 @@ static class FoodArtMesh
         // Choose a point inside the original volume and the current piece.
         // The clipped surface is sampled by rays, not by rescaling the old mesh.
         Vector3 anchor=Vector3.zero;
-        if(Metric(Original(anchor,min,range),appearance)>=.96f)
+        if(profile)
+            for(int axis=0;axis<3;axis++)anchor[axis]=Mathf.Clamp((profile.anchor[axis]-min[axis])/Mathf.Max(.0001f,range[axis])-.5f,-.485f,.485f);
+        if(Sample(Original(anchor,min,range))>=.96f)
         {
             for(int axis=0;axis<3;axis++)
                 anchor[axis]=Mathf.Clamp((.5f-min[axis])/Mathf.Max(.0001f,range[axis])-.5f,-.485f,.485f);
         }
+        if(profile&&Sample(Original(anchor,min,range))>=.96f)
+        {
+            // A cap/stem or asymmetric authored lobe can intersect a cut
+            // even when the primitive's original anchor lies outside it.
+            float best=Sample(Original(anchor,min,range));
+            for(int x=0;x<5;x++)for(int y=0;y<5;y++)for(int z=0;z<5;z++)
+            {
+                Vector3 p=new Vector3(-.48f+x*.24f,-.48f+y*.24f,-.48f+z*.24f);
+                float m=Sample(Original(p,min,range));if(m<best){best=m;anchor=p;}
+            }
+        }
         // The gameplay proxy can create a corner sliver wholly outside the
         // rounded art silhouette. Keep that real gameplay ingredient visible,
         // using a small beveled piece rather than creating an invisible item.
-        bool organic=!state.data.canMelt && Metric(Original(anchor,min,range),appearance)<.999f;
+        bool organic=!state.data.canMelt && Sample(Original(anchor,min,range))<.999f;
         float Radius(int side)=>state.isCut[side]?.018f:bevel;
         float rx1=Radius(3),rx0=Radius(2),ry1=Radius(0),ry0=Radius(1),rz1=Radius(4),rz0=Radius(5);
 
@@ -120,8 +136,8 @@ static class FoodArtMesh
         {
             Vector3 normal=FoodState.Sides[face];
             int begin=verts.Count;
-            float uvW=Mathf.Max(.15f,Vector3.Scale(U[face],originalScale).magnitude/.11f);
-            float uvH=Mathf.Max(.15f,Vector3.Scale(V[face],originalScale).magnitude/.11f);
+            float uvW=Mathf.Max(.15f,Vector3.Scale(U[face],originalScale).magnitude/.11f)*(profile?profile.textureScale:1f);
+            float uvH=Mathf.Max(.15f,Vector3.Scale(V[face],originalScale).magnitude/.11f)*(profile?profile.textureScale:1f);
             for(int iy=0;iy<n;iy++)
             for(int ix=0;ix<n;ix++)
             {
@@ -135,17 +151,17 @@ static class FoodArtMesh
 
                 if(organic)
                 {
-                    if(Metric(Original(p,min,range),appearance)>1f)
+                    if(Sample(Original(p,min,range))>1f)
                     {
                         float lo=0f,hi=1f;
                         for(int j=0;j<13;j++)
                         {
                             float mid=(lo+hi)*.5f;
-                            if(Metric(Original(Vector3.Lerp(anchor,p,mid),min,range),appearance)<=1f)lo=mid;
+                            if(Sample(Original(Vector3.Lerp(anchor,p,mid),min,range))<=1f)lo=mid;
                             else hi=mid;
                         }
                         v=Vector3.Lerp(anchor,p,lo);
-                        outward=ImplicitNormal(Original(v,min,range),range,appearance);
+                        outward=ImplicitNormal(Original(v,min,range),range,appearance,profile);
                         exterior=1f;
                     }
                 }
@@ -165,6 +181,7 @@ static class FoodArtMesh
                 uv.Add(new Vector2((Vector3.Dot(q,U[face])+.5f)*uvW,
                                    (Vector3.Dot(q,V[face])+.5f)*uvH));
                 info.Add(new Vector2(exterior,0f));
+                if(profile)tint.Add(profile.Tint(q+Vector3.one*.5f,exterior>.5f));
             }
             var tris=faces[face]=new List<int>((n-1)*(n-1)*6);
             void Triangle(int a,int b,int c)
@@ -184,6 +201,7 @@ static class FoodArtMesh
         mesh.SetNormals(normals);
         mesh.SetUVs(0,uv);
         mesh.SetUVs(1,info);
+        if(tint!=null)mesh.SetColors(tint);
         mesh.subMeshCount=6;
         for(int i=0;i<6;i++)mesh.SetTriangles(faces[i],i,false);
         mesh.RecalculateBounds();

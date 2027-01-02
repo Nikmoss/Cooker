@@ -82,6 +82,9 @@ namespace UnityEngine.InputSystem{
     public class Keyboard{public static Keyboard current=new();readonly Dictionary<Key,KeyControl> keys=new();public KeyControl this[Key k]=>keys.TryGetValue(k,out var v)?v:keys[k]=new();public KeyControl bKey=>this[Key.B];public KeyControl leftShiftKey=>this[Key.LeftShift];public KeyControl rightShiftKey=>this[Key.RightShift];}
 }
 
+// Actual generic appearance is tested in Unity, not this physical harness.
+public sealed class IngredientAppearanceProfile : UnityEngine.ScriptableObject {}
+
 // Presentation-only smooth liquid geometry is exercised in actual Unity.
 public static class PanLiquidArt { public static void Apply(UnityEngine.GameObject visual) {} public static void Setup(object pan) {} public static void UpdateLayer(UnityEngine.GameObject visual,object pan,bool fat) {} }
 // The scene-installed basket and all of its actual colliders are native Unity coverage.

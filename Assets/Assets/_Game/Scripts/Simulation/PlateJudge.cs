@@ -201,7 +201,8 @@ public static class PlateJudge
         return name.ToLowerInvariant();
     }
 
-    static string Name(IngredientData data) => data == null ? "Unknown" : data.name.Replace("Data", "");
+    static string Name(IngredientData data) => data == null ? "Unknown" :
+        !string.IsNullOrWhiteSpace(data.displayName)?data.displayName:data.name.Replace("Data", "");
     static bool InRange(float value, float min, float max) => value >= min && value <= max;
     static float Weighted(List<FoodState> foods, System.Func<FoodState, float> value)
     {

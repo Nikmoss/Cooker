@@ -41,7 +41,7 @@ public sealed class FoodDropPhysics : MonoBehaviour
 
     public static bool IsSlenderPotato(FoodState food)
     {
-        if(!food||!food.data||food.data.Appearance!=FoodAppearance.Potato)return false;
+        if(!food||!food.data||(food.PhysicalProfile!=null?!food.PhysicalProfile.allowSlenderTumble:food.data.Appearance!=FoodAppearance.Potato))return false;
         Vector3 s=food.transform.lossyScale;
         return FoodDropPolicy.Slender(s.x,s.y,s.z);
     }

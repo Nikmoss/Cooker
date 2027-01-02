@@ -345,6 +345,194 @@ static class Program {
         Check(fluid<=100.001f&&Math.Abs(ca*metal+cb*fluid-e)<.03f,"boiling limit does not silently discard exchange heat");
     }
 
+    static IngredientData GenericVegetable(float release=0,float retained=.25f)
+    {
+        return new IngredientData{name="Generic fixture (not a food-specific branch)",water=.80f,protein=.06f,starch=.06f,sugar=.05f,fat=.02f,
+            physicalProfile=new IngredientPhysicalProfile{
+                enabled=true,stableId="generic-test",version=1,referenceMassGrams=100,referenceDimensions=new Vector3(.07f,.06f,.07f),
+                densityGramsPerLiter=850,geometryFillFraction=.4f,specificHeat=3.6f,thermalConductivity=.55f,
+                surfaceHeatMultiplier=1.2f,coreHeatMultiplier=1.3f,initialSurfaceMoisture=.20f,
+                evaporationGramsPerSecond=.85f,waterRetentionFraction=retained,waterReleaseGramsPerSecond=release,
+                waterReleaseStartTemperature=70,browningStartTemperature=125,burnStartTemperature=165,
+                softeningStartTemperature=45,softeningFullTemperature=78,softeningRate=.08f,
+                surfaceDryingRate=.25f,surfaceSetRate=.08f,aromaticReleaseRate=.1f,aromaticReleaseFraction=.5f}};
+    }
+    static void PhysicalProfileTests(float step)
+    {
+        var data=GenericVegetable();
+        Check(data.ValidatePhysical(out _)&&data.PhysicalProfile!=null&&data.StableId=="generic-test"&&
+            data.Appearance==FoodAppearance.Automatic,"generic asset has validated stable ID and no legacy food case");
+        Check(Math.Abs(data.DefaultMassGrams-100)<.001f&&Math.Abs(data.DefaultDimensions.x-.07f)<.001f,
+            "authored portion mass and dimensions are reusable");
+        var derived=GenericVegetable();derived.physicalProfile.referenceMassGrams=0;
+        Check(derived.ValidatePhysical(out _)&&Math.Abs(derived.DefaultMassGrams-derived.physicalProfile.EstimatedMassGrams)<.001f&&derived.DefaultMassGrams>0,
+            "density and geometric fill can derive a new portion mass");
+        var invalid=GenericVegetable();invalid.physicalProfile.stableId="Tomato!";
+        Check(!invalid.ValidatePhysical(out _)&&invalid.PhysicalProfile==null,"invalid stable ID is safely rejected");
+        invalid=GenericVegetable();invalid.water=1;
+        Check(!invalid.ValidatePhysical(out _)&&invalid.PhysicalProfile==null,"impossible composition rejected");
+        invalid=GenericVegetable();invalid.physicalProfile.specificHeat=-1;
+        Check(!invalid.ValidatePhysical(out _)&&invalid.PhysicalProfile==null,"negative heat capacity rejected");
+        invalid=GenericVegetable();invalid.taste.sweet=float.NaN;
+        Check(!invalid.ValidatePhysical(out _)&&invalid.PhysicalProfile==null,"invalid taste coefficient rejected");
+        invalid=GenericVegetable();invalid.canMelt=true;
+        Check(!invalid.ValidatePhysical(out _)&&invalid.PhysicalProfile==null,"missing melt liquid safely rejected");
+        Check(steakD.PhysicalProfile==null,"legacy asset has exact non-profile path");
+
+        Init(step);FoodState.All.Clear();
+        var g=new GameObject();var late=g.Add(new FoodState());g.Add(new Renderer());g.Add(new Collider());
+        foodAwake.Invoke(late,null);late.data=data;late.amount=80;late.InitializePhysical();
+        Check(Math.Abs(late.InitialWaterGrams-64)<.001f&&Math.Abs(late.FlavorBasisGrams-80)<.001f,
+            "runtime data assigned after Awake initializes actual portion water and flavor");
+        var parent=Food(data,100,new(.07f,.06f,.07f),0);
+        float evaporated=parent.RemoveProfileWater(5,false),released=parent.RemoveProfileWater(3,true);
+        Check(evaporated==5&&released==3&&Math.Abs(parent.amount-92)<.001f&&
+            Math.Abs(parent.RemainingWaterGrams-72)<.001f&&Math.Abs(parent.InitialWaterGrams-parent.RemainingWaterGrams-
+            parent.EvaporatedWaterGrams-parent.ReleasedWaterGrams)<.001f,"real water loss shrinks solid and balances history");
+        Check(Math.Abs(parent.FlavorBasisGrams-100)<.001f&&parent.FlavorBasisGrams>parent.amount,
+            "evaporating/releasing pure water retains extensive flavor basis");
+        Check(parent.RemoveAromaticFlavorBasis(12)==12&&Math.Abs(parent.FlavorBasisGrams-88)<.001f&&
+            Math.Abs(parent.ReleasedFlavorBasisGrams-12)<.001f&&Math.Abs(parent.amount-92)<.001f,
+            "accepted aromatic basis debit is finite and not phantom solid mass");
+        parent.AddProfileBurn(0,.35f);
+        parent.core=80;parent.AdvanceProfileSoftening(5f);
+        parent.surfaceTemp=new[]{60f,170f,70f,120f,40f,90f};
+        float parentHeat=parent.ProfileSensibleHeatJoules;
+        var left=Food(data,1,new(.035f,.06f,.07f),0);var right=Food(data,1,new(.035f,.06f,.07f),0);
+        left.InheritFatSlice(parent,0,-.5f,0);right.InheritFatSlice(parent,0,0,.5f);
+        Check(Math.Abs(left.amount+right.amount-parent.amount)<.001f&&
+            Math.Abs(left.InitialWaterGrams+right.InitialWaterGrams-parent.InitialWaterGrams)<.001f&&
+            Math.Abs(left.RemainingWaterGrams+right.RemainingWaterGrams-parent.RemainingWaterGrams)<.001f&&
+            Math.Abs(left.EvaporatedWaterGrams+right.EvaporatedWaterGrams-parent.EvaporatedWaterGrams)<.001f&&
+            Math.Abs(left.ReleasedWaterGrams+right.ReleasedWaterGrams-parent.ReleasedWaterGrams)<.001f,
+            "cut partitions actual mass and all water quantities");
+        Check(Math.Abs(left.FlavorBasisGrams+right.FlavorBasisGrams-parent.FlavorBasisGrams)<.001f&&
+            Math.Abs(left.ReleasedFlavorBasisGrams+right.ReleasedFlavorBasisGrams-parent.ReleasedFlavorBasisGrams)<.001f&&
+            left.Softening==parent.Softening&&right.Softening==parent.Softening&&left.Burn(0)==parent.Burn(0)&&
+            left.Burn(3)==0&&right.Burn(2)==0,"cut retains extensive flavor, softness and exterior burn without phantom fresh-face history");
+        Check(Math.Abs(left.ProfileSensibleHeatJoules+right.ProfileSensibleHeatJoules-parentHeat)<.05f&&
+            left.core==parent.core&&right.core==parent.core&&left.surfaceTemp[3]==parent.core&&right.surfaceTemp[2]==parent.core&&
+            left.surfaceTemp[2]==parent.surfaceTemp[2]&&right.surfaceTemp[3]==parent.surfaceTemp[3],
+            "actual profile cut conserves extensive sensible heat; fresh face and old exterior temperatures stay real");
+        float leftHeat=left.ProfileSensibleHeatJoules;
+        var a=Food(data,1,new(.015f,.06f,.07f),0);var b=Food(data,1,new(.020f,.06f,.07f),0);
+        float plane=.015f/.035f-.5f;
+        a.InheritFatSlice(left,0,-.5f,plane);b.InheritFatSlice(left,0,plane,.5f);
+        Check(Math.Abs(a.ProfileSensibleHeatJoules+b.ProfileSensibleHeatJoules-leftHeat)<.05f&&
+            a.ProfileCoreHeatFraction>.05f&&b.ProfileCoreHeatFraction>.05f&&a.surfaceTemp[3]==left.core&&b.surfaceTemp[2]==left.core,
+            "repeated unequal 15mm cut conserves sensible heat and finite interior capacity");
+        Check(Math.Abs(parent.RemoveProfileWater(100,false)-52)<.001f&&Math.Abs(parent.RemainingWaterGrams-20)<.001f&&
+            parent.AvailableWaterGrams<.001f,"evaporation cannot consume retained-water floor");
+        Check(parent.RemoveAromaticFlavorBasis(100)==38&&parent.AvailableAromaticFlavorBasisGrams<.001f,
+            "aromatic load cap prevents infinite release");
+
+        // Same generic material, two actual pieces on dry hot cookware.
+        Init(step);FoodState.All.Clear();pan=NewPan(null,0f,200);
+        var thin=Food(data,50,new(.07f,.025f,.07f),-.09f);
+        var thick=Food(data,100,new(.07f,.07f,.07f),.09f);
+        float brownedAt=-1,burnedAt=-1;
+        void ProfileTick()
+        {
+            Tick(false);
+            if(brownedAt<0&&thin.browning[1]>=.45f)brownedAt=t;
+            if(burnedAt<0&&thin.Burn(1)>.05f)burnedAt=t;
+        }
+        while(t<20)ProfileTick();
+        Check(thin.core>thick.core+4&&thin.core<=100&&thick.core<=100,"thin generic cut heats faster than thick cut");
+        while(t<75)ProfileTick();
+        Console.WriteLine($"GENERIC DRY {step:F4}: thin core {thin.core:F1}, thick {thick.core:F1}, crust {thin.browning[1]:F2}, burn {thin.Burn(1):F2}, water {thin.RemainingWaterGrams:F1}, soft {thin.Softening:F2}");
+        Check(thin.Softening>0&&thin.EvaporatedWaterGrams>0&&thin.amount<50&&thin.browning[1]>.2f,
+            "profiled dry contact softens, evaporates actual water and browns");
+        while(t<155)ProfileTick();
+        Console.WriteLine($"GENERIC GOLDEN WINDOW: {brownedAt:F1}s browning, {burnedAt:F1}s burn begins");
+        Check(brownedAt>0&&burnedAt>brownedAt+3f,"profile has a distinguishable browned-not-burnt cooking window");
+        Check(thin.Burn(1)>.05f&&thin.browning[1]>1.15f,"continued hot dry cooking develops separate burn history");
+        Check(Math.Abs(thin.amount+thin.EvaporatedWaterGrams+thin.ReleasedWaterGrams-50)<.02f&&
+            Math.Abs(thin.FlavorBasisGrams-50)<.001f,"dry cooking conserves edible mass ledger and base taste extent");
+
+        Init(step);FoodState.All.Clear();pan=NewPan(waterL,.12f,100);
+        var wet=Food(GenericVegetable(.85f),50,new(.07f,.025f,.07f),0);
+        while(t<75)Tick(false);
+        Console.WriteLine($"GENERIC WET {step:F4}: core {wet.core:F1}, crust {wet.browning.Max():F2}, burn {wet.Burn(1):F2}, water {wet.RemainingWaterGrams:F1}, soft {wet.Softening:F2}");
+        Check(wet.core<=100.01f&&wet.browning.Max()<.05f&&wet.Burn(1)==0&&wet.Softening>0&&wet.EvaporatedWaterGrams<.02f&&wet.ReleasedWaterGrams<.02f&&Math.Abs(wet.amount-50)<.02f,
+            "actual submerged wet contact softens without browning/burning or phantom evaporation");
+        // New trace exudate enters the real native aqueous phase, while its
+        // origin does not silently reconfigure a skillet into a stockpot.
+        Init(step);FoodState.All.Clear();pan=NewPan(null,0f,200);
+        var juicy=Food(GenericVegetable(.45f,.45f),100,new(.07f,.05f,.07f),0);
+        while(t<40)Tick(false);
+        Console.WriteLine($"GENERIC EXUDATE {step:F4}: metal {pan.temperature:F1}, water {pan.waterAmount:F2}g, released {juicy.ReleasedWaterGrams:F2}g, evaporated {pan.EvaporatedWater:F2}g");
+        Check(juicy.ReleasedWaterGrams>0&&Math.Abs(pan.waterAmount+pan.EvaporatedWater-juicy.ReleasedWaterGrams)<.02f&&
+            Math.Abs(juicy.amount+juicy.ReleasedWaterGrams+juicy.EvaporatedWaterGrams-100)<.02f,
+            "accepted solid exudate conserves actual grams in food and pan");
+        Check(pan.TargetTemperature>150,"shallow profile exudate does not lock dry metal at boiling target");
+        while(t<120)Tick(false);
+        Console.WriteLine($"GENERIC SAUTE actual exudate: core {juicy.core:F1}, crust {juicy.browning[1]:F2}, soft {juicy.Softening:F2}, burn {juicy.Burn(1):F2}");
+        Check(juicy.browning[1]>.40f&&juicy.Softening>.10f&&juicy.core>55f,
+            "shallow real exudate does not permanently turn physically contacted metal into immersion");
+        pan.AddLiquid(waterL,100,20,new(0,.15f,0));
+        Check(pan.TargetTemperature<=100.001f,"ordinary poured water retains original boiling thermostat");
+
+        Init(step);FoodState.All.Clear();pan=NewPan(oilL,.22f,180);
+        var blocked=Food(GenericVegetable(.8f),100,new(.07f,.05f,.07f),0);
+        while(t<40)Tick(false);
+        Check(blocked.ReleasedWaterGrams<.001f&&pan.waterAmount<.001f&&Math.Abs(pan.oilAmount-2200)<.1f,
+            "full vessel cannot consume or fake released solid water");
+        Init(step);FoodState.All.Clear();pan=NewPan(oilL,.01f,180);
+        var saute=Food(GenericVegetable(.45f,.45f),100,new(.07f,.05f,.07f),0);
+        while(t<120)Tick(false);
+        Check(saute.browning[1]>.40f&&saute.ReleasedWaterGrams>0&&Math.Abs(pan.oilAmount-100)<.02f&&
+            Math.Abs(pan.waterAmount+pan.EvaporatedWater-saute.ReleasedWaterGrams)<.02f,
+            "trace profiled exudate in hot oil preserves both phases and can still sauté");
+        Init(step);FoodState.All.Clear();pan=NewPan(waterL,.10f,95);
+        pan.AddLiquid(oilL,100,170,new(0,.15f,0));
+        var immersed=Food(GenericVegetable(.85f),50,new(.07f,.025f,.07f),0);
+        while(t<75)Tick(false);
+        Check(immersed.ReleasedWaterGrams<.001f&&immersed.EvaporatedWaterGrams<.001f&&Math.Abs(immersed.amount-50)<.001f&&
+            immersed.Softening>.10f&&immersed.browning.Max()<.05f&&Math.Abs(pan.oilAmount-100)<.02f,
+            "ordinary deep mixed water and fat retains submerged solid water and independent oil");
+    }
+
+    // Scalar snapshots of the four authored assets from the companion art
+    // commit f4ca808, fixture only; production never switches on names.
+    static void AuthoredProduceThermalTests()
+    {
+        var ingredients=new IngredientData[]{
+            new IngredientData{name="Tomato fixture",water=0.94f,fat=0.002f,protein=0.009f,starch=0.004f,sugar=0.034f,physicalProfile=new IngredientPhysicalProfile{enabled=true,version=1,stableId="tomato",referenceMassGrams=155f,referenceDimensions=new Vector3(0.074f,0.064f,0.074f),densityGramsPerLiter=800f,geometryFillFraction=0.55f,specificHeat=3.9f,thermalConductivity=0.55f,surfaceHeatMultiplier=0.95f,coreHeatMultiplier=0.95f,dryContactMultiplier=1f,wetContactMultiplier=1f,evaporationGramsPerSecond=1.2f,waterRetentionFraction=0.3f,waterReleaseGramsPerSecond=1.15f,waterReleaseStartTemperature=64f,browningStartTemperature=100f,browningMultiplier=0.75f,burnStartTemperature=170f,burnRate=0.72f,softeningStartTemperature=64f,softeningFullTemperature=90f,softeningRate=0.085f,surfaceSetStartTemperature=55f,surfaceSetFullTemperature=95f,surfaceSetRate=0.09f,shrinkMultiplier=0.73f,initialSurfaceMoisture=0.5f,retainSurfaceWater=true,canCut=true,canCoat=true,allowSeasoning=true,edible=true,allowSlenderTumble=false,grayBand=false,uniformRenderFat=false,aromaticReleaseRate=0.02f,aromaticReleaseStartTemperature=70f,aromaticReleaseFraction=0.2f}},
+            new IngredientData{name="Mushroom fixture",water=0.92f,fat=0.003f,protein=0.035f,starch=0.022f,sugar=0.014f,physicalProfile=new IngredientPhysicalProfile{enabled=true,version=1,stableId="mushroom",referenceMassGrams=32f,referenceDimensions=new Vector3(0.064f,0.054f,0.062f),densityGramsPerLiter=330f,geometryFillFraction=0.45f,specificHeat=3.6f,thermalConductivity=0.42f,surfaceHeatMultiplier=0.95f,coreHeatMultiplier=0.95f,dryContactMultiplier=1f,wetContactMultiplier=1f,evaporationGramsPerSecond=0.8f,waterRetentionFraction=0.25f,waterReleaseGramsPerSecond=0.7f,waterReleaseStartTemperature=56f,browningStartTemperature=100f,browningMultiplier=1.1f,burnStartTemperature=174f,burnRate=0.85f,softeningStartTemperature=56f,softeningFullTemperature=88f,softeningRate=0.1f,surfaceSetStartTemperature=55f,surfaceSetFullTemperature=95f,surfaceSetRate=0.09f,shrinkMultiplier=0.7f,initialSurfaceMoisture=0.5f,retainSurfaceWater=true,canCut=true,canCoat=true,allowSeasoning=true,edible=true,allowSlenderTumble=false,grayBand=false,uniformRenderFat=false,aromaticReleaseRate=0.035f,aromaticReleaseStartTemperature=72f,aromaticReleaseFraction=0.22f}},
+            new IngredientData{name="Garlic fixture",water=0.6f,fat=0.005f,protein=0.063f,starch=0.29f,sugar=0.035f,physicalProfile=new IngredientPhysicalProfile{enabled=true,version=1,stableId="garlic",referenceMassGrams=9f,referenceDimensions=new Vector3(0.037f,0.022f,0.025f),densityGramsPerLiter=900f,geometryFillFraction=0.49f,specificHeat=3.1f,thermalConductivity=0.34f,surfaceHeatMultiplier=0.95f,coreHeatMultiplier=1.25f,dryContactMultiplier=1f,wetContactMultiplier=1f,evaporationGramsPerSecond=0.12f,waterRetentionFraction=0.35f,waterReleaseGramsPerSecond=0.08f,waterReleaseStartTemperature=65f,browningStartTemperature=105f,browningMultiplier=1.35f,burnStartTemperature=165f,burnRate=1.2f,softeningStartTemperature=65f,softeningFullTemperature=94f,softeningRate=0.075f,surfaceSetStartTemperature=55f,surfaceSetFullTemperature=95f,surfaceSetRate=0.09f,shrinkMultiplier=0.76f,initialSurfaceMoisture=0.26f,retainSurfaceWater=true,canCut=true,canCoat=true,allowSeasoning=true,edible=true,allowSlenderTumble=false,grayBand=false,uniformRenderFat=false,aromaticReleaseRate=0.1f,aromaticReleaseStartTemperature=70f,aromaticReleaseFraction=0.55f}},
+            new IngredientData{name="Parsley fixture",water=0.86f,fat=0.006f,protein=0.031f,starch=0.044f,sugar=0.012f,physicalProfile=new IngredientPhysicalProfile{enabled=true,version=1,stableId="parsley",referenceMassGrams=8f,referenceDimensions=new Vector3(0.085f,0.024f,0.065f),densityGramsPerLiter=600f,geometryFillFraction=0.1f,specificHeat=3.7f,thermalConductivity=0.48f,surfaceHeatMultiplier=1.1f,coreHeatMultiplier=1.25f,dryContactMultiplier=1f,wetContactMultiplier=1f,evaporationGramsPerSecond=0.1f,waterRetentionFraction=0.35f,waterReleaseGramsPerSecond=0.03f,waterReleaseStartTemperature=48f,browningStartTemperature=105f,browningMultiplier=0.55f,burnStartTemperature=145f,burnRate=1.2f,softeningStartTemperature=48f,softeningFullTemperature=80f,softeningRate=0.13f,surfaceSetStartTemperature=55f,surfaceSetFullTemperature=95f,surfaceSetRate=0.09f,shrinkMultiplier=0.62f,initialSurfaceMoisture=0.26f,retainSurfaceWater=true,canCut=true,canCoat=false,allowSeasoning=true,edible=true,allowSlenderTumble=false,grayBand=false,uniformRenderFat=false,aromaticReleaseRate=0.14f,aromaticReleaseStartTemperature=65f,aromaticReleaseFraction=0.45f}}
+        };
+        foreach(var data in ingredients)
+        {
+            Check(data.ValidatePhysical(out _),"authored physical snapshot valid "+data.StableId);
+            Init(1f/60f);FoodState.All.Clear();pan=NewPan(null,0f,200);
+            var food=Food(data,data.DefaultMassGrams,data.DefaultDimensions,0);
+            float brownedAt=-1,burnedAt=-1;
+            while(t<120)
+            {
+                Tick(false);
+                if(brownedAt<0&&food.browning[1]>=.4f)brownedAt=t;
+                if(burnedAt<0&&food.Burn(1)>.05f)burnedAt=t;
+            }
+            Console.WriteLine($"AUTHORED DRY {data.StableId}: mass {food.amount:F2}, core {food.core:F1}, surface {food.surfaceTemp[1]:F1}, brown {food.browning[1]:F2}, soft {food.Softening:F2}, burn {food.Burn(1):F2}, brown at {brownedAt:F1}, burn at {burnedAt:F1}, release {food.ReleasedWaterGrams:F2}");
+            Check(food.browning[1]>.40f&&food.Softening>.025f&&brownedAt>0,"authored whole produce can sauté and soften "+data.StableId);
+            Console.WriteLine($"AUTHORED MASS ERRORS {data.StableId}: solid {food.amount+food.EvaporatedWaterGrams+food.ReleasedWaterGrams-data.DefaultMassGrams:F6}g, pan {food.ReleasedWaterGrams-pan.waterAmount-pan.EvaporatedWater:F6}g");
+            Check(Math.Abs(food.amount+food.EvaporatedWaterGrams+food.ReleasedWaterGrams-data.DefaultMassGrams)<.02f&&
+                Math.Abs(food.ReleasedWaterGrams-pan.waterAmount-pan.EvaporatedWater)<.02f,"authored dry mass and exudate conserved "+data.StableId);
+            while(t<220&&food.Burn(1)<=.05f)Tick(false);
+            if(burnedAt<0&&food.Burn(1)>.05f)burnedAt=t;
+            Console.WriteLine($"AUTHORED OVERCOOK {data.StableId}: t {t:F1}, surface {food.surfaceTemp[1]:F1}, burn {food.Burn(1):F2}, retained water {food.RemainingWaterGrams:F1}");
+            Check(food.Burn(1)>.05f&&burnedAt>brownedAt+3f,"authored golden window precedes eventual burn "+data.StableId);
+            Init(1f/60f);FoodState.All.Clear();pan=NewPan(waterL,.12f,100);
+            food=Food(data,data.DefaultMassGrams,data.DefaultDimensions,0);
+            while(t<120)Tick(false);
+            Console.WriteLine($"AUTHORED WET {data.StableId}: mass {food.amount:F2}, core {food.core:F1}, soft {food.Softening:F2}, release {food.ReleasedWaterGrams:F2}");
+            Check(food.Softening>.10f&&food.browning.Max()<.05f&&food.Burn(1)==0&&
+                Math.Abs(food.amount-data.DefaultMassGrams)<.02f&&food.ReleasedWaterGrams<.02f,"authored fully submerged softens without destructive water release "+data.StableId);
+        }
+    }
+
     static void CombinedMealTest()
     {
         Init(1f/60);
@@ -851,6 +1039,8 @@ static class Program {
     static void Main(string[] args){
         if(args.Length>0&&args[0]=="supplies"){NewSupplyTests(1f/60);return;}
         if(args.Length>0&&args[0]=="fluid"){FluidFieldTests(1f/60);return;}
+        if(args.Length>0&&args[0]=="ingredient-assets"){AuthoredProduceThermalTests();return;}
+        if(args.Length>0&&args[0]=="ingredient-profile"){foreach(float step in new[]{1f/30f,1f/60f,1f/120f})PhysicalProfileTests(step);return;}
         if(args.Length>0&&args[0]=="liquid-thermal"){foreach(float step in new[]{1f/30f,1f/60f,1f/120f})LiquidThermalTests(step);return;}
         if(args.Length>0&&args[0]=="native-scoop"){NativeScoopTests();return;}
         if(args.Length>0&&args[0]=="gray-band"){GrayBandTests(1f/60);return;}

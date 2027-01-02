@@ -33,8 +33,8 @@ public class FoodVisual : MonoBehaviour
     {
         food = GetComponent<FoodState>();
         if (food.data == null) return;
-        mesh = FoodArtMesh.Build(food, .065f, food.data.Appearance);
-        if(food.data.Appearance==FoodAppearance.Steak&&!food.data.canMelt)
+        mesh = FoodArtMesh.Build(food, .065f, food.data.Appearance,food.data.appearanceProfile);
+        if(!food.data.appearanceProfile&&food.data.Appearance==FoodAppearance.Steak&&!food.data.canMelt)
             steakRelief=new SteakCrustRelief(mesh,food.FatMaskMin,food.FatMaskSize);
 
         var go = new GameObject("Cooker Food Art");
@@ -104,8 +104,9 @@ public class FoodVisual : MonoBehaviour
     {
         var d = food.data;
         FoodAppearance appearance = d.Appearance;
-        bool meat = appearance == FoodAppearance.Steak;
-        bool potato = appearance == FoodAppearance.Potato;
+        var profile=d.appearanceProfile;
+        bool meat = !profile&&appearance == FoodAppearance.Steak;
+        bool potato = !profile&&appearance == FoodAppearance.Potato;
         bool organic = !d.canMelt;
         bool additional = organic && !meat && !potato;
         float core = food.DonenessCore;
@@ -147,7 +148,8 @@ public class FoodVisual : MonoBehaviour
                 Color.Lerp(raw,cooked,Mathf.InverseLerp(meat?40:50,meat?70:95,appearancePeak));
             Color color=food.isCut[i]?inner:surface;
             color=Color.Lerp(color,cooked,Mathf.Clamp01(food.surface[i]));
-            float smoothness=Mathf.Lerp(meat?.33f:.20f,meat?.56f:.43f,Mathf.Clamp01(food.moisture[i]));
+            float smoothness=profile?Mathf.Lerp(profile.drySmoothness,profile.wetSmoothness,Mathf.Clamp01(food.moisture[i])):
+                Mathf.Lerp(meat?.33f:.20f,meat?.56f:.43f,Mathf.Clamp01(food.moisture[i]));
             if(!organic)
             {
                 color=b<.5f?Color.Lerp(color,d.golden,b/.5f):
@@ -174,7 +176,7 @@ public class FoodVisual : MonoBehaviour
             block.SetFloat("_Smoothness",smoothness);
             if(organic)
             {
-                block.SetFloat("_FoodKind",ShaderFoodKind(appearance));
+                block.SetFloat("_FoodKind",profile?6f:ShaderFoodKind(appearance));
                 block.SetFloat("_FaceCut",food.isCut[i]?1f:0f);
                 block.SetFloat("_FaceIndex",i);
                 block.SetFloat("_Browning",b);
@@ -194,7 +196,7 @@ public class FoodVisual : MonoBehaviour
                 block.SetVector("_CrustA",crustA);
                 block.SetVector("_CrustB",crustB);
                 block.SetVector("_Dimensions",new Vector4(dimensions.x,dimensions.y,dimensions.z,0));
-                block.SetColor("_SkinColor",additional ?
+                block.SetColor("_SkinColor",profile?Color.Lerp(profile.rawSkin,profile.cookedSkin,Mathf.InverseLerp(d.midTemp,d.doneTemp,peak)):additional ?
                     Color.Lerp(d.skin, Color.Lerp(d.skin,d.browned,.55f), Mathf.InverseLerp(60,150,peak)) :
                     Color.Lerp(new Color(.66f,.49f,.335f),new Color(.51f,.35f,.21f),Mathf.InverseLerp(50,130,peak)));
                 block.SetColor("_GoldenColor",d.golden);

@@ -171,7 +171,7 @@ public class Cutter : MonoBehaviour
     static bool Eligible(FoodState food)
     {
         if (!food || food.amount <= .001f || !food.data || food.GetComponent<EggState>()) return false;
-        if (FoodDropPhysics.Moving(food)) return false;
+        if (FoodDropPhysics.Moving(food)||food.PhysicalProfile!=null&&!food.PhysicalProfile.canCut) return false;
         var col = food.GetComponent<Collider>();
         return col && col.enabled && food.GetComponent<Renderer>();
     }
@@ -289,7 +289,7 @@ public class Cutter : MonoBehaviour
         copy.surface = (float[])src.surface.Clone();
         copy.surfaceTemp = (float[])src.surfaceTemp.Clone();
         copy.isCut = (bool[])src.isCut.Clone();
-        copy.moisture[cutSide] = .3f;
+        copy.moisture[cutSide] = src.FreshCutMoisture;
         copy.browning[cutSide] = 0;
         copy.surface[cutSide] = 0;
         copy.surfaceTemp[cutSide] = src.core;
@@ -297,7 +297,7 @@ public class Cutter : MonoBehaviour
         copy.InheritDoneness(src, cutSide);
         foreach (var d in copy.seasonings) d.sides[cutSide] = 0;
         copy.TasteSeasoning = src.TasteSeasoning.Slice(a,from,to,cutSide);
-        copy.TasteCooking = src.TasteCooking.Slice(src.browning,src.transform.lossyScale,src.amount,src.data.tasteSavoryPotential,a,from,to,cutSide);
+        copy.TasteCooking = src.TasteCooking.Slice(src.browning,src.transform.lossyScale,src.CookingFlavorBasisGrams,src.data.tasteSavoryPotential,a,from,to,cutSide);
         SeasoningVisualState.InheritCut(src, copy, a, from, to, cutSide);
         BreadingCoating.InheritCut(src, copy, a, from, to, cutSide);
         SurfaceMixtureCoating.InheritCut(src,copy,a,from,to,cutSide);

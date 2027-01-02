@@ -4,6 +4,24 @@ using System.Collections.Generic;
 using System.Linq;
 namespace UnityEngine
 {
+    public class ScriptableObject {public static implicit operator bool(ScriptableObject x)=>x!=null;}
+    public class Texture2D{}
+    [AttributeUsage(AttributeTargets.Class)]public class CreateAssetMenuAttribute:Attribute{public string menuName;}
+    [AttributeUsage(AttributeTargets.Field)]public class HeaderAttribute:Attribute{public HeaderAttribute(string name){}}
+    [AttributeUsage(AttributeTargets.Field)]public class RangeAttribute:Attribute{public RangeAttribute(float a,float b){}}
+    public struct Color
+    {
+        public float r,g,b,a;public Color(float r,float g,float b,float a=1){this.r=r;this.g=g;this.b=b;this.a=a;}
+        public static Color white=>new Color(1,1,1);
+        public static Color Lerp(Color x,Color y,float t)=>new Color(Mathf.Lerp(x.r,y.r,t),Mathf.Lerp(x.g,y.g,t),Mathf.Lerp(x.b,y.b,t),Mathf.Lerp(x.a,y.a,t));
+    }
+    public struct Quaternion
+    {
+        System.Numerics.Quaternion value;
+        public static Quaternion Euler(Vector3 e)=>new Quaternion{value=System.Numerics.Quaternion.CreateFromYawPitchRoll(e.y*MathF.PI/180,e.x*MathF.PI/180,e.z*MathF.PI/180)};
+        public static Quaternion Inverse(Quaternion q)=>new Quaternion{value=System.Numerics.Quaternion.Inverse(q.value)};
+        public static Vector3 operator*(Quaternion q,Vector3 p){var v=System.Numerics.Vector3.Transform(new System.Numerics.Vector3(p.x,p.y,p.z),q.value);return new Vector3(v.X,v.Y,v.Z);}
+    }
     public struct Vector2{public float x,y;public Vector2(float x,float y){this.x=x;this.y=y;}}
     public struct Vector3
     {
@@ -35,6 +53,8 @@ namespace UnityEngine
         public static float Max(float a,float b)=>MathF.Max(a,b);
         public static float Sqrt(float a)=>MathF.Sqrt(a);
         public static float Clamp(float x,float low,float high)=>Math.Clamp(x,low,high);
+        public static int Clamp(int x,int low,int high)=>Math.Clamp(x,low,high);
+        public static float Min(float a,float b)=>MathF.Min(a,b);
         public static float Clamp01(float x)=>Clamp(x,0,1);
         public static float Sin(float v)=>MathF.Sin(v);public static float Cos(float v)=>MathF.Cos(v);
         public static float Pow(float a,float b)=>MathF.Pow(a,b);public static float Atan2(float a,float b)=>MathF.Atan2(a,b);
@@ -48,6 +68,8 @@ namespace UnityEngine
         public int[] triangles=>subIndices.SelectMany(x=>x).ToArray();
         public int subMeshCount{get=>subIndices.Count;set{while(subIndices.Count<value)subIndices.Add(Array.Empty<int>());while(subIndices.Count>value)subIndices.RemoveAt(subIndices.Count-1);}}
         public float[] uv=Array.Empty<float>(),uv1=Array.Empty<float>();
+        public Color[] colors=Array.Empty<Color>();
+        public void SetColors(List<Color> source)=>colors=source.ToArray();
         public string name;
         public int VertexWrites,NormalWrites,TangentWrites,BoundsUpdates;
         public bool IsDynamic;

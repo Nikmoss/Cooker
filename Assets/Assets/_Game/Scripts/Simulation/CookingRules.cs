@@ -11,9 +11,11 @@ public class HeatRule : ICookingRule
     public void Apply(FoodState f, Pan p, float dt)
     {
         Vector3 s = f.transform.lossyScale;
-        float thick = Mathf.Max(0.02f, Mathf.Min(s.x, s.y, s.z));
+        var profile=f.PhysicalProfile;
+        if(profile!=null)f.InitializePhysical();
+        float thick=profile!=null?IngredientPhysicalPolicy.Thickness(s):Mathf.Max(0.02f,Mathf.Min(s.x,s.y,s.z));
 
-        float totalTemp = 0f;
+        float totalTemp = 0f,weightedTemp=0f,totalArea=profile!=null?1f-f.ProfileCoreHeatFraction:0f;
         float coreLimit = float.PositiveInfinity;
         int submergedFaces = 0;
 
@@ -37,18 +39,22 @@ public class HeatRule : ICookingRule
                 float k = 0.08f / thick * transfer;
                 float target = basted ? Mathf.Min(p.FatTemperature, 160f) : p.LiquidTemperature(contact);
 
-                f.surfaceTemp[i] +=
-                    (target - f.surfaceTemp[i]) *
-                    Mathf.Min(1f, 0.03f * k * dt);
+                if(profile!=null)
+                {
+                    bool wet=contact!=null||basted;
+                    float rate=.03f*k*IngredientPhysicalPolicy.SurfaceFactor(profile,wet);
+                    f.surfaceTemp[i]=IngredientPhysicalPolicy.Approach(f.surfaceTemp[i],target,rate,dt);
+                }
+                else f.surfaceTemp[i]+=(target-f.surfaceTemp[i])*Mathf.Min(1f,.03f*k*dt);
             }
             else
             {
-                f.surfaceTemp[i] +=
-                    (f.core - f.surfaceTemp[i]) *
-                    Mathf.Min(1f, 0.005f / thick * dt);
+                if(profile!=null)f.surfaceTemp[i]=IngredientPhysicalPolicy.Approach(f.surfaceTemp[i],f.core,.005f/thick*IngredientPhysicalPolicy.CoreFactor(profile),dt);
+                else f.surfaceTemp[i]+=(f.core-f.surfaceTemp[i])*Mathf.Min(1f,.005f/thick*dt);
             }
 
             totalTemp += f.surfaceTemp[i];
+            if(profile!=null)weightedTemp+=f.surfaceTemp[i]*f.ProfileFaceHeatFraction(i);
         }
 
         f.temperature = totalTemp / 6f;
@@ -79,10 +85,13 @@ public class HeatRule : ICookingRule
 
         // A wet core approaches its liquid's limit, instead of heating toward
         // hot oil and then being abruptly clamped to 100°C.
-        float coreTarget = Mathf.Min(f.temperature, coreLimit);
-
-        f.core += (coreTarget - f.core) *
-                  Mathf.Min(1f, coreTransfer * dt);
+        float coreTarget = Mathf.Min(profile!=null&&totalArea>.000001f?weightedTemp/totalArea:f.temperature,coreLimit);
+        if(profile!=null)
+        {
+            if(profile.moistCoreLimit&&f.RemainingWaterGrams>f.amount*.05f)coreTarget=Mathf.Min(coreTarget,100f);
+            f.core=IngredientPhysicalPolicy.Approach(f.core,coreTarget,coreTransfer*IngredientPhysicalPolicy.CoreFactor(profile),dt);
+        }
+        else f.core+=(coreTarget-f.core)*Mathf.Min(1f,coreTransfer*dt);
     }
 }
 
@@ -90,6 +99,8 @@ public class EvaporationRule : ICookingRule
 {
     public void Apply(FoodState f, Pan p, float dt)
     {
+        var profile=f.PhysicalProfile;
+        if(profile!=null){ApplyProfile(f,p,dt,profile);return;}
         for (int i = 0; i < 6; i++)
         {
             LiquidData contact = p.LiquidAtSide(f, i);
@@ -109,12 +120,92 @@ public class EvaporationRule : ICookingRule
             }
         }
     }
+    static void ApplyProfile(FoodState f,Pan p,float dt,IngredientPhysicalProfile profile)
+    {
+        if(dt<=0)return;
+        Vector3 size=f.transform.lossyScale;
+        float referenceArea=Mathf.Max(.000001f,IngredientPhysicalPolicy.TotalArea(profile.referenceDimensions));
+        float evaporate=0f,release=0f,releaseTemp=0f;int evaporatingFaces=0;
+        const float latent=600f; // game-compressed sensible-equivalent heat cost
+        float totalCapacity=f.amount*profile.specificHeat;
+        Vector3 point=Vector3.zero;
+        for(int i=0;i<6;i++)
+        {
+            var contact=p.LiquidAtSide(f,i);
+            bool wet=contact!=null&&contact.keepsWet;
+            bool touching=contact!=null||p.Touches(f,i);
+            float area=IngredientPhysicalPolicy.Area(size,i)/referenceArea;
+            float temp=f.surfaceTemp[i];
+            if(wet){if(profile.retainSurfaceWater)f.moisture[i]=1f;}
+            else if(touching||temp>profile.evaporationStartTemperature)
+            {
+                float exposure=IngredientPhysicalPolicy.Exposure(temp,profile.evaporationStartTemperature,profile.evaporationFullTemperature);
+                f.moisture[i]=Mathf.Max(0,f.moisture[i]-profile.surfaceDryingRate*exposure*dt);
+                evaporatingFaces|=1<<i;
+                float faceCapacity=totalCapacity*f.ProfileFaceHeatFraction(i);
+                evaporate+=Mathf.Min(IngredientPhysicalPolicy.WaterEvaporation(profile,temp,area,dt)*IngredientPhysicalPolicy.EvaporationSurfaceFactor(profile,f.moisture[i]),
+                    Mathf.Max(0,temp-profile.evaporationStartTemperature)*faceCapacity/latent);
+            }
+            // Bulk water release models sauté exudate, not boiling-away
+            // submerged tissue into its surrounding water bath. Phase 2
+            // may separately transfer real soluble flavor into wet carrier.
+            if(touching&&!wet&&profile.waterReleaseGramsPerSecond>0)
+            {
+                float grams=IngredientPhysicalPolicy.WaterRelease(profile,temp,area,dt);
+                release+=grams;releaseTemp+=temp*grams;
+                point+=f.transform.TransformPoint(FoodState.Sides[i]*.5f)*grams;
+            }
+        }
+        // Real exudate enters the native water phase only when that vessel
+        // has capacity. Rejected grams stay in the solid, not phantom steam.
+        float offered=release;release=Mathf.Min(release,f.AvailableWaterGrams);
+        if(release>0&&p.waterLiquid)
+        {
+            // Contact average is weighted by the original offer.
+            if(offered>.000001f)
+            {
+                float accepted=p.AddProfileReleasedWater(release,releaseTemp/offered,point*(1f/offered));
+                f.RemoveProfileWater(accepted,true);
+            }
+        }
+        float evaporated=f.RemoveProfileWater(evaporate,false);
+        // Debited latent cost is apportioned only among the surfaces that
+        // offered evaporation. The available shell heat already bounded it.
+        if(evaporated>0&&evaporate>.000001f)
+        {
+            float fraction=evaporated/evaporate,total=0;
+            for(int i=0;i<6;i++)
+            {
+                // Use pre-loss geometry and the same exact pre-loss exposure.
+                float faceCapacity=totalCapacity*f.ProfileFaceHeatFraction(i);
+                if((evaporatingFaces&(1<<i))!=0&&f.surfaceTemp[i]>profile.evaporationStartTemperature&&faceCapacity>.000001f)
+                {
+                    float offer=Mathf.Min(IngredientPhysicalPolicy.WaterEvaporation(profile,f.surfaceTemp[i],
+                        IngredientPhysicalPolicy.Area(size,i)/referenceArea,dt)*IngredientPhysicalPolicy.EvaporationSurfaceFactor(profile,f.moisture[i]),
+                        Mathf.Max(0,f.surfaceTemp[i]-profile.evaporationStartTemperature)*faceCapacity/latent);
+                    f.surfaceTemp[i]=Mathf.Max(profile.evaporationStartTemperature,
+                        f.surfaceTemp[i]-offer*fraction*latent/faceCapacity);
+                }
+                total+=f.surfaceTemp[i];
+            }
+            f.temperature=total/6f;
+        }
+    }
+
 }
 
 public class SurfaceRule : ICookingRule
 {
     public void Apply(FoodState f, Pan p, float dt)
     {
+        var profile=f.PhysicalProfile;
+        if(profile!=null)
+        {
+            for(int i=0;i<6;i++)if(p.Touches(f,i))
+                f.surface[i]=IngredientPhysicalPolicy.Progress(f.surface[i],profile.surfaceSetRate,
+                    IngredientPhysicalPolicy.Exposure(f.surfaceTemp[i],profile.surfaceSetStartTemperature,profile.surfaceSetFullTemperature),dt);
+            return;
+        }
         for (int i = 0; i < 6; i++)
         {
             if (!p.Touches(f, i)) continue;
@@ -149,6 +240,20 @@ public class BrowningRule : ICookingRule
             ? p.bastingCrustMultiplier
             : 1f;
 
+        var profile=f.PhysicalProfile;
+        if(profile!=null)
+        {
+            for(int i=0;i<6;i++)
+            {
+                if(!p.Touches(f,i))continue;
+                float temp=f.surfaceTemp[i];
+                float brown=IngredientPhysicalPolicy.BrowningIncrement(profile,temp,f.moisture[i],speed,dt)*multiplier;
+                f.browning[i]=Mathf.Max(f.browning[i],Mathf.Min(1.15f,f.browning[i]+brown));
+                f.AddProfileBurn(i,IngredientPhysicalPolicy.BurnIncrement(profile,temp,f.moisture[i],f.browning[i],dt));
+                if(f.Burn(i)>0)f.browning[i]=Mathf.Max(f.browning[i],1f+f.Burn(i));
+            }
+            return;
+        }
         for (int i = 0; i < 6; i++)
         {
             if (!p.Touches(f, i)) continue;
@@ -173,6 +278,7 @@ public class ShrinkRule : ICookingRule
 {
     public void Apply(FoodState f, Pan p, float dt)
     {
+        if(f.PhysicalProfile!=null)return;
         if (f.data.protein > 0.1f && f.core > 55)
         {
             float old = f.juice;
@@ -222,7 +328,7 @@ public class RenderFatRule : ICookingRule
             if (heat <= 0f) continue;
             float area = i < 2 ? xz : i < 4 ? yz : xy;
             float weight = heat * area / ReferenceFaceArea *
-                FatMaskGeometry.FaceCoverage(f.FatMaskMin, f.FatMaskSize, i);
+                (f.PhysicalProfile!=null&&f.PhysicalProfile.uniformRenderFat?1f:FatMaskGeometry.FaceCoverage(f.FatMaskMin,f.FatMaskSize,i));
             exposure += weight;
             tempWeighted += temp * weight;
             contactWeighted += f.transform.TransformPoint(FoodState.Sides[i] * .5f) * weight;
@@ -287,7 +393,7 @@ public class MeltRule : ICookingRule
         // A full vessel only accepts the actual available capacity.
         float accepted = p.AddMeltedIngredient(melted, f.data, f.temperature, f.transform.position);
         if (accepted <= 0f) return;
-        f.amount -= accepted;
+        if(f.PhysicalProfile!=null)f.RemoveProfileMelted(accepted);else f.amount-=accepted;
 
         Renderer r = f.GetComponent<Renderer>();
 

@@ -1,0 +1,66 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d2142287a3f495a993a80175b86c167, type: 3}
+  m_Name: GarlicAppearance
+  m_EditorClassIdentifier: Assembly-CSharp::IngredientAppearanceProfile
+  anchor: {x: 0.44, y: 0.49, z: 0.5}
+  gridResolution: 21
+  shape:
+  - center: {x: 0.49, y: 0.5, z: 0.5}
+    radius: {x: 0.5, y: 0.5, z: 0.47}
+    rotation: {x: 0, y: 0, z: 0}
+    power: 2.28
+    lobes: 3
+    lobing: 0.018
+    taper: -0.31
+    taperAxis: 0
+    exteriorTint: {r: 0.91, g: 0.86, b: 0.72, a: 1}
+    interiorTint: {r: 1, g: 1, b: 1, a: 1}
+  - center: {x: 0.29, y: 0.43, z: 0.43}
+    radius: {x: 0.28, y: 0.4, z: 0.37}
+    rotation: {x: 0, y: 0, z: 0}
+    power: 2.2
+    lobes: 0
+    lobing: 0
+    taper: 0
+    taperAxis: 1
+    exteriorTint: {r: 0.88, g: 0.8, b: 0.62, a: 1}
+    interiorTint: {r: 1, g: 1, b: 1, a: 1}
+  pigments:
+  - center: {x: 0.055, y: 0.5, z: 0.5}
+    radius: {x: 0.14, y: 0.4, z: 0.4}
+    rotation: {x: 0, y: 0, z: 0}
+    tint: {r: 0.67, g: 0.52, b: 0.31, a: 1}
+    strength: 0.75
+    exterior: 1
+    interior: 0
+  - center: {x: 0.75, y: 0.52, z: 0.5}
+    radius: {x: 0.25, y: 0.39, z: 0.35}
+    rotation: {x: 0, y: 0, z: 0}
+    tint: {r: 0.96, g: 0.91, b: 0.77, a: 1}
+    strength: 0.35
+    exterior: 1
+    interior: 0
+  unionBlend: 0.025
+  rawSkin: {r: 1, g: 1, b: 1, a: 1}
+  cookedSkin: {r: 0.85, g: 0.76, b: 0.53, a: 1}
+  skinMap: {fileID: 2800000, guid: 6e8937ee75c3493fb1b74c2b5422e10f, type: 3}
+  skinNormal: {fileID: 2800000, guid: 56415ce035664f1394f8c80e66e54178, type: 3}
+  cutMap: {fileID: 2800000, guid: 1ef2a5544310449c93d56de3985177a1, type: 3}
+  cutNormal: {fileID: 2800000, guid: 6d794508d68348da9ff7ffc9438d0486, type: 3}
+  crustMap: {fileID: 2800000, guid: aa290c17d25e465bbed534a01253f09c, type: 3}
+  crustNormal: {fileID: 2800000, guid: 85e7ee4da77047f6a1d73ec9ca2612cc, type: 3}
+  drySmoothness: 0.38
+  wetSmoothness: 0.69
+  normalStrength: 0.19
+  crustNormalStrength: 0.28
+  textureScale: 2.5
