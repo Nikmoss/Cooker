@@ -22,6 +22,7 @@ public sealed class BreadingTray : MonoBehaviour
     Material metal,coating;
     Texture2D grain;
     FoodState targeted;
+    float lastDipSound=-10f;
 
     void OnEnable()=>All.Add(this);
     void OnDisable(){All.Remove(this);targeted=null;}
@@ -129,7 +130,7 @@ public sealed class BreadingTray : MonoBehaviour
         // constituents with no shell attribution; no asynchronous mutation.
         var portion=bowl.TakeForCoating(requested);
         if(portion==null||!inventory.AddWash(portion))return 0f;
-        RefreshFill();return portion.EdibleGrams;
+        RefreshFill();KitchenSfx.PlayAt(KitchenSound.WetDip,transform.position,.24f);return portion.EdibleGrams;
     }
 
     public float AddFlour(float requested,Vector3 pourPoint)
@@ -161,7 +162,7 @@ public sealed class BreadingTray : MonoBehaviour
         batch.AccountShell(taken.ShellWaste);
         var edible=EggCookingModel.NewBeaten(taken[MixIngredient.White],taken[MixIngredient.Yolk],0f,taken.Temperature);
         if(!inventory.AddWash(edible))return 0f;
-        RefreshFill();return edible.EdibleGrams;
+        RefreshFill();KitchenSfx.PlayAt(KitchenSound.WetDip,transform.position,.24f);return edible.EdibleGrams;
     }
 
     // The same entry point is used by actual SPACE input and the playtester.
@@ -188,7 +189,14 @@ public sealed class BreadingTray : MonoBehaviour
             Debug.LogError("Breading tray transfer exceeded the finite preview",this);
             return 0f;
         }
-        RefreshFill();return accepted.Grams;
+        RefreshFill();
+        if(Time.unscaledTime-lastDipSound>.38f)
+        {
+            KitchenSfx.PlayAt(Stage==BreadingStage.Wash?KitchenSound.WetDip:KitchenSound.Crumbs,
+                food.transform.position,Stage==BreadingStage.Wash?.26f:.24f);
+            lastDipSound=Time.unscaledTime;
+        }
+        return accepted.Grams;
     }
 
     void Update()

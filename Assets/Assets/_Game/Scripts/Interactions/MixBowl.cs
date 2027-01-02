@@ -13,16 +13,19 @@ public sealed class MixBowl : MonoBehaviour
     Collider body;
     GrabController grab;
     MixBowlVisual art;
+    AudioSource whisk;
     bool spaceHeld=true,pHeld=true;
     string notice="";
     float noticeUntil;
     public float SurfaceY => body.bounds.max.y-.001f;
+    // Render-only impact surface; authority still uses the real collider rim.
+    public float ContentsSurfaceY(Vector3 point)=>art?art.SurfaceY(point):SurfaceY;
     public bool Upright=>Vector3.Dot(transform.up,Vector3.up)>.9f;
     public bool IsHeld=>body&&!body.enabled;
     void OnEnable()=>All.Add(this);
-    void OnDisable()=>All.Remove(this);
+    void OnDisable(){All.Remove(this);if(whisk){whisk.Stop();whisk.volume=0f;}}
     void Awake(){body=GetComponent<Collider>();art=gameObject.AddComponent<MixBowlVisual>();}
-    void Start()=>grab=FindAnyObjectByType<GrabController>();
+    void Start(){grab=FindAnyObjectByType<GrabController>();whisk=KitchenSfx.CreateLoop(transform,KitchenSound.Whisk);}
     public bool CanReceiveAt(Vector3 point)
     {
         if(!body||!body.enabled||!Upright)return false;
@@ -74,6 +77,7 @@ public sealed class MixBowl : MonoBehaviour
             retained.ShellWaste=waste*other/model.EdibleGrams;
         }
         egg.gameObject.SetActive(false);Destroy(egg.gameObject);
+        KitchenSfx.PlayAt(KitchenSound.EggCrack,transform.position,.38f);
         Tell(onlyWhite?"White added; yolk kept in cup":onlyYolk?"Yolk added; white kept in cup":"Whole egg added");
         return true;
     }
@@ -141,6 +145,7 @@ public sealed class MixBowl : MonoBehaviour
             if(mixer&&mixer.Running&&mixer.Docked==this&&active)agitation=Mathf.Max(agitation,1.9f);
         float heat=Heat(out bool heating);
         Batch.Advance(Time.deltaTime,agitation,heat,heating);
+        KitchenSfx.DriveLoop(whisk,agitation>.01f&&agitation<1.5f&&Batch.Mass>.01f,.22f,3.8f,1.8f);
         if(ownHeld&&edge&&Batch.Result==MixResult.BeatenEgg)PourEgg();
         if(ownHeld&&portion)Dispense();
         art.Refresh(Batch,agitation);
@@ -159,6 +164,7 @@ public sealed class MixBowl : MonoBehaviour
         var model=EggCookingModel.NewBeaten(Batch[MixIngredient.White],Batch[MixIngredient.Yolk],Batch.ShellWaste,Batch.Temperature);
         if(!EggSupply.Create(center,size,model))return;
         Batch.Take(Batch.Mass);
+        KitchenSfx.PlayAt(KitchenSound.WetDip,center,.24f);
         Tell("Beaten egg poured into skillet");
     }
     void Dispense()

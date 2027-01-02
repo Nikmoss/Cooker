@@ -38,23 +38,26 @@ public sealed class CustomerPresentation
     public bool ShowingCustomer { get; private set; }
     public string VisibleCustomerName { get; private set; }
     public bool UsingFallbackPortrait { get; private set; }
+    public bool ShowingDisappointedPortrait { get; private set; }
 
     Texture2D OwnTexture(Texture2D tex)
     {
         generated.Add(tex);return tex;
     }
 
-    Texture2D Portrait(string customer)
+    Texture2D Portrait(string customer,bool disappointed)
     {
         string key=string.IsNullOrWhiteSpace(customer)?"Guest":customer.Trim();
-        if (portraits.TryGetValue(key,out Texture2D existing)) return existing;
-        Texture2D art=Resources.Load<Texture2D>(PortraitFolder+key);
+        string selected=disappointed?key+"Unhappy":key;
+        if(portraits.TryGetValue(selected,out Texture2D existing)) return existing;
+        Texture2D art=Resources.Load<Texture2D>(PortraitFolder+selected);
+        if(!art&&disappointed)art=Portrait(key,false);
         if (!art)
         {
             if (!fallback) fallback=BuildFallback();
             art=fallback;
         }
-        portraits[key]=art;
+        portraits[selected]=art;
         return art;
     }
 
@@ -195,7 +198,7 @@ public sealed class CustomerPresentation
     public bool DrawFree()
     {
         EnsureStyles();
-        ShowingCustomer=false;VisibleCustomerName=null;UsingFallbackPortrait=false;LastLayout=default;
+        ShowingCustomer=false;ShowingDisappointedPortrait=false;VisibleCustomerName=null;UsingFallbackPortrait=false;LastLayout=default;
         Matrix4x4 oldMatrix=GUI.matrix;int oldDepth=GUI.depth;
         try
         {
@@ -231,7 +234,8 @@ public sealed class CustomerPresentation
             VisibleCustomerName=ShowingCustomer?name:null;
             if (ShowingCustomer)
             {
-                Texture2D portrait=Portrait(name);
+                ShowingDisappointedPortrait=service.Phase==ServicePhase.Judged&&service.LastResult.Score<75;
+                Texture2D portrait=Portrait(name,ShowingDisappointedPortrait);
                 UsingFallbackPortrait=portrait==fallback;
                 // Rear edge of existing counter/ingredient bench. Projection
                 // remains accurate if screen resolution or camera view changes.

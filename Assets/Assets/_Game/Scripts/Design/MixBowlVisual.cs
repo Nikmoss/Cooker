@@ -55,6 +55,15 @@ public sealed class MixBowlVisual:MonoBehaviour
             t.localScale=new Vector3(size,size*(dough||airy>.15f?1.8f:.5f),size);
         }
     }
+    public float SurfaceY(Vector3 worldPoint)
+    {
+        if(!fill||!fill.gameObject.activeSelf)return transform.TransformPoint(new Vector3(0,-.27f,0)).y;
+        // Contents are a flattened ellipsoid. Solve its vertical top at the
+        // actual XZ, clamping the edge to its baseline inside the bowl.
+        Vector3 p=fill.InverseTransformPoint(worldPoint);
+        float y=Mathf.Sqrt(Mathf.Max(0,.25f-p.x*p.x-p.z*p.z));
+        return fill.TransformPoint(new Vector3(p.x,y,p.z)).y;
+    }
     void OnDestroy()
     {
         if(bowlMaterial)Destroy(bowlMaterial);if(fillMaterial)Destroy(fillMaterial);

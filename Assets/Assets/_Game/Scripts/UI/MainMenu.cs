@@ -10,6 +10,11 @@ public sealed class MainMenu : MonoBehaviour
     enum Page { Home, Recipes, Controls, Quit }
     Page page = Page.Home;
     int selected, recipeIndex, quitIndex;
+    const int RecipeGroupSize=9;
+    int RecipeGroup=>recipeIndex/RecipeGroupSize;
+    int RecipeStart=>RecipeGroup*RecipeGroupSize;
+    int RecipeEnd=>Mathf.Min(CookerRecipeBook.Entries.Length,RecipeStart+RecipeGroupSize);
+    int RecipeGroupCount=>Mathf.CeilToInt(CookerRecipeBook.Entries.Length/(float)RecipeGroupSize);
     bool transitioning;
 
     static readonly string[] Titles = { "Campaign", "Free cooking", "Recipe book", "Controls", "Quit" };
@@ -51,7 +56,8 @@ public sealed class MainMenu : MonoBehaviour
             PageRect = new Rect((W-1040f)*.5f,(H-670f)*.5f,1040f,670f);
         }
         public Rect HomeRow(int i) => new Rect(Left, Top+221f+i*76f, 515f, 66f);
-        public Rect RecipeRow(int i) => new Rect(PageRect.x+24f,PageRect.y+122f+i*44f,294f,40f);
+        public Rect RecipeTab(int i) => new Rect(PageRect.x+24f+i*148f,PageRect.y+123f,146f,31f);
+        public Rect RecipeRow(int i) => new Rect(PageRect.x+24f,PageRect.y+164f+i*44f,294f,40f);
         public Rect Back => new Rect(PageRect.x+24f,PageRect.yMax-52f,160f,34f);
         public Rect Previous => new Rect(PageRect.xMax-250f,PageRect.yMax-52f,110f,34f);
         public Rect Next => new Rect(PageRect.xMax-130f,PageRect.yMax-52f,106f,34f);
@@ -64,6 +70,7 @@ public sealed class MainMenu : MonoBehaviour
     // Useful, read-only state for diagnostics and genuine input playtests.
     public string CurrentPage => page.ToString();
     public int SelectedItem => page==Page.Recipes?recipeIndex:page==Page.Quit?quitIndex:selected;
+    public int SelectedRecipeGroup=>RecipeGroup;
 
     void Awake()
     {
@@ -122,12 +129,17 @@ public sealed class MainMenu : MonoBehaviour
                 if(next)recipeIndex=Wrap(recipeIndex+1,count);
                 if(k!=null && k.homeKey.wasPressedThisFrame)recipeIndex=0;
                 if(k!=null && k.endKey.wasPressedThisFrame)recipeIndex=count-1;
+                if(k!=null&&k.pageDownKey.wasPressedThisFrame)recipeIndex=Mathf.Min(count-1,(RecipeGroup+1)*RecipeGroupSize);
+                if(k!=null&&k.pageUpKey.wasPressedThisFrame)recipeIndex=Mathf.Max(0,(RecipeGroup-1)*RecipeGroupSize);
                 if(click)
                 {
                     if(l.Back.Contains(point)){BackHome();return;}
                     if(l.Previous.Contains(point)){recipeIndex=Wrap(recipeIndex-1,count);return;}
                     if(l.Next.Contains(point)){recipeIndex=Wrap(recipeIndex+1,count);return;}
-                    for(int i=0;i<count;i++)if(l.RecipeRow(i).Contains(point)){recipeIndex=i;return;}
+                    for(int i=0;i<RecipeGroupCount;i++)
+                        if(l.RecipeTab(i).Contains(point)){recipeIndex=i*RecipeGroupSize;return;}
+                    for(int i=RecipeStart;i<RecipeEnd;i++)
+                        if(l.RecipeRow(i-RecipeStart).Contains(point)){recipeIndex=i;return;}
                 }
                 if(enter)recipeIndex=Wrap(recipeIndex+1,count);
                 break;
@@ -292,9 +304,11 @@ public sealed class MainMenu : MonoBehaviour
     {
         DrawPageFrame(l,"THE KITCHEN HANDBOOK","Recipe book","Techniques, indicators and tested game targets.");
         Rect p=l.PageRect;
-        for(int i=0;i<CookerRecipeBook.Entries.Length;i++)
+        for(int i=0;i<RecipeGroupCount;i++)
+            SmallButton(l.RecipeTab(i),i==0?"FOUNDATIONS":"MIXING & PREP",i==RecipeGroup);
+        for(int i=RecipeStart;i<RecipeEnd;i++)
         {
-            Rect r=l.RecipeRow(i);bool focus=i==recipeIndex;
+            Rect r=l.RecipeRow(i-RecipeStart);bool focus=i==recipeIndex;
             Fill(r,focus?RowFocused:Row);
             Outline(r,focus?Brass:BrassMuted,focus?1.5f:1f);
             if(focus)Fill(new Rect(r.x,r.y,3f,r.height),Brass);
@@ -342,7 +356,9 @@ public sealed class MainMenu : MonoBehaviour
         {"RMB • move","Free rotate a single item; rotate held groups."},
         {"Q / E • F","Turn by 90°; F flips the held item."},
         {"R • C • Ctrl","Set knife direction, cut, or make a precise free cut."},
-        {"Space","Pour a held liquid or shake salt/pepper."},
+        {"Space","Pour liquids or ingredients, season, or dip in breading trays."},
+        {"Shift/Ctrl + X","Separate white / yolk into the large bowl; retain the other."},
+        {"P","Portion a finished mixture onto a clear support."},
         {"Esc • click","Release / recapture the kitchen cursor."}
     };
     static readonly string[,] CookKeys=
@@ -351,7 +367,8 @@ public sealed class MainMenu : MonoBehaviour
         {"Shift + H/J/K","Cycle high, medium and low heat."},
         {"B (hold)","Baste when shallow hot butter is present."},
         {"X","Crack raw eggs; peel / halve cooked boiled eggs."},
-        {"M (hold)","Mix a held bowl; stir unset egg in the skillet."},
+        {"M (hold)","Whisk or knead a bowl; stir unset egg in a skillet."},
+        {"N","Toggle mixer after seating the large bowl on its base."},
         {"Enter","Serve the active campaign plate; advance results."},
         {"Backspace","Reset the current station."},
         {"F1","Show or hide detailed food readings."}
@@ -373,11 +390,11 @@ public sealed class MainMenu : MonoBehaviour
         GUI.Label(new Rect(r.x,r.y,r.width,23f),caption,kicker);
         for(int i=0;i<rows.GetLength(0);i++)
         {
-            Rect row=new Rect(r.x,r.y+31f+i*50f,r.width,46f);
+            Rect row=new Rect(r.x,r.y+31f+i*43f,r.width,39f);
             Fill(row,Row);Outline(row,new Color(.35f,.28f,.20f,.7f));
-            Fill(new Rect(row.x+6f,row.y+7f,138f,32f),new Color(.22f,.17f,.11f,.88f));
-            GUI.Label(new Rect(row.x+6f,row.y+7f,138f,32f),rows[i,0],keyStyle);
-            GUI.Label(new Rect(row.x+155f,row.y+5f,row.width-164f,41f),rows[i,1],note);
+            Fill(new Rect(row.x+6f,row.y+4f,138f,31f),new Color(.22f,.17f,.11f,.88f));
+            GUI.Label(new Rect(row.x+6f,row.y+4f,138f,31f),rows[i,0],keyStyle);
+            GUI.Label(new Rect(row.x+155f,row.y+3f,row.width-164f,36f),rows[i,1],note);
         }
     }
 

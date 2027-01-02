@@ -91,6 +91,60 @@ public static class CookerRecipeBook
                 "Leave the mixture to set for an omelette, or put the bowl down and hold M while aiming at the unset egg to scramble.",
                 "Lift and plate after the mixture sets to your desired finish."
             },
-            "Stir before the omelette sets. A full bowl or invalid pour does not consume any egg.")
+            "Stir before the omelette sets. A full bowl or invalid pour does not consume any egg."),
+        new Entry("Meringue", "FREE COOKING", "Whisk separated egg white into a stable airy foam.",
+            "36g white + 45g sugar. Whisk until Meringue is displayed.",
+            new[] {
+                "Hold one raw egg over the larger mixing bowl and press Shift + X. The other fraction is saved in a nearby cup.",
+                "Hold the sugar jar above this bowl and Space until the HUD shows about 45g sugar.",
+                "Hold M to whisk, or seat the bowl on the mixer and press N. Watch the mixture grow airy.",
+                "Lift the finished bowl over a clear support and press P for a real portion."
+            },
+            "Yolk or oil contamination prevents the foam. Raw meringue is a practice component, not a finished baked dish."),
+        new Entry("Dough", "FREE COOKING", "Knead flour and measured liquid into a cohesive dough.",
+            "100g flour + 62g water. Milk can hydrate flour too.",
+            new[] {
+                "Hold the flour jar over the large mixing bowl; hold Space until 100g is in the bowl.",
+                "Use the existing water bottle and Space to meter roughly 62g of water.",
+                "Hold M to knead, or dock the bowl on the stand mixer and toggle N. Wait for Dough.",
+                "Lift the bowl over a clear board or plate; P releases a grabbable dough portion."
+            },
+            "An overly wet or dry ratio will not develop. Raw dough is not scored as a finished baked dish."),
+        new Entry("Mayonnaise", "FREE COOKING", "Build an emulsion without flooding the yolk with oil.",
+            "18g yolk + 6g lemon juice + 60g oil. Keep cool and incorporate gradually.",
+            new[] {
+                "Hold an egg over the large bowl, Ctrl + X for yolk; retain the white cup for another mixture.",
+                "Add about 6g lemon juice with Space. Set the bowl on the mixer base; point at it and press N.",
+                "While the mixer runs, add oil in small pulses with Space. Between pulses allow the loose fat to incorporate.",
+                "When Mayonnaise is displayed, lift the bowl over a clean support and press P."
+            },
+            "A fast unattended fat addition can split the emulsion. Do not heat the mixture."),
+        new Entry("Hollandaise", "FREE COOKING", "A gently warmed yolk-and-butter emulsion.",
+            "18g yolk + 6g lemon juice + 40g butter. Aim for 60–69°C in the bowl.",
+            new[] {
+                "Separate an egg with Ctrl + X over the large bowl. Add 6g lemon juice with the jar.",
+                "Prepare deep clean water in the pot (J). Hover the held bowl close above the warm water and hold M.",
+                "Cut butter into small pieces; hold each above the placed bowl and press Space. Warm and whisk between additions.",
+                "When Hollandaise is displayed, remove from heat, then hold over a clear support and press P."
+            },
+            "Watch the actual bowl temperature. Overheating can curdle it; cold butter cannot finish the emulsion."),
+        new Entry("Custard", "FREE COOKING", "Heat and stir a yolk, milk and sugar base to thicken it.",
+            "18g yolk + 120g milk + 20g sugar. Bowl temperature around 70–84°C.",
+            new[] {
+                "Separate one egg over the large bowl with Ctrl + X. Add milk and sugar with their jars.",
+                "Heat deep clean water in the pot (J), then hover the bowl close over the water. Scroll adjusts held height.",
+                "Hold M to stir while watching the bowl temperature and thickening. Lift it away before it overheats.",
+                "When Custard is displayed, press P over a clear board or plate to portion."
+            },
+            "Cold stirring alone cannot set custard. Too much heat curdles the mixture."),
+        new Entry("Crispy breading", "FREE COOKING", "Coat a raw piece with flour, real egg wash and breadcrumbs.",
+            "Flour → beaten egg wash → crumbs. Coating uses actual finite tray contents.",
+            new[] {
+                "Crack eggs into either mixing bowl and hold M until beaten. Move above the empty EGG WASH tray and press Space.",
+                "Cut the raw ingredient first if desired. Hold one raw piece above FLOUR and hold Space.",
+                "Move it above EGG WASH, hold Space; then do the same over CRUMBS. Watch coverage and tray stocks.",
+                "Cook the breaded piece in H or K normally. Look for a golden, crisp crumb crust."
+            },
+            "No wash means no crumb adhesion. Flour can be topped up from the existing flour jar; fully cooked pieces cannot be breaded.")
     };
 }

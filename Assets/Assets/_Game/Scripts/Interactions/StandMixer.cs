@@ -15,10 +15,11 @@ public sealed class StandMixer : MonoBehaviour
     bool held=true;
     Collider body;
     Material indicator;
+    AudioSource motor;
     void OnEnable()=>All.Add(this);
-    void OnDisable()=>All.Remove(this);
+    void OnDisable(){All.Remove(this);if(motor){motor.Stop();motor.volume=0f;}}
     void Awake(){body=GetComponent<Collider>();}
-    void Start()=>grab=FindAnyObjectByType<GrabController>();
+    void Start(){grab=FindAnyObjectByType<GrabController>();motor=KitchenSfx.CreateLoop(transform,KitchenSound.MixerMotor);}
     public void Configure(Transform blade,Material light){beater=blade;indicator=light;}
     void Update()
     {
@@ -36,6 +37,7 @@ public sealed class StandMixer : MonoBehaviour
         bool edge=key&&!held;held=key;
         if(edge&&Docked&&Focused())Toggle();
         if(beater&&Running)beater.Rotate(Vector3.up,900f*Time.deltaTime,Space.Self);
+        KitchenSfx.DriveLoop(motor,Running&&Docked&&grab&&grab.InputActive,.25f,3.8f,1.8f);
         if(indicator)indicator.SetColor("_BaseColor",Running?new Color(.15f,.95f,.38f):new Color(.24f,.2f,.15f));
     }
     public bool Toggle()
