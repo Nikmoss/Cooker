@@ -64,7 +64,7 @@ namespace UnityEngine {
     public class Renderer:Component{public Bounds bounds=>new(transform.position,transform.worldSize);public Material sharedMaterial;public void SetPropertyBlock(MaterialPropertyBlock block){}}
     public class Material:Object{public bool HasProperty(string name)=>true;public Color GetColor(string name)=>Color.white;}
     public class MaterialPropertyBlock{public void SetColor(string name,Color color){}}
-    public struct Color{public Color(float r,float g,float b,float a=1){}public static Color white=>new(1,1,1);public static Color Lerp(Color a,Color b,float t)=>a;}
+    public struct Color{public float a; public Color(float r,float g,float b,float a=1){this.a=a;}public static Color white=>new(1,1,1);public static Color Lerp(Color a,Color b,float t)=>a;}
     public static class Mathf{
         public static float Min(params float[] values)=>values.Min();public static float Max(float a,float b)=>MathF.Max(a,b);public static float Min(float a,float b)=>MathF.Min(a,b);public static float Abs(float a)=>MathF.Abs(a);public static float Pow(float a,float b)=>MathF.Pow(a,b);public static float Exp(float a)=>MathF.Exp(a);
         public static float Clamp(float a,float min,float max)=>Math.Clamp(a,min,max);public static float Clamp01(float a)=>Math.Clamp(a,0,1);public static float InverseLerp(float a,float b,float v)=>a==b?0:Clamp01((v-a)/(b-a));

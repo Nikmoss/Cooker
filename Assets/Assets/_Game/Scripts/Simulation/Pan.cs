@@ -413,6 +413,9 @@ public class Pan : MonoBehaviour
         if (coloredMass > 0f)
         {
             fatProperties ??= new MaterialPropertyBlock();
+            // Thin films reveal the cast-iron surface; deeper oil becomes
+            // more saturated. Specular is alpha-weighted on the materials.
+            blended.a*=Mathf.Lerp(.58f,1f,Mathf.InverseLerp(.002f,.025f,FatDepth));
             fatProperties.SetColor("_BaseColor", blended);
             renderer.SetPropertyBlock(fatProperties);
         }

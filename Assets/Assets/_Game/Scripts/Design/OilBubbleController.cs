@@ -85,7 +85,9 @@ public class OilBubbleController : MonoBehaviour
                                 : minimumOilTemperature;
         float heat = Mathf.InverseLerp(startTemp, pan.liquid.maxTemp, pan.temperature);
         heat = heat * heat * (3f - 2f * heat); // smooth onset near boiling/frying temperature
-        if (heat <= 0f && pan.ReactionIntensity <= 0f)
+        float butterFoam=Mathf.Clamp01(pan.butterAmount/12f)*
+            Mathf.InverseLerp(85f,125f,pan.temperature)*(1f-Mathf.InverseLerp(165f,195f,pan.temperature));
+        if (heat <= 0f && pan.ReactionIntensity <= 0f && butterFoam<=.001f)
         {
             ambientRate = foodRate = reactionRate = ambientDebt = foodDebt = reactionDebt = 0f;
             sources.Clear();
@@ -93,7 +95,7 @@ public class OilBubbleController : MonoBehaviour
         }
 
         float totalWeight = CollectWetSources();
-        float desiredAmbient = Mathf.Min(bubblesWithoutFood * heat, maxBubblesPerSecond);
+        float desiredAmbient = Mathf.Min(bubblesWithoutFood * heat + 35f*butterFoam, maxBubblesPerSecond);
         float desiredReaction = Mathf.Min(maxBubblesPerSecond * 0.75f * pan.ReactionIntensity,
             Mathf.Max(0f, maxBubblesPerSecond - desiredAmbient));
         float desiredFood = Mathf.Min(totalWeight * bubblesPerWetSide * heat,
@@ -201,11 +203,17 @@ public class OilBubbleController : MonoBehaviour
 
     Vector3 PointInPan()
     {
-        float angle = Next(0f, Mathf.PI * 2f);
-        float radius = Mathf.Sqrt(Next(0f, 1f)) * PanLocalRadius;
-        Vector3 world = pan.transform.TransformPoint(new Vector3(
-            Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius));
-        world.y = pan.LiquidSurfaceY;
+        Vector3 world=pan.transform.position;
+        // A little puddle is not the whole vessel. Try wet spots rather
+        // than emitting bubbles above dry cast iron.
+        for(int i=0;i<12;i++)
+        {
+            float angle=Next(0f,Mathf.PI*2f);
+            float radius=Mathf.Sqrt(Next(0f,1f))*PanLocalRadius;
+            world=pan.transform.TransformPoint(new Vector3(Mathf.Cos(angle)*radius,0f,Mathf.Sin(angle)*radius));
+            world.y=pan.LocalLiquidSurfaceY(world);
+            if(world.y>pan.BottomY+Pan.VisibleFilmDepth)break;
+        }
         return world;
     }
 
@@ -220,17 +228,22 @@ public class OilBubbleController : MonoBehaviour
             local.z *= factor;
             world = pan.transform.TransformPoint(local);
         }
-        world.y = pan.LiquidSurfaceY;
+        world.y = pan.LocalLiquidSurfaceY(world);
         return world;
     }
 
     void EmitBubble(Vector3 position, bool water, bool reaction = false)
     {
+        // Only emit where a local wet layer actually exists, including
+        // localized butter/oil and moving shallow films.
+        float depth=pan.LocalLiquidSurfaceY(position)-pan.BottomY;
+        if(depth<=Pan.VisibleFilmDepth)return;
+        position.y=pan.BottomY+depth;
         // Rise from just below the liquid surface and fade shortly after it.
         float size = Next(minBubbleSize, Mathf.Max(minBubbleSize, maxBubbleSize));
         if (water) size *= 1.15f;
         if (reaction) size *= 1.3f;
-        position.y -= Next(0.002f, 0.007f);
+        position.y -= Mathf.Min(depth*.6f,Next(0.002f,0.007f));
         var bubble = new ParticleSystem.EmitParams
         {
             position = position,
