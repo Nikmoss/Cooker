@@ -13,6 +13,10 @@ public class IngredientData : ScriptableObject
     [Header("Composition")]
     [Range(0, 1)] public float water, fat, protein, starch, sugar;
 
+    [Header("Taste (game flavor units per gram)")]
+    public TasteFlavorCoefficients taste;
+    [Range(0, 1)] public float tasteSavoryPotential = .25f;
+
     [Header("Appearance (visual only)")]
     public FoodAppearance appearance;
     public Color skin = new Color(.8f, .65f, .42f);

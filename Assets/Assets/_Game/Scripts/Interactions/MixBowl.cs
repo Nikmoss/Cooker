@@ -88,18 +88,14 @@ public sealed class MixBowl : MonoBehaviour
     bool TryButter(FoodState food)
     {
         if(!food||!food.data||!ClearVerticalPath(food.transform.position))return false;
-        if(food.TryGetComponent(out MixPortionAppearance mixture)&&mixture.Batch!=null)
-        {
-            if(mixture.Batch.Mass>Batch.Room+.0001f){Tell("Bowl full; cut a smaller portion");return false;}
-            if(!grab.TryConsumeHeldSingle(food.GetComponent<Grabbable>()))return false;
-            Batch.Receive(mixture.Batch,mixture.Batch.Mass);
-            food.gameObject.SetActive(false);Destroy(food.gameObject);Tell("Mixture returned to bowl");return true;
-        }
-        if(!food.data.canMelt||!food.data.meltedLiquid||food.data.meltedLiquid.liquidName!="Butter")return false;
-        if(food.amount<=.001f||food.amount>Batch.Room+.0001f){Tell("Cut a smaller butter piece first");return false;}
+        var payload=TastePlateSnapshot.ReturnPayload(food);
+        if(payload==null)return false;
+        if(payload.Mass>Batch.Room+.0001f){Tell("Bowl full; cut a smaller portion");return false;}
         if(!grab.TryConsumeHeldSingle(food.GetComponent<Grabbable>()))return false;
-        Batch.Add(MixIngredient.Butter,food.amount,food.temperature);
-        food.gameObject.SetActive(false);Destroy(food.gameObject);Tell("Butter added");return true;
+        Batch.Receive(payload,payload.Mass);
+        bool butter=food.data.canMelt;
+        food.gameObject.SetActive(false);Destroy(food.gameObject);
+        Tell(butter?"Butter added":"Mixture returned to bowl");return true;
     }
     void Tell(string info){notice=info;noticeUntil=Time.time+3f;}
     bool Focused()

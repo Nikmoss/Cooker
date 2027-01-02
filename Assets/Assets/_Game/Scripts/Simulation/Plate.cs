@@ -42,15 +42,27 @@ public class Plate : MonoBehaviour
             ClearContinuation();
             return;
         }
-        if (order != null) tickets.Add(order);
-        if (followingOrders != null) tickets.AddRange(followingOrders.Where(o => o != null));
+        if(CookerGameFlow.IsTasteChallenge)
+        {
+            foreach(string path in new[] {"CookerArt/TasteOrders/SpicySteak","CookerArt/TasteOrders/SweetSourFries"})
+            {
+                var challenge=Resources.Load<Order>(path);
+                if(challenge)tickets.Add(challenge);
+                else Debug.LogError("Missing authored taste challenge: "+path);
+            }
+        }
+        else
+        {
+            if (order != null) tickets.Add(order);
+            if (followingOrders != null) tickets.AddRange(followingOrders.Where(o => o != null));
+        }
         if (tickets.Count == 0) return;
 
         if (pendingNext != null && pendingScene == gameObject.scene.name &&
             pendingNext.OrderCount == tickets.Count)
             service = pendingNext;
         else
-            service = new ServiceSession(tickets.Count, enableCampaign: true);
+            service = new ServiceSession(tickets.Count, enableCampaign: !CookerGameFlow.IsTasteChallenge);
 
         // The carried ServiceSession retains the story on clean-station reloads.
         var active = ActiveOrder;

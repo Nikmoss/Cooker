@@ -34,3 +34,5 @@ MonoBehaviour:
   fatRenderFullTemperature: 145
   fatRenderGramsPerSecond: 1.3
   retainedFatFraction: 0.15
+  taste: {sweet: 0.035, sour: 0.025, salty: 0.018, bitter: 0.02, umami: 1.42, chiliHeat: 0, richness: 0.24}
+  tasteSavoryPotential: 0.95

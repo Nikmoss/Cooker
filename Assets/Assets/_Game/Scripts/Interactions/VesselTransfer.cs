@@ -186,7 +186,8 @@ public static class VesselTransfer
         ingredient==MixIngredient.White?"Egg white":
         ingredient==MixIngredient.Yolk?"Egg yolk":
         ingredient==MixIngredient.Acid?"Lemon juice":
-        ingredient==MixIngredient.RenderedFat?"Rendered fat":ingredient.ToString();
+        ingredient==MixIngredient.RenderedFat?"Rendered fat":
+        ingredient==MixIngredient.Chili?"Chili powder":ingredient.ToString();
 
     public static Color ColorOf(MixBatch batch)
     {

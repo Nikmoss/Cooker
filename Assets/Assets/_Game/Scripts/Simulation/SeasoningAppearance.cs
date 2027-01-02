@@ -23,11 +23,14 @@ public static class SeasoningAppearance
         return 1f - (1f - toasted) * Mathf.Exp(-rate * Mathf.Max(0f, dt));
     }
 
-    // The sample cap is shared by the food, not independently per type.
-    // On a two-seasoning food, reserve at least half the capacity for each
-    // kind when demanded, so a saturated salt list cannot starve pepper.
-    public static bool EvictOwnType(int incomingTypeCount, int capacity) =>
-        incomingTypeCount >= (capacity + 1) / 2;
+    // The sample cap is shared by all seasonings demanded on this piece.
+    // Preserve the original half-share rule for two types and divide by
+    // three for salt, pepper and chili so none can starve the others.
+    public static bool EvictOwnType(int incomingTypeCount,int capacity,int typeCount=2)
+    {
+        int count=System.Math.Max(1,typeCount);
+        return incomingTypeCount >= (capacity+count-1)/count;
+    }
 
     // Proxy-local coordinates are stable across movement/shrinkage. The
     // child interval is half-open (except for the far endpoint) so a crystal

@@ -92,6 +92,17 @@ static class Program
         Check(pepperCount==256 && saltCount==256,
             "later salt cannot erase the pepper appearance");
 
+        Check(!SeasoningAppearance.EvictOwnType(170,512,3)&&SeasoningAppearance.EvictOwnType(171,512,3),
+            "chili has a fair third of the shared grain budget when all seasonings are present");
+        int[] counts={256,256,0};
+        for(int i=0;i<350;i++)
+        {
+            if(SeasoningAppearance.EvictOwnType(counts[2],512,3))continue;
+            int victim=counts[0]>=counts[1]?0:1;
+            counts[victim]--;counts[2]++;
+        }
+        Check(counts[2]==171&&counts[0]>=170&&counts[1]>=170&&counts[0]+counts[1]+counts[2]==512,
+            "third red grain pass cannot erase either previously visible seasoning");
         Console.WriteLine($"Seasoning visual appearance: {checks}/{checks} checks passed");
     }
 }

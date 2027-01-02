@@ -45,12 +45,14 @@ public sealed class SurfaceMixtureCoating : MonoBehaviour
         foreach(var shaker in FindObjectsByType<Shaker>(FindObjectsSortMode.None))
         {
             if(!shaker||!shaker.seasoning)continue;
-            bool pepper=SeasoningVisualState.IsPepper(shaker.seasoning);
+            var ingredient=shaker.seasoning.FlavorIngredient;
+            if(ingredient!=MixIngredient.Salt && ingredient!=MixIngredient.Pepper)continue;
+            bool pepper=ingredient==MixIngredient.Pepper;
             if(pepper?pepperApplied:saltApplied)continue;
             float grams=preview[pepper?MixIngredient.Pepper:MixIngredient.Salt];
             if(grams>.0001f)
             {
-                food.AddSeasoning(shaker.seasoning,grams*10f,side);
+                food.AddSeasoning(shaker.seasoning,grams/SeasoningData.GramsPerDose,side,true);
                 if(pepper)pepperApplied=true;else saltApplied=true;
             }
         }
