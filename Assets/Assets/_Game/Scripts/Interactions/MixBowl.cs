@@ -261,6 +261,14 @@ public sealed class MixBowl : MonoBehaviour
     }
     public FoodState TryDispenseAt(Vector3 desired)
         =>VesselTransfer.Portion(Batch,desired,Batch.Result==MixResult.Dough?70:40);
+    bool AimingAtBatter()
+    {
+        if(Batch.Result!=MixResult.Batter||!grab||!grab.Holding||!body.enabled)return false;
+        foreach(var food in FoodState.All)
+            if(food&&grab.HoldsSingle(food.GetComponent<Grabbable>())&&BreadingCoating.CanCoat(food)&&CanReceiveAt(food.transform.position))
+                return true;
+        return false;
+    }
     void OnGUI()
     {
         if(!Focused()&&!AimingAtBatter()&&Time.time>=batterNoticeUntil)return;

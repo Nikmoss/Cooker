@@ -13,7 +13,7 @@ public sealed class PanMixtureArt : MonoBehaviour
     readonly List<int> indices=new(Segments*15);
     Mesh mesh;
     Material material;
-    MeshRenderer renderer;
+    MeshRenderer surfaceRenderer;
     float refreshAt;
 
     void Awake()
@@ -21,9 +21,9 @@ public sealed class PanMixtureArt : MonoBehaviour
         mesh=new Mesh{name="Localized compositional pan surface"};mesh.MarkDynamic();
         GetComponent<MeshFilter>().sharedMesh=mesh;
         material=EggVisual.CreateMaterial("Cooker mixture surface",Color.white,.58f);
-        renderer=GetComponent<MeshRenderer>();renderer.sharedMaterial=material;
-        renderer.shadowCastingMode=ShadowCastingMode.Off;
-        renderer.receiveShadows=true;
+        surfaceRenderer=GetComponent<MeshRenderer>();surfaceRenderer.sharedMaterial=material;
+        surfaceRenderer.shadowCastingMode=ShadowCastingMode.Off;
+        surfaceRenderer.receiveShadows=true;
     }
 
     static Color IngredientColor(MixIngredient component,bool cooked)

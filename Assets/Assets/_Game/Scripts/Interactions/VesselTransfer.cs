@@ -11,6 +11,20 @@ public sealed class VesselReceiver
     public string Name=>Owner?Owner.gameObject.name:"vessel";
     public Vector3 Center=>Owner.transform.position;
     public Collider Body=>Owner?Owner.GetComponent<Collider>():null;
+    public float Room
+    {
+        get
+        {
+            if(Owner is Pan pan)return PanMixture.FindOrAdd(pan).Room;
+            if(Owner is MixBowl bowl)return bowl.Batch.Room;
+            if(Owner is EggBowl egg)return egg.Batch.Room;
+            if(Owner is BreadingTray tray)return tray.FreeCapacity;
+            if(Owner is MixJar jar)return jar.Batch.Room;
+            if(Owner is LiquidPourer bottle)return bottle.Batch.Room;
+            if(Owner is VesselCup cup)return cup.Batch.Room;
+            return 0f;
+        }
+    }
     public bool CanReceiveAt(Vector3 point)
     {
         if(!Owner||!Owner.gameObject.activeInHierarchy||!Body||!Body.enabled)return false;
