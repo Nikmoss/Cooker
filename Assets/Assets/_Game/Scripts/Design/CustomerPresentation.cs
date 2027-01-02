@@ -44,6 +44,7 @@ public sealed class CustomerPresentation
     public string VisibleDishName { get; private set; }
     public string VisibleReaction { get; private set; }
     public string VisibleFeedback { get; private set; }
+    public string VisibleTasteBrief { get; private set; }
     public bool ShowingCustomer { get; private set; }
     public string VisibleCustomerName { get; private set; }
     public bool UsingFallbackPortrait { get; private set; }
@@ -320,7 +321,7 @@ public sealed class CustomerPresentation
     void ClearFront()
     {
         ShowingFrontCounter=false;ShowingResultCard=false;LastFrontLayout=default;
-        VisibleScore=null;VisibleDishName=null;VisibleReaction=null;VisibleFeedback=null;
+        VisibleScore=null;VisibleDishName=null;VisibleReaction=null;VisibleFeedback=null;VisibleTasteBrief=null;
     }
 
     static string CompactReveal(CampaignArrival arrival)
@@ -408,8 +409,10 @@ public sealed class CustomerPresentation
         // Visible spoken request or the true plate reaction in a separate bubble.
         GUI.DrawTexture(new Rect(l.Speech.x-15f,l.Speech.y+30f,22f,25f),tailTexture);
         GUI.Box(l.Speech,GUIContent.none,bubble);
-        GUI.Label(new Rect(l.Speech.x+15f,l.Speech.y+12f,l.Speech.width-30f,l.Speech.height-24f),
-            judged?result.Reaction:(order.request??""),frontQuote);
+        var speechRect=new Rect(l.Speech.x+15f,l.Speech.y+12f,l.Speech.width-30f,l.Speech.height-24f);
+        string speech=judged?result.Reaction:order.DisplayRequest;
+        VisibleTasteBrief=order.HasTasteBrief?order.TasteBrief:null;
+        GUI.Label(speechRect,speech,!judged&&order.HasTasteBrief?FitTasteText(frontQuote,speech,speechRect):frontQuote);
         if(judged)
         {
             VisibleScore=result.Score;VisibleReaction=result.Reaction;VisibleFeedback=result.Feedback;
@@ -455,13 +458,25 @@ public sealed class CustomerPresentation
         }
     }
 
+    // Preserve legacy typography; only extended taste briefs may need a
+    // smaller font to remain readable in the established cooking-safe HUD.
+    static GUIStyle FitTasteText(GUIStyle original,string text,Rect bounds)
+    {
+        var content=new GUIContent(text);
+        if(original.CalcHeight(content,bounds.width)<=bounds.height)return original;
+        var fit=new GUIStyle(original);
+        while(fit.fontSize>10&&fit.CalcHeight(content,bounds.width)>bounds.height)fit.fontSize--;
+        return fit;
+    }
+
     void DrawCustomer(ServiceSession service,Order order,string name,Texture2D portrait,
                       CustomerLayoutMath.Layout layout,string notice)
     {
         Rect p=layout.Portrait,r=layout.Bubble;
         GUI.DrawTexture(p,portrait,ScaleMode.ScaleToFit,true);
         string heading=string.IsNullOrWhiteSpace(order.dishName)?"Your order":order.dishName;
-        string spoken=order.request??"";
+        string spoken=order.DisplayRequest;
+        VisibleTasteBrief=order.HasTasteBrief?order.TasteBrief:null;
         string foot=string.IsNullOrEmpty(notice)?"ENTER  SERVE  ·  BACKSPACE  RESTART":notice;
         // Speech stays within rear band; long requests wrap naturally.
         bool compact=r.width<265f;
@@ -478,7 +493,8 @@ public sealed class CustomerPresentation
         GUI.Label(new Rect(r.x+13f,r.y+9f,r.width-26f,17f),
             $"{name.ToUpperInvariant()}   ·   ORDER {service.OrderIndex+1}/{service.OrderCount}",eyebrow);
         GUI.Label(new Rect(r.x+13f,r.y+26f,r.width-26f,29f),heading,dishStyle);
-        GUI.Label(new Rect(r.x+13f,r.y+56f,r.width-26f,Mathf.Max(20f,r.height-78f)),spoken,requestStyle);
+        var spokenRect=new Rect(r.x+13f,r.y+56f,r.width-26f,Mathf.Max(20f,r.height-78f));
+        GUI.Label(spokenRect,spoken,order.HasTasteBrief?FitTasteText(requestStyle,spoken,spokenRect):requestStyle);
         GUI.Label(new Rect(r.x+13f,r.yMax-19f,r.width-26f,18f),foot,footerStyle);
     }
 
