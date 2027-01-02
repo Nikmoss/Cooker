@@ -22,6 +22,9 @@ public sealed class KitchenOven:MonoBehaviour
     string notice="",loadSummary="Tray empty";
     float noticeUntil,nextSummaryAt;
     float lastAspect=-1f;
+    Camera framedCamera;
+    int lastPixelWidth,lastPixelHeight;
+    int initialFramePasses;
     GUIStyle title,line,small;
     bool configured;
     bool powerKeyWasDown,doorKeyWasDown;
@@ -295,9 +298,26 @@ public sealed class KitchenOven:MonoBehaviour
             powerMaterial.SetColor("_BaseColor",c);
             powerMaterial.SetColor("_EmissionColor",Powered?c*.55f:Color.black);
         }
-        if(Camera.main&&Mathf.Abs(Camera.main.aspect-lastAspect)>.025f)
+    }
+
+    void LateUpdate()
+    {
+        if(!configured||!CookerGameFlow.IsFreeCooking)return;
+        var camera=Camera.main;
+        if(!camera)return;
+        // Initial frame after every station installer, then a second pass
+        // after the first frame's render has initialized the player viewport.
+        // Subsequent updates are resize/camera changes only.
+        if(initialFramePasses<2||camera!=framedCamera||
+            camera.pixelWidth!=lastPixelWidth||camera.pixelHeight!=lastPixelHeight||
+            Mathf.Abs(camera.aspect-lastAspect)>.025f)
         {
-            lastAspect=Camera.main.aspect;OvenStation.FrameCamera(Camera.main);
+            if(!OvenStation.FrameCamera(camera))return;
+            framedCamera=camera;lastAspect=camera.aspect;
+            lastPixelWidth=camera.pixelWidth;lastPixelHeight=camera.pixelHeight;
+            if(initialFramePasses<2)initialFramePasses++;
+            if(initialFramePasses==2)
+                Debug.Log($"Oven workspace framing: {lastPixelWidth}x{lastPixelHeight}, aspect {lastAspect:F3}, camera {camera.transform.position}");
         }
     }
 

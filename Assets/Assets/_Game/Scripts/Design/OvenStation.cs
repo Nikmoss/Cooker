@@ -12,7 +12,7 @@ public static class OvenStation
         GameObject neighbor=GameObject.Find(GenericIngredientSupplies.WorktopName);
         if(!neighbor)neighbor=GameObject.Find("Advanced prep counter");
         if(!neighbor||!neighbor.TryGetComponent(out Collider support))return null;
-        float centerX=support.bounds.max.x+.39f,top=.05f;
+        float centerX=WorldBounds(support).max.x+.39f,top=.05f;
         Vector3 counterCenter=new Vector3(centerX,0,.084f);
         Material counterMaterial=neighbor.GetComponent<Renderer>().sharedMaterial;
         Material cabinetMaterial=MaterialOf("Produce cabinet")??MaterialOf("Advanced prep cabinet");
@@ -102,7 +102,6 @@ public static class OvenStation
         // through that actual aperture, not simply fit the chamber height.
         float ceiling=root.transform.position.y+.435f-.076f;
         oven.Configure(tray,pivot,handle.GetComponent<Collider>(),release.GetComponent<Collider>(),rails,heater,power,closed,open,ceiling);
-        FrameCamera(Camera.main);
         return oven;
     }
 
@@ -133,12 +132,30 @@ public static class OvenStation
         Part(parent,"Oven dial marker",p+new Vector3(0,.016f,-.017f),new Vector3(.006f,.020f,.004f),dark,false);
     }
 
-    public static void FrameCamera(Camera camera)
+    static Bounds WorldBounds(Collider collider)
     {
-        if(!camera)return;
+        // Runtime primitive transforms are authored synchronously, but
+        // collider.bounds can lag behind before PhysX sync in a player build.
+        if(collider is BoxCollider box)
+        {
+            Vector3 half=box.size*.5f;
+            Bounds result=new Bounds(box.transform.TransformPoint(box.center),Vector3.zero);
+            for(int x=-1;x<=1;x+=2)
+            for(int y=-1;y<=1;y+=2)
+            for(int z=-1;z<=1;z+=2)
+                result.Encapsulate(box.transform.TransformPoint(box.center+
+                    Vector3.Scale(half,new Vector3(x,y,z))));
+            return result;
+        }
+        return collider.bounds;
+    }
+
+    public static bool FrameCamera(Camera camera)
+    {
+        if(!camera||!CookerGameFlow.IsFreeCooking)return false;
         var left=GameObject.Find("Counter");var right=GameObject.Find(WorktopName);
-        if(!left||!right||!left.TryGetComponent(out Collider a)||!right.TryGetComponent(out Collider b))return;
-        float min=a.bounds.min.x,max=b.bounds.max.x,center=(min+max)*.5f;
+        if(!left||!right||!left.TryGetComponent(out Collider a)||!right.TryGetComponent(out Collider b))return false;
+        float min=WorldBounds(a).min.x,max=WorldBounds(b).max.x,center=(min+max)*.5f;
         Vector3 p=new Vector3(center,2.95f,-1.66f);
         // Actual viewport checks keep the entire original work surface and
         // new oven accessible even in supported narrower windows.
@@ -154,9 +171,10 @@ public static class OvenStation
                 Vector3 v=camera.WorldToViewportPoint(sample);
                 if(v.z<=0||v.x<.025f||v.x>.975f||v.y<.025f||v.y>.975f){fits=false;break;}
             }
-            if(fits)return;
+            if(fits)return true;
             p-=camera.transform.forward*.13f;
         }
         camera.transform.position=p;
+        return true;
     }
 }
