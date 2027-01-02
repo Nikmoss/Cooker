@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ff793030ef566f4ca3ca3314b23370c, type: 3}
+  m_Name: SalmonData
+  m_EditorClassIdentifier: Assembly-CSharp::IngredientData
+  water: 0.66
+  fat: 0.13
+  protein: 0.21
+  starch: 0
+  sugar: 0
+  appearance: 5
+  skin: {r: 0.94, g: 0.37, b: 0.2, a: 1}
+  raw: {r: 0.94, g: 0.37, b: 0.2, a: 1}
+  cooked: {r: 0.96, g: 0.7, b: 0.5, a: 1}
+  browned: {r: 0.37, g: 0.18, b: 0.075, a: 1}
+  mid: {r: 0.96, g: 0.57, b: 0.38, a: 1}
+  golden: {r: 0.75, g: 0.42, b: 0.18, a: 1}
+  midTemp: 46
+  doneTemp: 63
+  canMelt: 0
+  meltingTemperature: 30
+  meltingRate: 5
+  meltedLiquid: {fileID: 0}
+  liquidLevelPer100g: 0.01
+  renderedFat: {fileID: 0}

@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ff793030ef566f4ca3ca3314b23370c, type: 3}
+  m_Name: ChickenData
+  m_EditorClassIdentifier: Assembly-CSharp::IngredientData
+  water: 0.74
+  fat: 0.04
+  protein: 0.22
+  starch: 0
+  sugar: 0
+  appearance: 4
+  skin: {r: 0.92, g: 0.67, b: 0.61, a: 1}
+  raw: {r: 0.92, g: 0.67, b: 0.61, a: 1}
+  cooked: {r: 0.91, g: 0.82, b: 0.65, a: 1}
+  browned: {r: 0.42, g: 0.24, b: 0.11, a: 1}
+  mid: {r: 0.96, g: 0.84, b: 0.72, a: 1}
+  golden: {r: 0.83, g: 0.57, b: 0.29, a: 1}
+  midTemp: 54
+  doneTemp: 74
+  canMelt: 0
+  meltingTemperature: 30
+  meltingRate: 5
+  meltedLiquid: {fileID: 0}
+  liquidLevelPer100g: 0.01
+  renderedFat: {fileID: 0}

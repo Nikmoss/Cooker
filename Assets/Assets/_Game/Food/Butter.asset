@@ -17,6 +17,7 @@ MonoBehaviour:
   protein: 0.01
   starch: 0
   sugar: 0.01
+  appearance: 3
   raw: {r: 0.9622642, g: 0.85470986, b: 0.51290494, a: 1}
   cooked: {r: 0.6509434, g: 0.59678304, b: 0.08904416, a: 1}
   browned: {r: 0.35, g: 0.17, b: 0.06, a: 1}

@@ -99,11 +99,23 @@ public static class KitchenPropsArt
 
     public static Material FoodMaterial(IngredientData ingredient)
     {
-        if (ingredient.canMelt)
-            return Create("ButterFood", Color.white, 0, .30f, "ButterGrain");
-        if (ingredient.protein > .1f && ingredient.starch < .05f)
-            return Create("MeatFood", Color.white, 0, .36f, "MeatGrain", "MeatNormal", .48f);
-        return Create("VegetableFood", Color.white, 0, .25f, "PotatoGrain", "PotatoNormal", .38f);
+        switch (ingredient.Appearance)
+        {
+            case FoodAppearance.Butter:
+                return Create("ButterFood", Color.white, 0, .30f, "ButterGrain");
+            case FoodAppearance.Steak:
+                return Create("MeatFood", Color.white, 0, .36f, "MeatGrain", "MeatNormal", .48f);
+            case FoodAppearance.ChickenBreast:
+                return Create("ChickenFood", Color.white, 0, .30f, "MeatGrain", "MeatNormal", .19f);
+            case FoodAppearance.Salmon:
+                return Create("SalmonFood", Color.white, 0, .38f, "MeatGrain", "MeatNormal", .17f);
+            case FoodAppearance.Carrot:
+                return Create("CarrotFood", Color.white, 0, .26f, "PotatoGrain", "PotatoNormal", .16f);
+            case FoodAppearance.Onion:
+                return Create("OnionFood", Color.white, 0, .30f, "PotatoGrain", "PotatoNormal", .12f);
+            default:
+                return Create("VegetableFood", Color.white, 0, .25f, "PotatoGrain", "PotatoNormal", .38f);
+        }
     }
 
     static Material MaterialFor(string name)
@@ -133,7 +145,7 @@ public static class KitchenPropsArt
                            string normal = null, float strength = 1)
     {
         if (materials.TryGetValue(name, out var cached) && cached) return cached;
-        bool organic = name == "MeatFood" || name == "VegetableFood";
+        bool organic = name.EndsWith("Food") && name != "ButterFood";
         Shader shader = organic ? Resources.Load<Shader>("CookerArt/SteakFat") : null;
         if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = Shader.Find("Standard");
@@ -159,16 +171,17 @@ public static class KitchenPropsArt
         if (organic && m.HasProperty("_CrustMap"))
         {
             bool meat = name == "MeatFood";
-            string prefix = meat ? "Meat" : "Potato";
+            bool protein = meat || name == "ChickenFood" || name == "SalmonFood";
+            string prefix = protein ? "Meat" : "Potato";
             m.SetTexture("_CrustMap", Resources.Load<Texture2D>(TexturePath + prefix + "CrustMap"));
             m.SetTexture("_CrustNormal", Resources.Load<Texture2D>(TexturePath + prefix + "CrustNormal"));
-            m.SetFloat("_CrustBumpScale", meat ? .43f : .32f);
+            m.SetFloat("_CrustBumpScale", meat ? .43f : name=="VegetableFood" ? .32f : .20f);
             if (meat)
             {
                 m.SetTexture("_InteriorMap", Resources.Load<Texture2D>(TexturePath + "MeatInteriorMap"));
                 m.SetTexture("_InteriorNormal", Resources.Load<Texture2D>(TexturePath + "MeatInteriorNormal"));
             }
-            else
+            else if (name == "VegetableFood")
             {
                 m.SetTexture("_SkinMap", Resources.Load<Texture2D>(TexturePath + "PotatoSkinMap"));
                 m.SetTexture("_SkinNormal", Resources.Load<Texture2D>(TexturePath + "PotatoSkinNormal"));

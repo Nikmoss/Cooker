@@ -1,10 +1,26 @@
 using UnityEngine;
 
+// Visual classification is explicit; it does not change thermal or recipe data.
+public enum FoodAppearance
+{
+    Automatic = 0, Steak = 1, Potato = 2, Butter = 3,
+    ChickenBreast = 4, Salmon = 5, Carrot = 6, Onion = 7
+}
+
 [CreateAssetMenu(menuName = "Cooking/Ingredient")]
 public class IngredientData : ScriptableObject
 {
     [Header("Composition")]
     [Range(0, 1)] public float water, fat, protein, starch, sugar;
+
+    [Header("Appearance (visual only)")]
+    public FoodAppearance appearance;
+    public Color skin = new Color(.8f, .65f, .42f);
+
+    // Old assets without an appearance keep exactly their legacy presentation.
+    public FoodAppearance Appearance => appearance != FoodAppearance.Automatic ? appearance :
+        canMelt ? FoodAppearance.Butter :
+        protein > .1f && starch < .05f ? FoodAppearance.Steak : FoodAppearance.Potato;
 
     [Header("Cooking Colors")]
     public Color raw = new Color(0.65f, 0.15f, 0.2f);

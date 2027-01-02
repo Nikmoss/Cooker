@@ -26,8 +26,7 @@ public class FoodVisual : MonoBehaviour
     {
         food = GetComponent<FoodState>();
         if (food.data == null) return;
-        bool meat = food.data.protein > .1f && food.data.starch < .05f;
-        mesh = FoodArtMesh.Build(food, .065f, meat);
+        mesh = FoodArtMesh.Build(food, .065f, food.data.Appearance);
 
         var go = new GameObject("Cooker Food Art");
         go.transform.SetParent(transform, false);
@@ -64,14 +63,38 @@ public class FoodVisual : MonoBehaviour
         return Color.Lerp(medium,gray,Mathf.InverseLerp(65,75,temp));
     }
 
+    static Color IngredientDoneness(IngredientData d, float temp)
+    {
+        if (temp < d.midTemp)
+            return Color.Lerp(d.raw, d.mid, Mathf.InverseLerp(30f, d.midTemp, temp));
+        return Color.Lerp(d.mid, d.cooked, Mathf.InverseLerp(d.midTemp, d.doneTemp, temp));
+    }
+
+    static float ShaderFoodKind(FoodAppearance appearance)
+    {
+        switch (appearance)
+        {
+            case FoodAppearance.Steak: return 0f;
+            case FoodAppearance.Potato: return 1f;
+            case FoodAppearance.ChickenBreast: return 2f;
+            case FoodAppearance.Salmon: return 3f;
+            case FoodAppearance.Carrot: return 4f;
+            case FoodAppearance.Onion: return 5f;
+            default: return 1f;
+        }
+    }
+
     static bool ColorChanged(Color a,Color b) =>
         (a-b).maxColorComponent > .003f || (b-a).maxColorComponent > .003f;
 
     void Paint()
     {
         var d = food.data;
-        bool meat = d.protein > .1f && d.starch < .05f;
+        FoodAppearance appearance = d.Appearance;
+        bool meat = appearance == FoodAppearance.Steak;
+        bool potato = appearance == FoodAppearance.Potato;
         bool organic = !d.canMelt;
+        bool additional = organic && !meat && !potato;
         float core = food.DonenessCore;
         bool renderFat = meat && food.HasRenderableFat;
         float remainingFat = renderFat ? Mathf.Clamp01(food.RemainingFatFraction) : 0f;
@@ -87,9 +110,10 @@ public class FoodVisual : MonoBehaviour
                 globalChanged |= Mathf.Abs(previousBand[i]-food.GrayBandDepth(i))>.00012f ||
                                  Mathf.Abs(previousBrowning[i]-food.browning[i])>.015f;
 
-        Color raw=meat?MeatInterior(20):d.canMelt?d.raw:new Color(.97f,.92f,.78f);
-        Color cooked=meat?new Color(.56f,.40f,.32f):d.canMelt?d.cooked:new Color(.96f,.86f,.57f);
-        Color inner=meat?MeatInterior(core):Color.Lerp(raw,cooked,Mathf.InverseLerp(40,95,core));
+        Color raw=meat?MeatInterior(20):potato?new Color(.97f,.92f,.78f):d.raw;
+        Color cooked=meat?new Color(.56f,.40f,.32f):potato?new Color(.96f,.86f,.57f):d.cooked;
+        Color inner=meat?MeatInterior(core):additional?IngredientDoneness(d,core):
+            Color.Lerp(raw,cooked,Mathf.InverseLerp(40,95,core));
 
         for(int i=0;i<6;i++)
         {
@@ -102,7 +126,8 @@ public class FoodVisual : MonoBehaviour
             // lean flesh there, but do not grant any extra gameplay crust.
             float appearancePeak=meat && !food.isCut[i] ?
                 Mathf.Max(peak,core+9f*Mathf.Clamp01(adjacent)):peak;
-            Color surface=Color.Lerp(raw,cooked,Mathf.InverseLerp(meat?40:50,meat?70:95,appearancePeak));
+            Color surface=additional?IngredientDoneness(d,appearancePeak):
+                Color.Lerp(raw,cooked,Mathf.InverseLerp(meat?40:50,meat?70:95,appearancePeak));
             Color color=food.isCut[i]?inner:surface;
             color=Color.Lerp(color,cooked,Mathf.Clamp01(food.surface[i]));
             float smoothness=Mathf.Lerp(meat?.33f:.20f,meat?.56f:.43f,Mathf.Clamp01(food.moisture[i]));
@@ -130,7 +155,7 @@ public class FoodVisual : MonoBehaviour
             block.SetFloat("_Smoothness",smoothness);
             if(organic)
             {
-                block.SetFloat("_FoodKind",meat?0f:1f);
+                block.SetFloat("_FoodKind",ShaderFoodKind(appearance));
                 block.SetFloat("_FaceCut",food.isCut[i]?1f:0f);
                 block.SetFloat("_FaceIndex",i);
                 block.SetFloat("_Browning",b);
@@ -140,8 +165,11 @@ public class FoodVisual : MonoBehaviour
                 block.SetVector("_CrustA",crustA);
                 block.SetVector("_CrustB",crustB);
                 block.SetVector("_Dimensions",new Vector4(dimensions.x,dimensions.y,dimensions.z,0));
-                block.SetColor("_SkinColor",Color.Lerp(new Color(.66f,.49f,.335f),
-                    new Color(.51f,.35f,.21f),Mathf.InverseLerp(50,130,peak)));
+                block.SetColor("_SkinColor",additional ?
+                    Color.Lerp(d.skin, Color.Lerp(d.skin,d.browned,.55f), Mathf.InverseLerp(60,150,peak)) :
+                    Color.Lerp(new Color(.66f,.49f,.335f),new Color(.51f,.35f,.21f),Mathf.InverseLerp(50,130,peak)));
+                block.SetColor("_GoldenColor",d.golden);
+                block.SetColor("_BrownedColor",d.browned);
                 block.SetColor("_FatColor",fatColor);
                 block.SetFloat("_FatSmoothness",fatSmoothness);
                 block.SetFloat("_FatRemaining",remainingFat);
@@ -184,11 +212,11 @@ static class FoodArtMesh
 
     // Superelliptic anatomical silhouette with a slightly uneven edge, a
     // flattened broad steak surface or a more ovoid, irregular russet potato.
-    static float Metric(Vector3 q,bool meat)
+    static float Metric(Vector3 q,FoodAppearance appearance)
     {
         Vector3 p=q*2f-Vector3.one;
         float x=p.x,y=p.y,z=p.z;
-        if(meat)
+        if(appearance==FoodAppearance.Steak)
         {
             float taper=.10f*Mathf.Clamp01((x+.2f)/1.2f)+.022f*(.5f+.5f*Mathf.Sin(3.7f*x-.8f));
             float width=.945f-taper;
@@ -203,6 +231,41 @@ static class FoodArtMesh
             float y4=Fourth(y);
             return outline*outline+y4*y4*y4;
         }
+        if (appearance==FoodAppearance.ChickenBreast)
+        {
+            // Boneless breast: broader lobe at one end, rounded tail at the other.
+            float t=Mathf.Clamp01((x+1f)*.5f);
+            float width=Mathf.Lerp(.51f,.97f,Mathf.SmoothStep(0f,1f,t));
+            float height=Mathf.Lerp(.62f,.98f,t);
+            float lobe=(z-.075f*Mathf.Sin(x*3.1f))/width;
+            float yy=(y+.035f*(1f-t))/height;
+            return Fourth(x/.99f)+Fourth(lobe)+Fourth(yy);
+        }
+        if (appearance==FoodAppearance.Salmon)
+        {
+            // Skinless fillet with a slight trapezoidal taper and soft rolled edges.
+            float width=.97f-.21f*Mathf.Clamp01((x+1f)*.5f);
+            float zz=(z-.035f*x)/width;
+            float yy=y/(.96f-.075f*Mathf.Clamp01((x+1f)*.5f));
+            return Fourth(x/.985f)+Fourth(zz)+Fourth(yy);
+        }
+        if (appearance==FoodAppearance.Carrot)
+        {
+            // A tapered elongated root, with the original thick and thin ends.
+            float t=Mathf.Clamp01((1f-x)*.5f);
+            float r=.25f+.70f*t;
+            float yy=(y-.035f*Mathf.Sin(x*3.0f))/r;
+            float zz=(z-.035f*Mathf.Sin(x*4.4f))/r;
+            return Square(yy)+Square(zz)+Mathf.Pow(Mathf.Abs(x)/.99f,10f);
+        }
+        if (appearance==FoodAppearance.Onion)
+        {
+            // Slightly flattened bulb with gentle natural longitudinal lobes.
+            float yy=y/.96f;
+            float r=.96f-.10f*Mathf.Pow(Mathf.Abs(yy),2f);
+            float lobe=1f+.027f*Mathf.Cos(Mathf.Atan2(z,x)*6f+yy);
+            return (Square(x)+Square(z))/Square(r*lobe)+Mathf.Pow(Mathf.Abs(yy),2.45f);
+        }
         x=(x-.042f*Mathf.Sin(3f*z+.5f)) / (.875f+.042f*Mathf.Cos(3f*z));
         z/= .986f;
         y=(y-.028f*Mathf.Sin(4.6f*x+3f*z))/.955f;
@@ -214,16 +277,16 @@ static class FoodArtMesh
 
     static Vector3 Original(Vector3 p,Vector3 min,Vector3 size)=>
         min+Vector3.Scale(p+Vector3.one*.5f,size);
-    static Vector3 ImplicitNormal(Vector3 q,Vector3 range,bool meat)
+    static Vector3 ImplicitNormal(Vector3 q,Vector3 range,FoodAppearance appearance)
     {
         const float h=.0012f;
-        float x=Metric(q+Vector3.right*h,meat)-Metric(q-Vector3.right*h,meat);
-        float y=Metric(q+Vector3.up*h,meat)-Metric(q-Vector3.up*h,meat);
-        float z=Metric(q+Vector3.forward*h,meat)-Metric(q-Vector3.forward*h,meat);
+        float x=Metric(q+Vector3.right*h,appearance)-Metric(q-Vector3.right*h,appearance);
+        float y=Metric(q+Vector3.up*h,appearance)-Metric(q-Vector3.up*h,appearance);
+        float z=Metric(q+Vector3.forward*h,appearance)-Metric(q-Vector3.forward*h,appearance);
         return Vector3.Scale(new Vector3(x,y,z),range).normalized;
     }
 
-    public static Mesh Build(FoodState state,float bevel,bool meat)
+    public static Mesh Build(FoodState state,float bevel,FoodAppearance appearance)
     {
         int n=GridSize;
         var verts=new List<Vector3>(6*n*n);
@@ -238,7 +301,7 @@ static class FoodArtMesh
         // Choose a point inside the original volume and the current piece.
         // The clipped surface is sampled by rays, not by rescaling the old mesh.
         Vector3 anchor=Vector3.zero;
-        if(Metric(Original(anchor,min,range),meat)>=.96f)
+        if(Metric(Original(anchor,min,range),appearance)>=.96f)
         {
             for(int axis=0;axis<3;axis++)
                 anchor[axis]=Mathf.Clamp((.5f-min[axis])/Mathf.Max(.0001f,range[axis])-.5f,-.485f,.485f);
@@ -246,7 +309,7 @@ static class FoodArtMesh
         // The gameplay proxy can create a corner sliver wholly outside the
         // rounded art silhouette. Keep that real gameplay ingredient visible,
         // using a small beveled piece rather than creating an invisible item.
-        bool organic=!state.data.canMelt && Metric(Original(anchor,min,range),meat)<.999f;
+        bool organic=!state.data.canMelt && Metric(Original(anchor,min,range),appearance)<.999f;
         float Radius(int side)=>state.isCut[side]?.018f:bevel;
         float rx1=Radius(3),rx0=Radius(2),ry1=Radius(0),ry0=Radius(1),rz1=Radius(4),rz0=Radius(5);
 
@@ -269,17 +332,17 @@ static class FoodArtMesh
 
                 if(organic)
                 {
-                    if(Metric(Original(p,min,range),meat)>1f)
+                    if(Metric(Original(p,min,range),appearance)>1f)
                     {
                         float lo=0f,hi=1f;
                         for(int j=0;j<13;j++)
                         {
                             float mid=(lo+hi)*.5f;
-                            if(Metric(Original(Vector3.Lerp(anchor,p,mid),min,range),meat)<=1f)lo=mid;
+                            if(Metric(Original(Vector3.Lerp(anchor,p,mid),min,range),appearance)<=1f)lo=mid;
                             else hi=mid;
                         }
                         v=Vector3.Lerp(anchor,p,lo);
-                        outward=ImplicitNormal(Original(v,min,range),range,meat);
+                        outward=ImplicitNormal(Original(v,min,range),range,appearance);
                         exterior=1f;
                     }
                 }

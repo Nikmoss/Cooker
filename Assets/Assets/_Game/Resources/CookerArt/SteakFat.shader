@@ -15,6 +15,8 @@ Shader "Cooker/SteakFatLit"
         _SkinMap("Potato skin", 2D) = "white" {}
         _SkinNormal("Potato skin normal", 2D) = "bump" {}
         _SkinColor("Skin color", Color) = (.78,.57,.34,1)
+        _GoldenColor("Additional ingredient golden crust", Color) = (.72,.42,.18,1)
+        _BrownedColor("Additional ingredient deep crust", Color) = (.35,.17,.06,1)
         _FoodKind("Food kind", Float) = 0
         _FaceCut("Cut face", Float) = 0
         _FaceIndex("Face index", Float) = 0
@@ -71,7 +73,7 @@ Shader "Cooker/SteakFatLit"
             TEXTURE2D(_SkinNormal); SAMPLER(sampler_SkinNormal);
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
-                half4 _BaseColor, _FatColor, _SkinColor;
+                half4 _BaseColor, _FatColor, _SkinColor, _GoldenColor, _BrownedColor;
                 half _BumpScale, _Metallic, _Smoothness, _FatSmoothness, _FatRemaining, _FatEnabled;
                 float4 _FatMaskMin, _FatMaskSize;
                 half _FoodKind, _FaceCut, _FaceIndex, _Browning, _CrustBumpScale, _OilSheen;
@@ -217,14 +219,16 @@ Shader "Cooker/SteakFatLit"
                 // attached visually to that actual contour.
                 float3 lo = max(0.0,low-.00065);
                 float3 hi = max(0.0,high-.00065);
-                half potato = step(.5,_FoodKind);
+                half steak = 1.0-step(.5,_FoodKind);
+                half additional = step(1.5,_FoodKind);
+                half potato = step(.5,_FoodKind)*(1.0-additional);
                 // Curved distances describe the thermal border *inside a cut*.
                 // On an existing curved exterior every solved silhouette
                 // distance can be zero at once; using them there made
                 // adjacent-facing gray patches too broad and abruptly edged.
-                if (potato<.5 && _FaceCut>.5) MeatContourDistances(original,lo,hi);
+                if (steak>.5 && _FaceCut>.5) MeatContourDistances(original,lo,hi);
                 half fat = 0;
-                if (potato < .5 && _FatEnabled > .5) fat=FatMask(original);
+                if (steak > .5 && _FatEnabled > .5) fat=FatMask(original);
 
                 half3 grain = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb;
                 half3 crustData = SAMPLE_TEXTURE2D(_CrustMap,sampler_CrustMap,i.uv).rgb;
@@ -239,7 +243,7 @@ Shader "Cooker/SteakFatLit"
                     color=lerp(color,_SkinColor.rgb*lerp(half3(.49,.49,.49),half3(1.47,1.47,1.47),peel),skin);
                     normalTS=normalize(lerp(normalTS,skinN,skin));
                 }
-                else
+                else if (steak>.5)
                 {
                     // A fresh cross section has its own tissue map; it is
                     // softer, with more isotropic fibers than the raw exterior.
@@ -256,6 +260,55 @@ Shader "Cooker/SteakFatLit"
                     band=max(band,max(Band(hi.z,_BandDepthB.x,ripple),Band(lo.z,_BandDepthB.y,ripple)));
                     half3 gray=half3(.265,.178,.133)*lerp(.82,1.13,grain.r);
                     color=lerp(color,gray,band*lerp(.42,.94,_FaceCut));
+                }
+                else
+                {
+                    // Original-coordinate patterns survive every cut and
+                    // never accidentally inherit the steak fat or potato peel.
+                    float variation=Noise3(original*float3(11,23,17));
+                    color=_BaseColor.rgb*lerp(.88,1.12,variation);
+                    if (_FoodKind<2.5)
+                    {
+                        // Skinless white poultry: restrained long fibres.
+                        float fibers=Noise3(original*float3(6,43,32));
+                        color*=lerp(.91,1.08,fibers);
+                    }
+                    else if (_FoodKind<3.5)
+                    {
+                        // Signature pale salmon myosepta (chevron fat seams)
+                        // follow the underlying 3-D fillet, not a cut UV.
+                        float phase=original.x*7.2+abs(original.z-.5)*4.2+
+                            .20*(Noise3(original*float3(11,17,13))-.5);
+                        float dist=abs(frac(phase)-.5);
+                        float aa=max(fwidth(dist),.012);
+                        half vein=1.0-smoothstep(max(0.0,.045-aa),.078+aa,dist);
+                        color=lerp(color,lerp(color,half3(.84,.72,.54),.65),vein*.85);
+                    }
+                    else if (_FoodKind<4.5)
+                    {
+                        // Longitudinal orange skin and a pale central root
+                        // core on fresh cross sections.
+                        skin=saturate(i.exterior)*.78;
+                        float stripe=Noise3(original*float3(7,43,43));
+                        half3 peel=_SkinColor.rgb*lerp(.79,1.17,stripe);
+                        float rad=length((original.yz-.5)*2.0);
+                        half coreBand=(1.0-smoothstep(.13,.41,rad))*saturate(_FaceCut*(1-i.exterior));
+                        color=lerp(color,color*half3(1.03,1.20,1.13),coreBand*.82);
+                        color=lerp(color,peel,skin);
+                    }
+                    else
+                    {
+                        // Onion's natural translucent lamellae; warm papery
+                        // outside with ivory rings left visible after slicing.
+                        skin=saturate(i.exterior)*.91;
+                        float radial=length((original-.5)*float3(2.0,2.04,2.0));
+                        float ringDist=abs(frac(radial*8.6)-.5);
+                        float aa=max(fwidth(ringDist),.015);
+                        half ring=1.0-smoothstep(max(0.0,.032-aa),.075+aa,ringDist);
+                        color=lerp(color,color*half3(.72,.80,.85),ring*saturate(_FaceCut)*.64);
+                        float papery=Noise3(original*float3(36,7,36));
+                        color=lerp(color,_SkinColor.rgb*lerp(.80,1.15,papery),skin);
+                    }
                 }
 
                 float edge=max(max(Border(hi.y,_CrustA.x,0),Border(lo.y,_CrustA.y,1)),
@@ -287,6 +340,12 @@ Shader "Cooker/SteakFatLit"
                 fryCrust=lerp(fryCrust,half3(.08,.034,.012),charring*.88);
                 fryCrust=lerp(fryCrust,fryCrust*half3(.75,.68,.56),skin*.55);
                 half3 cookedCrust=lerp(beefCrust,fryCrust,potato);
+                if (additional>.5)
+                {
+                    cookedCrust=lerp(_GoldenColor.rgb,_BrownedColor.rgb,roast)*
+                        lerp(.64,1.28,crustData.r);
+                    cookedCrust=lerp(cookedCrust,half3(.025,.013,.008),charring*.90);
+                }
                 color=lerp(color,cookedCrust,coverage);
                 half3 crustN=UnpackNormalScale(SAMPLE_TEXTURE2D(_CrustNormal,sampler_CrustNormal,i.uv),_CrustBumpScale*lerp(1.0,.78,_OilSheen));
                 normalTS=normalize(lerp(normalTS,crustN,coverage));
