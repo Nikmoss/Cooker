@@ -52,3 +52,23 @@ for integrated validation.
 Actual GPU checks still needed: rendered transparent portrait for each
 customer, layout in both 720p and 1080p, Enter score report and shift results,
 menu/free route, ESC/mouse menu button, no input regression or runtime errors.
+
+## Integrated visual and gameplay validation
+
+Actual final source `36d1fcf06688642f1ced29171a2abbb2ab484f38`: 22/22
+normal-rendered Unity visual checks with authentic, alpha-trimmed Alex,
+Maya and Theo portraits (not fallback), aligned behind rear counter.
+1280×720, 1920×1080 and 1024×768 layout checks: speech readable, portrait
+not covering reachable cookware, and bottle aiming HUD clear while held.
+Actual customer score and feedback panel displayed the real score and
+plate evaluation (including a deliberate low-score reaction). 31/31
+native virtual input/runtime checks verified actual Enter progression,
+menu transitions, free-mode no service/order/score and fresh campaign
+after returning from free mode. Separate full three-ticket service
+27/27, scores 100/0/100, average67, no runtime errors and all egg supplies
+reset. 54/54 deterministic customer layout checks pass.
+
+The human portraits are original temporary game art, one expression per
+customer; reaction text and grading are real and vary by result. The
+long-term spy/rival campaign, final hand-drawn portraits/voice lines,
+extra days and new recipe scoring are future work, not claimed here.

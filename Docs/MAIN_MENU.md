@@ -48,3 +48,17 @@ the normal GUI font as fallback.
   addition. Actual Unity compilation, artwork readback, mouse + keyboard
   page navigation, scene transitions, service behavior in both modes and
   standalone build/startup still need integrated GPU playtesting.
+
+## Integrated validation
+
+Exact production source `36d1fcf06688642f1ced29171a2abbb2ab484f38` on
+Unity 6000.3.19f1, isolated Windows environment. Built a test-only Windows
+x64 standalone player (119,104,980 bytes, zero build warnings/errors).
+31/31 native virtual-input/runtime checks passed including MainMenu as
+first scene, Home/recipes/controls, quit cancel, actual keyboard/mouse
+selection, Campaign, free cooking, Escape release and native Main Menu
+click, no re-lock/pickup on menu click, clean mode reload. Separate normal
+rendered player confirmed actual IMGUI menu and recipe presentation;
+22/22 visual checks passed. User's normal player can start from MainMenu
+automatically; in the Unity Editor, open Assets/Scenes/MainMenu.unity to
+test frontend, or play Kitchen directly for a fresh Campaign session.
