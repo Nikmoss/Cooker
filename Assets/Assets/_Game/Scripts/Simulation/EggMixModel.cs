@@ -36,6 +36,21 @@ public sealed class EggMixModel
     public EggCookingModel PreviewTransfer() =>
         Beaten?EggCookingModel.NewBeaten(WhiteGrams,YolkGrams,DiscardedShellGrams,Temperature):null;
 
+    // A wash receives only edible beaten egg, never a new egg or discarded
+    // shell. The bowl's shell-waste ledger remains intact even when empty.
+    public EggCookingModel TakeForCoating(float requestedGrams)
+    {
+        if(!Beaten||requestedGrams<=.000001f)return null;
+        float total=TotalGrams;
+        float fraction=Mathf.Min(1f,requestedGrams/total);
+        float w=WhiteGrams*fraction,y=YolkGrams*fraction;
+        var portion=EggCookingModel.NewBeaten(w,y,0f,Temperature);
+        WhiteGrams=Mathf.Max(0f,WhiteGrams-w);
+        YolkGrams=Mathf.Max(0f,YolkGrams-y);
+        if(fraction>=1f){WhiteGrams=YolkGrams=Mixing=0f;Temperature=20f;}
+        return portion;
+    }
+
     // Called only after the receiving pan successfully owns the new object.
     public void CommitTransfer()
     {

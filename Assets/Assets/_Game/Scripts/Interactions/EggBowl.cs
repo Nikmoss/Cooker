@@ -53,6 +53,10 @@ public sealed class EggBowl : MonoBehaviour
         return true;
     }
 
+    // Consumption only after the destination has capacity for the actual
+    // edible aliquot (no shell waste is transferred to a coating).
+    public EggCookingModel TakeForCoating(float requestedGrams)=>mixture.TakeForCoating(requestedGrams);
+
     public bool TryPourIntoSkillet()
     {
         if (!Beaten || !EggSupply.TryFindBeatenPan(transform.position,TotalGrams,out Pan pan,
@@ -76,9 +80,14 @@ public sealed class EggBowl : MonoBehaviour
             mixture.AdvanceMix(Time.deltaTime);
         if (held && grab.InputActive && edge)
         {
-            if (!TryPourIntoSkillet())
+            if (BreadingSupply.HandleWashPour(this,out string washNotice))
             {
-                notice=Beaten?"Move over an open shallow skillet":"Hold M to beat the eggs first";
+                notice=washNotice;
+                noticeUntil=Time.time+2.3f;
+            }
+            else if (!TryPourIntoSkillet())
+            {
+                notice=Beaten?"Move over an open shallow skillet or egg wash tray":"Hold M to beat the eggs first";
                 noticeUntil=Time.time+2.3f;
             }
         }
@@ -93,6 +102,6 @@ public sealed class EggBowl : MonoBehaviour
             $"Mixing bowl: {TotalGrams:0}/{Capacity:0}g | {(Beaten?"Beaten":$"Beat {Mixing*100:0}%")}");
         GUI.Label(new Rect(18,Screen.height-88,410,22),Time.time<noticeUntil?notice:
             TotalGrams<=.01f?"Hold egg above bowl and press X":
-            Beaten?"SPACE over open skillet to pour":"Hold M to beat the eggs");
+            Beaten?"SPACE over skillet or egg wash tray":"Hold M to beat the eggs");
     }
 }

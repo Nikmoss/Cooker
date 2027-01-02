@@ -61,6 +61,15 @@ public sealed class EggState : MonoBehaviour
 
     void TryCrackHeld()
     {
+        var general=MixBowl.FindTarget(transform.position);
+        if(general)
+        {
+            var keyboard=Keyboard.current;
+            bool white=keyboard!=null&&(keyboard.leftShiftKey.isPressed||keyboard.rightShiftKey.isPressed);
+            bool yolk=keyboard!=null&&(keyboard.leftCtrlKey.isPressed||keyboard.rightCtrlKey.isPressed);
+            if(!general.TryAcceptEgg(this,grab,white,yolk))Tell("Mixing bowl full, blocked, or invalid separation");
+            return;
+        }
         foreach (var bowl in EggBowl.All)
         {
             if (!bowl || !bowl.CanReceiveAt(transform.position)) continue;

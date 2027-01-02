@@ -17,6 +17,8 @@ public class FoodVisual : MonoBehaviour
     readonly float[] previousBand = new float[6];
     readonly float[] previousBrowning = new float[6];
     readonly float[] previousOilFilm = new float[6];
+    readonly float[] previousCoatingSet = new float[6];
+    int previousCoatingRevision=-1;
     float previousFatRemaining = -1f;
     Vector3 previousDimensions;
     float nextPaint;
@@ -99,12 +101,15 @@ public class FoodVisual : MonoBehaviour
         bool renderFat = meat && food.HasRenderableFat;
         float remainingFat = renderFat ? Mathf.Clamp01(food.RemainingFatFraction) : 0f;
         Vector3 dimensions=food.transform.lossyScale;
+        var coating=food.GetComponent<BreadingCoating>();
+        int coatingRevision=coating?coating.Revision:0;
         Vector4 bandA = new Vector4(food.GrayBandDepth(0),food.GrayBandDepth(1),food.GrayBandDepth(2),food.GrayBandDepth(3));
         Vector4 bandB = new Vector4(food.GrayBandDepth(4),food.GrayBandDepth(5),0,0);
         Vector4 crustA=new Vector4(food.browning[0],food.browning[1],food.browning[2],food.browning[3]);
         Vector4 crustB=new Vector4(food.browning[4],food.browning[5],0,0);
         bool globalChanged = first || (dimensions-previousDimensions).sqrMagnitude > .00000016f ||
-                             Mathf.Abs(previousFatRemaining-remainingFat)>.001f;
+                             Mathf.Abs(previousFatRemaining-remainingFat)>.001f ||
+                             previousCoatingRevision!=coatingRevision;
         if (organic)
             for(int i=0;i<6;i++)
                 globalChanged |= Mathf.Abs(previousBand[i]-food.GrayBandDepth(i))>.00012f ||
@@ -144,7 +149,9 @@ public class FoodVisual : MonoBehaviour
             fatColor=Color.Lerp(fatColor,new Color(.25f,.105f,.035f),Mathf.InverseLerp(.85f,1.65f,b));
             float fatSmoothness=Mathf.Lerp(.38f,.76f,fatHeat)-.23f*Mathf.InverseLerp(.65f,1.65f,b);
             float film=food.VisualOilFilm(i);
+            float set=coating?Mathf.InverseLerp(51f,86f,peak):0f;
             bool faceChanged=ColorChanged(color,previous[i]) || Mathf.Abs(previousSmoothness[i]-smoothness)>.005f ||
+                Mathf.Abs(previousCoatingSet[i]-set)>.01f ||
                 Mathf.Abs(previousOilFilm[i]-film)>.015f ||
                 (meat && (ColorChanged(fatColor,previousFat[i]) ||
                 Mathf.Abs(previousFatSmoothness[i]-fatSmoothness)>.005f));
@@ -160,6 +167,9 @@ public class FoodVisual : MonoBehaviour
                 block.SetFloat("_FaceIndex",i);
                 block.SetFloat("_Browning",b);
                 block.SetFloat("_OilSheen",film);
+                block.SetVector("_Breading",coating?new Vector4(
+                    coating.Coverage(BreadingStage.Flour,i),coating.Coverage(BreadingStage.Wash,i),
+                    coating.Coverage(BreadingStage.Crumbs,i),set):Vector4.zero);
                 block.SetVector("_BandDepthA",bandA);
                 block.SetVector("_BandDepthB",bandB);
                 block.SetVector("_CrustA",crustA);
@@ -183,11 +193,13 @@ public class FoodVisual : MonoBehaviour
             previousFat[i]=fatColor;
             previousFatSmoothness[i]=fatSmoothness;
             previousOilFilm[i]=film;
+            previousCoatingSet[i]=set;
         }
         if(globalChanged)
         {
             for(int i=0;i<6;i++) { previousBand[i]=food.GrayBandDepth(i);previousBrowning[i]=food.browning[i]; }
             previousDimensions=dimensions;
+            previousCoatingRevision=coatingRevision;
             previousFatRemaining=remainingFat;
         }
         first=false;

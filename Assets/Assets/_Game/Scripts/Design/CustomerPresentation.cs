@@ -20,6 +20,7 @@ public sealed class CustomerPresentation
     static readonly Color Muted=new Color(.74f,.79f,.76f);
     float scroll;
     LiquidPourer[] bottles;
+    GrabController grab;
 
     static float Scale => CustomerLayoutMath.Scale(Screen.width,Screen.height);
     static Rect MenuRect(float w,float h) => CustomerLayoutMath.MenuRect(w,h);
@@ -250,6 +251,15 @@ public sealed class CustomerPresentation
                         layout=CustomerLayoutMath.ReserveTopStrip(layout,39f/s);
                         break;
                     }
+                // General ingredient containers share the aiming/readout
+                // area used by the original bottles. A hovered jar also
+                // shows its actual remaining mass here.
+                if(!grab)grab=Object.FindAnyObjectByType<GrabController>();
+                if(grab && ((grab.HeldItem&&grab.HeldItem.GetComponent<MixJar>()) ||
+                    (!grab.Holding && Camera.main && Physics.Raycast(Camera.main.ScreenPointToRay(grab.Pointer),
+                        out RaycastHit ingredientHit,5f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                        ingredientHit.collider.GetComponent<MixJar>())))
+                    layout=CustomerLayoutMath.ReserveTopStrip(layout,39f/s);
                 LastLayout=layout;
                 DrawCustomer(service,order,name,portrait,layout,arrivalProgress,notice);
             }

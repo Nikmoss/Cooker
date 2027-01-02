@@ -1,0 +1,61 @@
+# Compositional mixing station (prototype)
+
+The general steel bowl is separate from the small egg-only bowl. Add actual ingredients,
+not a recipe selection. HUD reports grams, temperature and inferred mixture state. All
+targets start empty and source quantities decrease; the same bowl can be used by hand
+or put on the stand mixer base. Empty space beside the bowl is necessary when separating eggs.
+
+## Inputs and actions
+- Hold a whole egg directly above the general bowl: X cracks both fractions; Shift+X
+  adds white and deposits a separate yolk cup nearby; Ctrl+X adds yolk and retains
+  a separate white cup. No clear supported space for the retained fraction means
+  separation is rejected without consuming the intact egg. Shell waste is tracked.
+- Flour, sugar, milk, lemon juice and retained egg cups: hold SPACE above the general
+  bowl; stop when the displayed grams are right. The same flour jar also refills the
+  flour breading tray only up to the accepted capacity. The original water and oil bottles
+  use their curved stream into the same actual bowl (oil flow is metered).
+- Cut the existing actual butter into a desired piece, hold above the bowl, press
+  SPACE. It transfers the entire valid piece, mass and temperature, not arbitrary butter.
+- Hold M while holding the bowl or aiming at the placed bowl to whisk/knead.
+  Set bowl squarely on the stand mixer base and aim at bowl, press N to toggle.
+  The beater rotates and continues mixing while another ingredient is held. Lift
+  bowl off dock to stop. Use the mixer for slow oil addition.
+- For a bain-marie, hover the bowl close over deep, clean water in a heated pot.
+  Actual local water depth and temperature determine heat transfer. Hold M to whisk
+  while heating. Remove to cool; excessive heat can permanently split/curdle.
+- Finished sauces/meringue/dough: hold bowl above a clear supported board or plate
+  and press P to portion (40g normally, 70g dough; small remainder comes out together).
+  The source loses the portion's exact mass. Portions are actual grabbable FoodState
+  objects with derived composition and temperature and existing seasoning/thermal
+  handling. Plain beaten egg uses SPACE over an open shallow skillet instead,
+  transferring a real EggState with the existing omelette / scramble simulation.
+  A beaten whole-egg batch can also pour into the actual egg-wash breading tray.
+  Edible white/yolk grams are conserved and shell waste stays in the source ledger.
+
+## Example targets (compressed gameplay, not culinary advice)
+- Meringue: 36g white + 45g sugar. Whisk until stiff/finished. Yolk or oil contamination
+  prevents the airy result; creaminess grows in the bowl model.
+- Dough: 100g flour + 62g water, knead. Milk can hydrate flour; a wet or dry ratio
+  does not count as developed dough.
+- Mayo: 18g yolk + 6g lemon; dock, N, then meter 60g oil slowly, pausing between
+  small additions. Too much loose fat without incorporation splits it.
+- Hollandaise: 18g yolk + 6g lemon + 40g butter in small pieces. Whisk over warm
+  water bath, around 60–69°C in the bowl, until emulsion and thickening develop.
+  Remove from heat before excessive temperature.
+- Custard: 18g yolk + 120g milk + 20g sugar. Whisk at a gentle water bath until
+  thickened in the 70–84°C range, pull before overheating. Cold whisking won't set it.
+- Whole egg: 36g white + 18g yolk; M until beaten, SPACE over skillet.
+
+## Scope
+This is a finite-ingredient mixer and hand whisk, not a full computational liquid
+simulation. It does not yet include a separate blade blender/purée model, baking/
+oven, returning plated portions into other vessels, surface coating from a
+finished sauce, or new recipe scoring requirements. Raw dough and raw meringue
+remain non-edible for present orders. Recipe candidates are approximate gameplay
+thresholds; visual portions are simple procedural food meshes, not finished art.
+
+## Deterministic check
+`dotnet run --project Tools/MixingHarness/MixingHarness.csproj`
+Tests component mass / capacity / invalid inputs / retained shell waste / actual
+portion extraction / all five mixture outputs / plain beaten egg / contamination,
+ratio and heat failures / 30, 60 and 120 fps.

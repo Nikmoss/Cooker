@@ -39,6 +39,7 @@ public class GrabController : MonoBehaviour
     public Vector2 Pointer => pointer;
     public bool Holding => held != null;
     public int HeldCount => held == null ? 0 : followers.Count + 1;
+    public Grabbable HeldItem => held;
     public bool HoldsSingle(Grabbable item) => item && held == item && followers.Count == 0;
     public int PreviewCount => placements.Count;
     public bool CanDrop => Holding && canDrop;
