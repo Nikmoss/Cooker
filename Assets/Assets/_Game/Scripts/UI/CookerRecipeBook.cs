@@ -98,18 +98,18 @@ public static class CookerRecipeBook
                 "Hold one raw egg over the larger mixing bowl and press Shift + X. The other fraction is saved in a nearby cup.",
                 "Hold the sugar jar above this bowl and Space until the HUD shows about 45g sugar.",
                 "Hold M to whisk, or drop the bowl near the mixer base and press N. Watch the mixture grow airy.",
-                "Lift the finished bowl over a clear support and press P for a real portion."
+                "Press P over the open oven tray for a real portion. O powers the oven; Shift+O selects 100°C, L closes. Bake until actual set and dried."
             },
-            "Yolk or oil contamination prevents the foam. Raw meringue is a practice component, not a finished baked dish."),
+            "Yolk or oil contamination prevents foam. Low oven heat and real moisture loss give the baked foam its set; too much heat browns it."),
         new Entry("Dough", "FREE COOKING", "Knead flour and measured liquid into a cohesive dough.",
             "100g flour + 62g water. Milk can hydrate flour too.",
             new[] {
                 "Hold the flour jar over the large mixing bowl; hold Space until 100g is in the bowl.",
                 "Use the existing water bottle and Space to meter roughly 62g of water.",
                 "Hold M to knead, or place the bowl near the mixer base and toggle N. Wait for Dough.",
-                "Lift the bowl over a clear board or plate; P releases a grabbable dough portion."
+                "Press P over the open oven tray for a real dough portion. O heats to 180°C; L closes. Watch core, set and crust; open to remove."
             },
-            "An overly wet or dry ratio will not develop. Raw dough is not scored as a finished baked dish."),
+            "An overly wet or dry ratio will not develop. Actual baking turns the same portion into bread; a raw center or burnt crust is not the goal."),
         new Entry("Mayonnaise", "FREE COOKING", "Build an emulsion without flooding the yolk with oil.",
             "18g yolk or 54g whole egg + 6g lemon + about 60g oil. Keep cool and incorporate gradually.",
             new[] {
@@ -134,9 +134,9 @@ public static class CookerRecipeBook
                 "Separate one egg over the large bowl with Ctrl + X. Add milk and sugar with their jars.",
                 "Heat deep clean water in the pot (J), then hover the bowl close over the water. Scroll adjusts held height.",
                 "Hold M to stir while watching the bowl temperature and thickening. Lift it away before it overheats.",
-                "When Custard is displayed, press P over a clear board or plate to portion."
+                "For baked custard, pour the real base into the open oven tray or P a portion. Select 140°C and L close; remove when set."
             },
-            "Cold stirring alone cannot set custard. Too much heat curdles the mixture."),
+            "Cold stirring alone cannot set custard. Use moderate actual heat and check the core: long overheating can damage the protein set."),
         new Entry("Crispy breading", "FREE COOKING", "Coat a raw piece with flour, real egg wash and breadcrumbs.",
             "Flour → beaten egg wash → crumbs. Coating uses actual finite tray contents.",
             new[] {

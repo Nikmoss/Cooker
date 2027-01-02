@@ -88,6 +88,12 @@ namespace UnityEngine.InputSystem{
 // Actual generic appearance is tested in Unity, not this physical harness.
 public sealed class IngredientAppearanceProfile : UnityEngine.ScriptableObject {}
 
+// Actual owned MixBatch is exercised in oven rules; renderer/portion proxy is native Unity coverage.
+public sealed class MixPortionAppearance:UnityEngine.Component
+{
+    public MixBatch Batch{get;private set;}
+    public void Configure(MixBatch part)=>Batch=part;
+}
 // Presentation-only smooth liquid geometry is exercised in actual Unity.
 public static class PanLiquidArt { public static void Apply(UnityEngine.GameObject visual) {} public static void Setup(object pan) {} public static void UpdateLayer(UnityEngine.GameObject visual,object pan,bool fat) {} }
 // The scene-installed basket and all of its actual colliders are native Unity coverage.

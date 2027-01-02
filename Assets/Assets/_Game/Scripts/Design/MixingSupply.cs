@@ -139,6 +139,7 @@ public static class MixingSupply
         // Avoid placing on ground or an invisible surface far below the bench.
         if(height<.015f)return false;
         center.y=height+size.y*.5f;
+        if(KitchenOven.BlocksPlacement(center,size*.5f))return false;
         foreach(var col in Physics.OverlapBox(center,size*.47f,Quaternion.identity,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
             if(col&&col!=support)return false;
@@ -152,7 +153,8 @@ public static class MixingSupply
     }
     public static FoodState SpawnPortion(Vector3 center,Vector3 size,MixResult result,MixBatch part)
     {
-        var root=Root(VesselTransfer.Describe(part),center,size);
+        string description=string.IsNullOrEmpty(part.BakingDescription)?VesselTransfer.Describe(part):part.BakingDescription;
+        var root=Root(description,center,size);
         // Keep the existing box proxy used by the grab and cooking systems;
         // exchange only its mesh for a smooth ellipsoid.
         var sample=GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -161,7 +163,7 @@ public static class MixingSupply
         Object.Destroy(sample);
         root.AddComponent<Grabbable>();
         var data=ScriptableObject.CreateInstance<IngredientData>();
-        data.name=VesselTransfer.Describe(part);data.raw=VesselTransfer.ColorOf(part);data.mid=data.raw;
+        data.name=description;data.raw=VesselTransfer.ColorOf(part);data.mid=data.raw;
         data.cooked=Color.Lerp(data.raw,new Color(.87f,.68f,.36f),.20f);
         data.browned=new Color(.52f,.27f,.09f);
         float mass=part.Mass;
@@ -183,6 +185,12 @@ public static class MixingSupply
         food.edible=part.CookProgress>.60f||(!rawNeedsHeat&&result!=MixResult.Dough&&result!=MixResult.Meringue)
             ||result==MixResult.Mayonnaise||result==MixResult.Hollandaise||result==MixResult.Custard;
         root.AddComponent<MixPortionAppearance>().Configure(part);
+        if(part.HasBakingHistory)
+        {
+            food.InitializeOvenThermal(part.HeatCapacity/Mathf.Max(.001f,part.Mass),true);
+            food.SetOvenProgress(part.BakeProgress);food.ApplyOvenExpansion(part.BakedExpansion);
+            if(part.BakingStructure!=BakeStructure.None)food.edible=part.BakedEdible;
+        }
         return food;
     }
 }
@@ -207,10 +215,33 @@ public sealed class MixPortionAppearance:MonoBehaviour
         // picked up again or returned to a vessel.
         if(Batch!=null)
         {
-            Batch.RecordCookedState(food.core,Mathf.InverseLerp(57f,78f,food.DonenessCore),browned);
-            if(food.core>=72f||Batch.CookProgress>.65f)food.edible=true;
+            if(Batch.HasBakingHistory)
+            {
+                string description=Batch.BakingDescription;
+                if(!string.IsNullOrEmpty(description)&&gameObject.name!=description)gameObject.name=description;
+                // OvenFoodRules owns actual mass and setting. Rest or later
+                // pan contact may update live temperature / browning but
+                // cannot silently make raw baked dough set from core alone.
+                float hottest=food.surfaceTemp[0];for(int i=1;i<6;i++)hottest=Mathf.Max(hottest,food.surfaceTemp[i]);
+                Batch.SetBakingTemperatures(food.core,hottest);
+                Batch.RecordCookedState(food.core,Batch.BakeProgress,browned);
+                if(Batch.BakedEdible)food.edible=true;
+            }
+            else
+            {
+                Batch.RecordCookedState(food.core,Mathf.InverseLerp(57f,78f,food.DonenessCore),browned);
+                if(food.core>=72f||Batch.CookProgress>.65f)food.edible=true;
+            }
         }
         Color color=Color.Lerp(food.data.raw,food.data.browned,Mathf.Clamp01(browned));
-        render.GetPropertyBlock(block);block.SetColor("_BaseColor",color);render.SetPropertyBlock(block);
+        render.GetPropertyBlock(block);
+        if(Batch!=null&&Batch.HasBakingHistory)
+        {
+            color=Color.Lerp(food.data.raw,food.data.cooked,Batch.BakeProgress);
+            color=Color.Lerp(color,food.data.browned,Mathf.Clamp01(Mathf.Max(browned,Batch.BakeBrown)));
+            color=Color.Lerp(color,new Color(.15f,.075f,.035f),Batch.BakeBurn*.8f);
+            block.SetFloat("_Smoothness",Mathf.Lerp(.54f,.24f,Batch.BakeProgress));
+        }
+        block.SetColor("_BaseColor",color);render.SetPropertyBlock(block);
     }
 }

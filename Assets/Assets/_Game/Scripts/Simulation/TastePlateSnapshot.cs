@@ -50,7 +50,8 @@ public static class TastePlateSnapshot
         if(egg&&egg.Model!=null)
         {
             var w=egg.Model.WhiteGrams;var y=egg.Model.YolkGrams;
-            return new TastePortion(w+y,PerGram(MixIngredient.White).Scale(w)+PerGram(MixIngredient.Yolk).Scale(y));
+            return new TastePortion(w+y,PerGram(MixIngredient.White).Scale(w+egg.Model.BakeWhiteWaterLoss)+
+                PerGram(MixIngredient.Yolk).Scale(y+egg.Model.BakeYolkWaterLoss));
         }
         float mass=Mathf.Max(0,food.amount);
         if(food.HasRenderableFat)
@@ -58,10 +59,10 @@ public static class TastePlateSnapshot
             // Steak's lean coefficient excludes the separate actual lipid
             // budget, so rendered fat leaving the steak reduces richness.
             float fat=Mathf.Min(mass,food.RemainingFatGrams);
-            var load=food.data.taste.Load.Scale(food.PhysicalProfile!=null?food.FlavorBasisGrams:mass-fat)+PerGram(MixIngredient.RenderedFat).Scale(fat);
+            var load=food.data.taste.Load.Scale(food.UsesConservedFlavorBasis?food.FlavorBasisGrams:mass-fat)+PerGram(MixIngredient.RenderedFat).Scale(fat);
             return new TastePortion(mass,load);
         }
-        return new TastePortion(mass,food.data.taste.Load.Scale(food.PhysicalProfile!=null?food.FlavorBasisGrams:mass));
+        return new TastePortion(mass,food.data.taste.Load.Scale(food.UsesConservedFlavorBasis?food.FlavorBasisGrams:mass));
     }
 
     static TastePortion BreadingTaste(BreadingPortion coat)
@@ -89,7 +90,7 @@ public static class TastePlateSnapshot
             var bite=basePortion.Fraction(share);
             if(!alreadyCooked && bite.Grams>0)
             {
-                var heat=food.TasteCooking.At(side,food.PhysicalProfile!=null?food.CookingFlavorBasisGrams*share:bite.Grams,food.browning[side],food.data.tasteSavoryPotential);
+                var heat=food.TasteCooking.At(side,food.UsesConservedFlavorBasis?food.CookingFlavorBasisGrams*share:bite.Grams,food.browning[side],food.data.tasteSavoryPotential);
                 bite=new TastePortion(bite.Grams,bite.Load+heat);
             }
             if(breading)bite=bite.Combine(BreadingTaste(breading.Model.Face(side)));

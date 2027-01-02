@@ -4,6 +4,7 @@
     <Compile Include="../../Assets/Assets/_Game/Scripts/Campaign/SpyCampaign.cs" Link="Game/SpyCampaign.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/CookingRules.cs" Link="Game/CookingRules.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/FoodState.cs" Link="Game/FoodState.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/OvenFoodRules.cs" Link="Game/OvenFoodRules.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/Pan.cs" Link="Game/Pan.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/PanFlavorState.cs" Link="Game/PanFlavorState.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/FoodInfusion.cs" Link="Game/FoodInfusion.cs" />

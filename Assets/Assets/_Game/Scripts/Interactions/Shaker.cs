@@ -173,6 +173,7 @@ public class Shaker : MonoBehaviour
                 if(!owner)owner=hit.collider.GetComponent<MixJar>();
                 if(!owner)owner=hit.collider.GetComponent<LiquidPourer>();
                 if(!owner)owner=hit.collider.GetComponent<VesselCup>();
+                if(!owner)owner=hit.collider.GetComponentInParent<OvenTray>();
                 if(owner)
                 {
                     var receiver=new VesselReceiver(owner);

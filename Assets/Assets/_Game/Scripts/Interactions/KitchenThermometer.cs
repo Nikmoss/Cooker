@@ -225,6 +225,18 @@ public sealed class KitchenThermometer:MonoBehaviour
         contact=hit.point;
         if(hit.collider.TryGetComponent(out FoodState food))
             return ReadFood(food,hit.normal);
+        if(hit.collider.GetComponentInParent<OvenTray>() is OvenTray ovenTray&&ovenTray.Oven)
+        {
+            bool contents=ovenTray.Accessible&&ovenTray.HasContentsAt(hit.point)&&ValidBatch(ovenTray.Batch);
+            if(contents)contact.y=ovenTray.ContentsSurfaceY(hit.point);
+            return new ThermometerReading(ThermometerTarget.Oven,Label(ovenTray),
+                contents?"Tray contents":"Tray metal",contents?ovenTray.Batch.Temperature:ovenTray.Temperature,
+                "Actual tray heat",surface:contents&&ovenTray.Batch.HasBakingHistory?ovenTray.Batch.BakeSurfaceTemperature:float.NaN,
+                ovenAir:ovenTray.Oven.AirTemperature,ovenTray:ovenTray.Temperature);
+        }
+        if(hit.collider.GetComponentInParent<KitchenOven>() is KitchenOven oven)
+            return new ThermometerReading(ThermometerTarget.Oven,Label(oven),"Outer casing",oven.CasingTemperature,
+                "Actual insulated casing; chamber value separately",ovenAir:oven.AirTemperature,ovenTray:oven.TrayTemperature);
         if(hit.collider.TryGetComponent(out Pan pan))
             return ReadPan(pan,hit.point,out contact);
         // The basket floor is a perforated proxy, not a liquid barrier.
@@ -289,6 +301,8 @@ public sealed class KitchenThermometer:MonoBehaviour
             if(ThermometerPolicy.Finite(Reading.Water))detail+="  ·  Water "+ThermometerPolicy.Celsius(Reading.Water);
             if(ThermometerPolicy.Finite(Reading.Fat))detail+="  ·  Fat "+ThermometerPolicy.Celsius(Reading.Fat);
         }
+        if(ThermometerPolicy.Finite(Reading.OvenAir)&&ThermometerPolicy.Finite(Reading.OvenTray))
+            detail="Chamber air "+ThermometerPolicy.Celsius(Reading.OvenAir)+"  ·  Tray metal "+ThermometerPolicy.Celsius(Reading.OvenTray);
         GUI.Label(new Rect(x+10,y+53,w-20,22),detail,smallStyle);
         GUI.Label(new Rect(x+10,y+77,w-20,22),"Hover to measure  ·  Wheel height  ·  LMB put down",smallStyle);
     }

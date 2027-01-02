@@ -39,6 +39,7 @@ public class KitchenLiquidSupplies : MonoBehaviour
         }
         AdvancedPrepStation.Install();
         GenericIngredientSupplies.Install();
+        OvenStation.Install();
     }
 
     void CreateBottle(LiquidData data, Vector3 position)

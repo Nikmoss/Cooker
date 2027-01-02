@@ -3,19 +3,20 @@ using System.Globalization;
 
 // A read-only presentation snapshot. Absent model values are NaN, never a
 // fabricated 20 C. The live core and irreversible peak are separate.
-public enum ThermometerTarget { None, Food, Egg, Pan, Vessel, Unsupported }
+public enum ThermometerTarget { None, Food, Egg, Pan, Vessel, Unsupported, Oven }
 public readonly struct ThermometerReading
 {
     public readonly ThermometerTarget Kind;
     public readonly string Name,PrimaryLabel,Note;
-    public readonly float Primary,Surface,PeakCore,PanBody,Water,Fat,Mixture;
+    public readonly float Primary,Surface,PeakCore,PanBody,Water,Fat,Mixture,OvenAir,OvenTray;
     public bool Available=>ThermometerPolicy.Finite(Primary);
     public ThermometerReading(ThermometerTarget kind,string name,string primaryLabel,float primary,
         string note="",float surface=float.NaN,float peakCore=float.NaN,float panBody=float.NaN,
-        float water=float.NaN,float fat=float.NaN,float mixture=float.NaN)
+        float water=float.NaN,float fat=float.NaN,float mixture=float.NaN,
+        float ovenAir=float.NaN,float ovenTray=float.NaN)
     {
         Kind=kind;Name=name;PrimaryLabel=primaryLabel;Primary=primary;Note=note;
-        Surface=surface;PeakCore=peakCore;PanBody=panBody;Water=water;Fat=fat;Mixture=mixture;
+        Surface=surface;PeakCore=peakCore;PanBody=panBody;Water=water;Fat=fat;Mixture=mixture;OvenAir=ovenAir;OvenTray=ovenTray;
     }
     public static ThermometerReading Missing(ThermometerTarget kind,string name,string note)
         =>new ThermometerReading(kind,name,"",float.NaN,note);

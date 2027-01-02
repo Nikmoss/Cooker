@@ -40,6 +40,73 @@ public class FoodState : MonoBehaviour
     [SerializeField, HideInInspector] float softening;
     [SerializeField, HideInInspector] float[] burn=new float[6];
     [SerializeField, HideInInspector] float[] profileFaceHeatFractions;
+    [SerializeField, HideInInspector] bool ovenEntered,ovenWaterOwned;
+    [SerializeField, HideInInspector] float ovenProgress,ovenExpansion=1f,ovenSpecificHeat=3.6f;
+    // Potential drip credit, not material. Small offers accumulate to the
+    // existing MixBatch physical epsilon before an accepted source debit.
+    [SerializeField, HideInInspector] float ovenWaterOffer,ovenFatOffer,ovenMeltOffer;
+    public float QueueOvenDrip(int channel,float request,float available)
+    {
+        if(request<=0||available<=0)return 0;
+        float pending=channel==0?ovenWaterOffer:channel==1?ovenFatOffer:ovenMeltOffer;
+        pending=Mathf.Min(available,.25f,pending+request);
+        if(channel==0)ovenWaterOffer=pending;else if(channel==1)ovenFatOffer=pending;else ovenMeltOffer=pending;
+        return pending>=.012f||available<=.012f&&pending>=available-.000001f?pending:0;
+    }
+    public void DebitOvenDrip(int channel,float accepted)
+    {
+        if(accepted<=0)return;
+        if(channel==0)ovenWaterOffer=Mathf.Max(0,ovenWaterOffer-accepted);
+        else if(channel==1)ovenFatOffer=Mathf.Max(0,ovenFatOffer-accepted);
+        else ovenMeltOffer=Mathf.Max(0,ovenMeltOffer-accepted);
+    }
+    public bool HasOvenHistory=>ovenEntered;
+    public float BakingProgress=>Mathf.Clamp01(ovenProgress);
+    public bool UsesConservedFlavorBasis=>PhysicalProfile!=null||ovenWaterOwned;
+    bool UsesConservedThermalShell=>PhysicalProfile!=null||ovenEntered;
+    public float OvenSpecificHeat=>PhysicalProfile!=null?PhysicalProfile.specificHeat:ovenSpecificHeat;
+    public float OvenExpansion=>Mathf.Max(1f,ovenExpansion);
+    public void InitializeOvenThermal(float specificHeat,bool composite)
+    {
+        if(data==null||amount<=0)return;
+        if(!ovenEntered)
+        {
+            ovenEntered=true;ovenExpansion=1f;
+            if(profileFaceHeatFractions==null||profileFaceHeatFractions.Length!=6)InitializeProfileHeatFractions();
+        }
+        ovenSpecificHeat=Mathf.Max(.1f,specificHeat);
+        if(PhysicalProfile!=null){InitializePhysical();return;}
+        if(composite)return; // MixBatch, never a second solid water ledger.
+        if(!ovenWaterOwned)
+        {
+            ovenWaterOwned=true;InitializeFat();
+            initialWaterGrams=System.Math.Max(0,(double)amount*Mathf.Clamp01(data.water));
+            remainingWaterGrams=initialWaterGrams;profileNonWaterMass=System.Math.Max(0,amount-initialWaterGrams);
+            initialFlavorBasisGrams=Mathf.Max(0,amount-(HasRenderableFat?remainingFatGrams:0f));
+            flavorBasisGrams=initialFlavorBasisGrams;
+            evaporatedWaterGrams=releasedWaterGrams=releasedFlavorBasisGrams=0;
+        }
+    }
+    public void SetOvenProgress(float value)=>ovenProgress=Mathf.Max(ovenProgress,Mathf.Clamp01(value));
+    public void AddOvenBurn(int side,float increment)
+    {
+        if(!ovenEntered||side<0||side>=6||increment<=0)return;
+        if(burn==null||burn.Length!=6)burn=new float[6];
+        burn[side]=Mathf.Clamp01(burn[side]+increment);
+    }
+    public void AdjustOvenPortionMass(float newMass,float shrink=.45f)
+    {
+        if(!ovenEntered||newMass<0||newMass>amount)return;
+        float old=amount;amount=newMass;ShrinkForLostMass(old,shrink);
+    }
+    public void ApplyOvenExpansion(float target)
+    {
+        if(!ovenEntered||target<=ovenExpansion||target>1.5f)return;
+        var rend=GetComponent<Renderer>();float bottom=rend!=null?rend.bounds.min.y:transform.position.y;
+        Vector3 size=transform.localScale;size.y*=target/Mathf.Max(1f,ovenExpansion);transform.localScale=size;
+        ovenExpansion=target;
+        if(rend!=null)transform.position+=Vector3.up*(bottom-rend.bounds.min.y);
+    }
     // Effective surface shell thickness remains below the cutter's 15mm
     // minimum piece width, keeping extensive face capacities finite when
     // the same piece is cut repeatedly in different directions.
@@ -48,7 +115,7 @@ public class FoodState : MonoBehaviour
     {
         if(side<0||side>=6)return 0;
         InitializePhysical();
-        if(PhysicalProfile!=null)
+        if(UsesConservedThermalShell)
         {
             if(profileFaceHeatFractions==null||profileFaceHeatFractions.Length!=6)InitializeProfileHeatFractions();
             return profileFaceHeatFractions[side];
@@ -63,10 +130,10 @@ public class FoodState : MonoBehaviour
     {
         get
         {
-            if(PhysicalProfile==null)return 0;
+            if(!UsesConservedThermalShell)return 0;
             float mean=ProfileCoreHeatFraction*core;
             for(int side=0;side<6;side++)mean+=ProfileFaceHeatFraction(side)*surfaceTemp[side];
-            return amount*PhysicalProfile.specificHeat*mean;
+            return amount*OvenSpecificHeat*mean;
         }
     }
     void InitializeProfileHeatFractions()
@@ -86,17 +153,17 @@ public class FoodState : MonoBehaviour
     public float RemainingWaterGrams {get{InitializePhysical();return (float)remainingWaterGrams;}}
     public float EvaporatedWaterGrams {get{InitializePhysical();return (float)evaporatedWaterGrams;}}
     public float ReleasedWaterGrams {get{InitializePhysical();return (float)releasedWaterGrams;}}
-    public float AvailableWaterGrams {get{InitializePhysical();return PhysicalProfile!=null?
-        (float)System.Math.Max(0,remainingWaterGrams-initialWaterGrams*Mathf.Clamp01(PhysicalProfile.waterRetentionFraction)):0;}}
+    public float AvailableWaterGrams {get{InitializePhysical();return UsesConservedFlavorBasis?
+        (float)System.Math.Max(0,remainingWaterGrams-initialWaterGrams*Mathf.Clamp01(PhysicalProfile!=null?PhysicalProfile.waterRetentionFraction:.40f)):0;}}
     public float Softening=>Mathf.Clamp01(softening);
     public float Burn(int side)=>burn!=null&&side>=0&&side<burn.Length?Mathf.Clamp01(burn[side]):0;
-    public float InitialFlavorBasisGrams{get{InitializePhysical();return PhysicalProfile!=null?(float)initialFlavorBasisGrams:amount;}}
-    public float FlavorBasisGrams{get{InitializePhysical();return PhysicalProfile!=null?(float)flavorBasisGrams:amount;}}
+    public float InitialFlavorBasisGrams{get{InitializePhysical();return UsesConservedFlavorBasis?(float)initialFlavorBasisGrams:amount;}}
+    public float FlavorBasisGrams{get{InitializePhysical();return UsesConservedFlavorBasis?(float)flavorBasisGrams:amount;}}
     public float ReleasedFlavorBasisGrams{get{InitializePhysical();return (float)releasedFlavorBasisGrams;}}
     public float AvailableAromaticFlavorBasisGrams{get{InitializePhysical();return PhysicalProfile!=null&&PhysicalProfile.aromaticReleaseRate>0?
         (float)System.Math.Min(flavorBasisGrams,System.Math.Max(0,initialFlavorBasisGrams*PhysicalProfile.aromaticReleaseFraction-releasedFlavorBasisGrams)):0;}}
-    public float CookingFlavorBasisGrams=>PhysicalProfile!=null?InitialFlavorBasisGrams:amount;
-    public float FreshCutMoisture=>PhysicalProfile!=null?PhysicalProfile.initialSurfaceMoisture*
+    public float CookingFlavorBasisGrams=>UsesConservedFlavorBasis?InitialFlavorBasisGrams:amount;
+    public float FreshCutMoisture=>UsesConservedFlavorBasis?(PhysicalProfile!=null?PhysicalProfile.initialSurfaceMoisture:.3f)*
         (InitialWaterGrams>.001f?Mathf.Clamp01(RemainingWaterGrams/InitialWaterGrams):0f):.3f;
 
     // Lazy because runtime supplies assign data/amount after AddComponent.
@@ -128,7 +195,7 @@ public class FoodState : MonoBehaviour
     public float RemoveProfileWater(float requested,bool released)
     {
         InitializePhysical();
-        if(PhysicalProfile==null||requested<=0||float.IsNaN(requested)||float.IsInfinity(requested))return 0;
+        if(!UsesConservedFlavorBasis||requested<=0||float.IsNaN(requested)||float.IsInfinity(requested))return 0;
         float actual=Mathf.Min(requested,AvailableWaterGrams,amount);
         if(actual<=0)return 0;
         float previous=amount;
@@ -136,7 +203,7 @@ public class FoodState : MonoBehaviour
         if(released)releasedWaterGrams+=actual;else evaporatedWaterGrams+=actual;
         amount=(float)System.Math.Max(0,profileNonWaterMass+remainingWaterGrams);
         if(initialWaterGrams>.001f)juice=Mathf.Clamp01((float)(remainingWaterGrams/initialWaterGrams));
-        ShrinkForLostMass(previous,PhysicalProfile.shrinkMultiplier);
+        ShrinkForLostMass(previous,PhysicalProfile!=null?PhysicalProfile.shrinkMultiplier:.65f);
         return actual;
     }
 
@@ -169,7 +236,7 @@ public class FoodState : MonoBehaviour
     public void RemoveProfileMelted(float actual)
     {
         InitializePhysical();
-        if(PhysicalProfile==null||actual<=0||amount<=0)return;
+        if(!UsesConservedFlavorBasis||actual<=0||amount<=0)return;
         float fraction=Mathf.Clamp01(actual/amount);
         double water=remainingWaterGrams*fraction;
         remainingWaterGrams-=water;releasedWaterGrams+=water;
@@ -177,6 +244,12 @@ public class FoodState : MonoBehaviour
         amount=(float)System.Math.Max(0,profileNonWaterMass+remainingWaterGrams);
         double flavor=flavorBasisGrams*fraction;
         flavorBasisGrams-=flavor;releasedFlavorBasisGrams+=flavor;
+    }
+    public void RemoveOvenMelted(float actual)
+    {
+        if(!ovenEntered||actual<=0)return;
+        float old=amount;RemoveProfileMelted(actual);
+        ShrinkForLostMass(old,PhysicalProfile!=null?PhysicalProfile.shrinkMultiplier:1f);
     }
     void ShrinkForLostMass(float previous,float multiplier)
     {
@@ -188,19 +261,25 @@ public class FoodState : MonoBehaviour
     }
     void InheritProfileSlice(FoodState source,int axis,float from,float to)
     {
-        if(source.PhysicalProfile==null)return;
+        if(!source.UsesConservedThermalShell)return;
         source.InitializePhysical();
         float fraction=Mathf.Clamp01(to-from);
-        initialWaterGrams=source.initialWaterGrams*fraction;
-        remainingWaterGrams=source.remainingWaterGrams*fraction;
-        profileNonWaterMass=source.HasRenderableFat&&!source.PhysicalProfile.uniformRenderFat?
-            System.Math.Max(0,amount-remainingWaterGrams):source.profileNonWaterMass*fraction;
-        amount=(float)(profileNonWaterMass+remainingWaterGrams);
-        evaporatedWaterGrams=source.evaporatedWaterGrams*fraction;
-        releasedWaterGrams=source.releasedWaterGrams*fraction;
-        initialFlavorBasisGrams=source.initialFlavorBasisGrams*fraction;
-        flavorBasisGrams=source.flavorBasisGrams*fraction;
-        releasedFlavorBasisGrams=source.releasedFlavorBasisGrams*fraction;
+        ovenEntered=source.ovenEntered;ovenWaterOwned=source.ovenWaterOwned;
+        ovenProgress=source.ovenProgress;ovenExpansion=source.ovenExpansion;ovenSpecificHeat=source.ovenSpecificHeat;
+        ovenWaterOffer=ovenFatOffer=ovenMeltOffer=0;
+        if(source.UsesConservedFlavorBasis)
+        {
+            initialWaterGrams=source.initialWaterGrams*fraction;
+            remainingWaterGrams=source.remainingWaterGrams*fraction;
+            profileNonWaterMass=source.HasRenderableFat&&(source.PhysicalProfile==null||!source.PhysicalProfile.uniformRenderFat)?
+                System.Math.Max(0,amount-remainingWaterGrams):source.profileNonWaterMass*fraction;
+            amount=(float)(profileNonWaterMass+remainingWaterGrams);
+            evaporatedWaterGrams=source.evaporatedWaterGrams*fraction;
+            releasedWaterGrams=source.releasedWaterGrams*fraction;
+            initialFlavorBasisGrams=source.initialFlavorBasisGrams*fraction;
+            flavorBasisGrams=source.flavorBasisGrams*fraction;
+            releasedFlavorBasisGrams=source.releasedFlavorBasisGrams*fraction;
+        }
         softening=source.Softening;juice=source.juice;
         edible=source.edible;allowSeasoning=source.allowSeasoning;
         burn=new float[6];for(int i=0;i<6;i++)burn[i]=source.Burn(i);
@@ -347,6 +426,12 @@ public class FoodState : MonoBehaviour
         RecordDoneness();
         AdvanceGrayBand(Time.deltaTime);
         AdvanceProfileSoftening(Time.deltaTime);
+        if(ovenEntered&&PhysicalProfile==null)
+        {
+            float exposure=ProfileCoreHeatFraction*IngredientPhysicalPolicy.Exposure(core,55,89);
+            for(int i=0;i<6;i++)exposure+=ProfileFaceHeatFraction(i)*IngredientPhysicalPolicy.Exposure(surfaceTemp[i],55,89);
+            softening=IngredientPhysicalPolicy.Progress(softening,.05f,exposure,Time.deltaTime);
+        }
     }
 
     void AdvanceRest(float dt)
@@ -371,7 +456,7 @@ public class FoodState : MonoBehaviour
         // weighted core gain equals heat lost by the shell (before ambient loss).
         // Limiting the exponential by the core's capacity keeps large steps stable.
         if(PhysicalProfile!=null){conduction*=IngredientPhysicalPolicy.CoreFactor(PhysicalProfile);ambientRate*=IngredientPhysicalPolicy.Diffusion(PhysicalProfile);}
-        float coreShare=PhysicalProfile!=null?ProfileCoreHeatFraction:CoreHeatCapacity;
+        float coreShare=UsesConservedThermalShell?ProfileCoreHeatFraction:CoreHeatCapacity;
         float exchange = coreShare * (1f - Mathf.Exp(-conduction * dt / coreShare));
         float cooling = 1f - Mathf.Exp(-ambientRate * dt);
         float oldCore = core;
@@ -380,12 +465,12 @@ public class FoodState : MonoBehaviour
         {
             float faceArea = i < 2 ? xz : i < 4 ? yz : xy;
             float flux = (surfaceTemp[i] - oldCore) * exchange;
-            heatIn += flux * (PhysicalProfile!=null?ProfileFaceHeatFraction(i):faceArea/area);
+            heatIn += flux * (UsesConservedThermalShell?ProfileFaceHeatFraction(i):faceArea/area);
             float shellTemperature = surfaceTemp[i] - flux;
             surfaceTemp[i] = Mathf.Lerp(shellTemperature, AmbientTemperature, cooling);
             total += surfaceTemp[i];
         }
-        float next = PhysicalProfile!=null?oldCore+heatIn/coreShare:oldCore+heatIn*(ShellHeatCapacity/CoreHeatCapacity);
+        float next = UsesConservedThermalShell?oldCore+heatIn/coreShare:oldCore+heatIn*(ShellHeatCapacity/CoreHeatCapacity);
 
         // A moist center below boiling spends any excess energy evaporating
         // water rather than jumping past its in-game boiling limit.
@@ -433,7 +518,7 @@ public class FoodState : MonoBehaviour
         if (lost <= 0f) return 0f;
         float oldAmount = amount;
         remainingFatGrams = Mathf.Max(0f, remainingFatGrams - lost);
-        if(PhysicalProfile!=null)
+        if(UsesConservedFlavorBasis)
         {
             profileNonWaterMass=System.Math.Max(0,profileNonWaterMass-lost);
             amount=(float)(profileNonWaterMass+remainingWaterGrams);

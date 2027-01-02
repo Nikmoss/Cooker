@@ -670,6 +670,137 @@ static class Program {
         finally {CookerGameFlow.IsFreeCooking=oldMode;}
     }
 
+    static void OvenFoodTests(float step)
+    {
+        void OvenTick(FoodState food,float air,float tray,MixBatch drips=null)
+        {
+            Time.deltaTime=step;Time.frameCount++;
+            Func<MixBatch,float,float> receive=drips==null?null:new Func<MixBatch,float,float>((b,g)=>drips.Receive(b,g));
+            OvenFoodRules.Advance(food,step,air,tray,true,receive);
+            if(foodLate!=null&&food)foodLate.Invoke(food,null);
+        }
+        // Finite signed sensible heat and no cold-cooking invention.
+        Init(step);FoodState.All.Clear();
+        var sensible=Food(GenericVegetable(),100,new(.07f,.06f,.07f),0);
+        sensible.InitializeOvenThermal(sensible.PhysicalProfile.specificHeat,false);
+        float before=sensible.ProfileSensibleHeatJoules;Time.frameCount++;
+        var receipt=OvenFoodRules.Advance(sensible,step,50,45,true);
+        Check(receipt.TotalJoules>0&&Math.Abs(sensible.ProfileSensibleHeatJoules-before-receipt.TotalJoules)<.05f,
+            "oven external sensible heat equals actual stored heat before evaporation");
+        before=sensible.ProfileSensibleHeatJoules;Time.frameCount++;
+        var cool=OvenFoodRules.Advance(sensible,step,10,10,true);
+        Check(cool.TotalJoules<0&&Math.Abs(sensible.ProfileSensibleHeatJoules-before-cool.TotalJoules)<.05f,
+            "cool actual air/tray receives signed sensible heat");
+        Check(Math.Abs(OvenFoodRules.Advance(sensible,step,200,200,true).TotalJoules)<.00001f&&
+            Math.Abs(sensible.ProfileSensibleHeatJoules-before-cool.TotalJoules)<.05f,"same frame cannot double-cook supported food");
+
+        var chicken=new IngredientData{name="Legacy chicken fixture",water=.72f,protein=.23f,fat=.03f};
+        var potato=new IngredientData{name="Legacy potato fixture",water=.78f,protein=.02f,starch=.18f,sugar=.01f};
+        var produce=GenericVegetable();
+        foreach(var sample in new[]{
+            (data:chicken,mass:220f,size:new Vector3(.16f,.045f,.09f),core:74f,label:"chicken"),
+            (data:steakD,mass:350f,size:new Vector3(.25f,.08f,.15f),core:58f,label:"steak"),
+            (data:potato,mass:100f,size:new Vector3(.06f,.06f,.06f),core:88f,label:"potato"),
+            (data:produce,mass:100f,size:new Vector3(.07f,.04f,.07f),core:70f,label:"profile produce")})
+        {
+            Init(step);FoodState.All.Clear();var solid=Food(sample.data,sample.mass,sample.size,0);
+            var tray=new MixBatch(500);float elapsed=0,golden=-1,burned=-1,target=-1;
+            while(elapsed<260&&target<0)
+            {
+                OvenTick(solid,180,185,tray);elapsed+=step;
+                if(golden<0&&solid.browning.Max()>.4f)golden=elapsed;
+                if(burned<0&&Enumerable.Range(0,6).Max(i=>solid.Burn(i))>.05f)burned=elapsed;
+                if(solid.core>=sample.core)target=elapsed;
+            }
+            Console.WriteLine($"OVEN {sample.label}: target {target:F1}s core {solid.core:F1}, brown {solid.browning.Max():F2}, golden {golden:F1}, burn {burned:F1}, mass {solid.amount:F2}, tray {tray.Mass:F2}, softness {solid.Softening:F2}");
+            Check(target>0&&target<260&&solid.core>=sample.core,"actual dry oven reaches intended core "+sample.label);
+            if(sample.label!="profile produce")
+                Check(solid.browning.Max()>.40f&&burned<0,"roast has actual golden exterior before intended doneness without burn "+sample.label);
+            Check(Math.Abs(solid.amount+solid.EvaporatedWaterGrams+tray.Mass-sample.mass)<.03f,
+                "oven solid water and accepted drippings conserve mass "+sample.label);
+            float oldCore=solid.core,maxCore=solid.core;
+            for(int i=0;i<Math.Ceiling(15/step);i++)
+            {Time.frameCount++;Time.deltaTime=step;foodLate.Invoke(solid,null);maxCore=Math.Max(maxCore,solid.core);}
+            Check(solid.DonenessCore>=oldCore&&maxCore>=oldCore-.01f,"oven removal retains doneness and possible carryover "+sample.label);
+        }
+
+        // Real kneaded dough, not an item named bread. Actual portion uses
+        // the same owned MixBatch and cannot invent grams when expanding.
+        Init(step);FoodState.All.Clear();
+        var dough=new MixBatch();dough.Add(MixIngredient.Flour,70);dough.Add(MixIngredient.Water,45);dough.Advance(20,1.3f);
+        for(int i=0;i<12;i++)dough.Advance(2,1.3f);
+        Check(dough.Result==MixResult.Dough,"real flour and water knead into dough");
+        var doughFood=Food(new IngredientData{water=.39f,starch=.43f,protein=.07f},dough.Mass,new(.095f,.054f,.09f),0);
+        doughFood.edible=false;doughFood.gameObject.Add(new MixPortionAppearance()).Configure(dough);
+        float initial=dough.Mass,initialBasis=(float)dough.RetainedTasteBasis(MixIngredient.Flour),elapsedBake=0,edibleAt=-1,burnAt=-1;
+        var cold=OvenFoodRules.Advance(doughFood,step,20,20,true);
+        Check(!doughFood.edible&&dough.BakeProgress==0&&Math.Abs(dough.Mass-initial)<.0001f,"cold actual tray retains raw dough and mass");
+        while(elapsedBake<240&&burnAt<0)
+        {
+            float setting=edibleAt<0||elapsedBake<edibleAt+12f?180f:220f;
+            OvenTick(doughFood,setting,setting);elapsedBake+=step;
+            if(edibleAt<0&&doughFood.edible)edibleAt=elapsedBake;
+            if(dough.BakeBurn>.2f)burnAt=elapsedBake;
+        }
+        Console.WriteLine($"OVEN DOUGH: edible {edibleAt:F1}s burn {burnAt:F1}s core {doughFood.core:F1}, progress {dough.BakeProgress:F2}, brown {dough.BakeBrown:F2}, water loss {dough.BakeEvaporatedWater:F2}, expansion {dough.BakedExpansion:F2}");
+        Check(edibleAt>0&&edibleAt<200&&dough.BakedEdible&&dough.BakedExpansion>1&&dough.BakedExpansion<=1.25f,
+            "actual P dough heat produces edible baked structure and bounded expansion");
+        Check(Math.Abs(dough.Mass+dough.BakeEvaporatedWater-initial)<.02f&&Math.Abs(doughFood.amount-dough.Mass)<.001f&&
+            Math.Abs(dough.RetainedTasteBasis(MixIngredient.Flour)-initialBasis)<.001,"baked portion owns exact actual mass, water loss and no phantom flour");
+        Check(burnAt>edibleAt+3f,"dough has a playable edible-before-burn window");
+        float portionMass=dough.Mass;var part=dough.Take(portionMass*.4f);
+        Check(part.BakedEdible&&part.HasBakingHistory&&part.BakingDescription.Contains("dough")&&Math.Abs(part.Mass+dough.Mass-portionMass)<.001f&&
+            Math.Abs(part.BakeEvaporatedWater+dough.BakeEvaporatedWater-(initial-portionMass))<.02f&&
+            Math.Abs(part.RetainedTasteBasis(MixIngredient.Flour)+dough.RetainedTasteBasis(MixIngredient.Flour)-initialBasis)<.001,
+            "cut/returned baked payload conserves bake and component history");
+
+        // Direct tray meringue and custard are actual mixtures, never a
+        // second phantom proxy. Low heat dries foam, higher heat sets custard.
+        var foam=new MixBatch();foam.Add(MixIngredient.White,36);foam.Add(MixIngredient.Sugar,42);
+        for(int i=0;i<25;i++)foam.Advance(2,1.5f);
+        Check(foam.Result==MixResult.Meringue,"actual whipped egg-sugar foam");
+        float foamMass=foam.Mass,foamElapsed=0;
+        while(foamElapsed<260&&!foam.BakedEdible){OvenFoodRules.AdvanceBatch(foam,step,100,100);foamElapsed+=step;}
+        Console.WriteLine($"OVEN FOAM: edible {foamElapsed:F1}s core {foam.Temperature:F1}, progress {foam.BakeProgress:F2}, water {foam.BakeEvaporatedWater:F2}, brown {foam.BakeBrown:F2}, burn {foam.BakeBurn:F2}");
+        Check(foam.BakedEdible&&OvenFoodRules.CanLiftBakedBatch(foam)&&foam.BakeBurn<.2f&&foam.BakeEvaporatedWater>0,
+            "low dry oven actually sets and dries aerated meringue");
+        Check(Math.Abs(foam.Mass+foam.BakeEvaporatedWater-foamMass)<.02f&&Math.Abs(foam.RetainedTasteBasis(MixIngredient.White)-36)<.001,
+            "meringue loses actual constituent water while white taste extent is retained");
+        var custard=new MixBatch();custard.Add(MixIngredient.Yolk,18);custard.Add(MixIngredient.Milk,90);custard.Add(MixIngredient.Sugar,15);
+        float cMass=custard.Mass,cTime=0;
+        while(cTime<180&&!custard.BakedEdible){OvenFoodRules.AdvanceBatch(custard,step,100,100);cTime+=step;}
+        Console.WriteLine($"OVEN CUSTARD: edible {cTime:F1}s core {custard.Temperature:F1}, progress {custard.BakeProgress:F2}, water {custard.BakeEvaporatedWater:F2}, damage {custard.BakeDamage:F2}");
+        Check(custard.BakedEdible&&custard.BakeBurn<.2f&&custard.BakeDamage<.12f&&custard.Temperature<92f&&OvenFoodRules.CanLiftBakedBatch(custard),
+            "actual egg-milk tray custard sets before severe damage");
+        Check(Math.Abs(custard.Mass+custard.BakeEvaporatedWater-cMass)<.02f&&Math.Abs(custard.RetainedTasteBasis(MixIngredient.Milk)-90)<.001,
+            "custard mass and retained milk flavor basis conserved");
+        var quicker=new MixBatch();quicker.Add(MixIngredient.Yolk,18);quicker.Add(MixIngredient.Milk,90);quicker.Add(MixIngredient.Sugar,15);
+        float quickerTime=0;
+        while(quickerTime<180&&!quicker.BakedEdible){OvenFoodRules.AdvanceBatch(quicker,step,140,140);quickerTime+=step;}
+        Console.WriteLine($"OVEN CUSTARD140: edible {quickerTime:F1}s core {quicker.Temperature:F1}, damage {quicker.BakeDamage:F2}");
+        Check(quicker.BakedEdible&&quicker.BakeDamage<.35f&&quickerTime<cTime,"140 preset faster actual custard, still viable set window");
+        for(int i=0;i<Math.Ceiling(100/step);i++)OvenFoodRules.AdvanceBatch(custard,step,220,220);
+        Check(custard.BakeDamage>.5f||custard.BakeBurn>.5f,"continued too-hot custard overcooks instead of remaining perfect");
+        var already=new MixBatch();already.Add(MixIngredient.Yolk,18);already.Add(MixIngredient.Milk,90);
+        already.RecordCookedState(80,.90f,0);OvenFoodRules.AdvanceBatch(already,step,20,20);
+        Check(already.BakedEdible,"cold oven contact retains previously genuine set instead of un-cooking it");
+        var sauce=new MixBatch();sauce.Add(MixIngredient.Water,60);sauce.Add(MixIngredient.SolubleSolids,8);sauce.ExtraFlavor.Add("test",new TasteLoad(umami:4));
+        for(int i=0;i<Math.Ceiling(60/step);i++)OvenFoodRules.AdvanceBatch(sauce,step,170,170);
+        Check(!OvenFoodRules.CanLiftBakedBatch(sauce)&&sauce.BakeEvaporatedWater>0&&Math.Abs(sauce.Mass+sauce.BakeEvaporatedWater-68)<.02f&&
+            Math.Abs(sauce.ExtraFlavor.Total.Umami-4)<.001,"direct tray liquid remains scoopable actual reduction, not ghost baked solid");
+
+        Init(step);FoodState.All.Clear();
+        var butterFood=Food(butterD,20,new(.045f,.035f,.04f),0);
+        var fullTray=new MixBatch(1);fullTray.Add(MixIngredient.Oil,1);
+        for(int i=0;i<Math.Ceiling(40/step);i++)OvenTick(butterFood,180,190,fullTray);
+        Check(butterFood&&Math.Abs(butterFood.amount+butterFood.EvaporatedWaterGrams-20)<.02f&&Math.Abs(fullTray.Mass-1)<.001f,
+            "full actual tray cannot consume rejected solid melt");
+        var dripTray=new MixBatch(100);
+        for(int i=0;i<Math.Ceiling(60/step)&&butterFood;i++)OvenTick(butterFood,180,190,dripTray);
+        Check(dripTray[MixIngredient.Butter]>0&&Math.Abs(dripTray.Mass+butterFood.amount+butterFood.EvaporatedWaterGrams-20)<.03f,
+            "accepted melt transfers actual butter grams to tray");
+    }
+
     static void CombinedMealTest()
     {
         Init(1f/60);
@@ -1176,6 +1307,7 @@ static class Program {
     static void Main(string[] args){
         if(args.Length>0&&args[0]=="supplies"){NewSupplyTests(1f/60);return;}
         if(args.Length>0&&args[0]=="fluid"){FluidFieldTests(1f/60);return;}
+        if(args.Length>0&&args[0]=="oven-food"){foreach(float step in new[]{1f/30f,1f/60f,1f/120f})OvenFoodTests(step);return;}
         if(args.Length>0&&args[0]=="sauce-pan"){SaucePanTests();return;}
         if(args.Length>0&&args[0]=="ingredient-assets"){AuthoredProduceThermalTests();return;}
         if(args.Length>0&&args[0]=="ingredient-profile"){foreach(float step in new[]{1f/30f,1f/60f,1f/120f})PhysicalProfileTests(step);return;}
