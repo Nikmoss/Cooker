@@ -85,3 +85,9 @@ dotnet run --project Tools/KitchenSfxHarness/KitchenSfxHarness.csproj
   subjective audio listening; measurements verify shape/levels and seams,
   not a human listening evaluation. Final mix loudness can be tuned after
   the owner's in-game playtest.
+
+Final integration adds station-specific accepted event hooks: MixBowl successful
+egg transfers and manual whisk, StandMixer actual running/docked state,
+BreadingTray successful dipped mass (debounced) and actual accepted wash before
+sound, plus MixJar successful visible powder or liquid transfers. The SFX sources
+are children of the owning objects and stop on scene unload.

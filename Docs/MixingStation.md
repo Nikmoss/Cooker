@@ -70,3 +70,11 @@ fixtures used actual pot/bowl coupling but a controlled water temperature.
 Meringue took 16.7s of actual whisking, dough 12.1s, hollandaise 10.9s at 66.99°C
 and custard 21.5s at 79.88°C once staged over the bath; mayo reached full emulsion
 while oil was metered into the running mixer. These are gameplay seconds.
+
+An additional 41/41 native Unity checks included the original EggBowl supplying
+real wash, salmon/carrot/chicken coating conservation, fried chicken on a plate,
+and a general beaten-egg portion cooked in the skillet. The test also manually
+regulated the real J burner (no temperature overrides): hollandaise 13.8s at
+67.43°C and custard 20.9s at 80.42°C, for 155 actual checks total. That bath
+requires fairly frequent toggles at compressed game speed; lifting the bowl
+in and out of the water is a useful control alternative.
