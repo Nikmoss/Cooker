@@ -31,20 +31,22 @@ creates fresh station supplies.
    ordinary skillet pour. Only accepted actual edible egg mass leaves the
    bowl. White/yolk proportions and temperature are preserved. Discarded
    shell waste remains explicitly attributed to the bowl, never to food.
-2. Hold one raw ordinary piece above **FLOUR** and hold Space until the
-   desired coverage. Move it to **EGG WASH**, hold Space, then to **CRUMBS**
-   and hold Space. The physical tray footprint and actual held food are
-   checked; grouped items are not dipped together. Each dip represents
-   turning/dusting the whole piece in the preparation tray, not a fully
-   simulated powder/liquid bath.
-3. Dipping consumes finite tray contents, apportions coating to the six real
-   food faces and updates grams/coverage in the tray HUD. Raw food only;
-   an already browned/hot or historically cooked item, melting butter,
-   egg forms and tools cannot be breaded.
+2. Pick up one raw ordinary piece, aim over **FLOUR**, then left-click
+   again to actually release it. Once its downward face touches that tray's
+   support, it receives only that face's coating (no SPACE). Pick it up,
+   press F to flip, and release again for the opposite face. R/Q/E allow
+   other facing orientations. Repeat in **EGG WASH**, then **CRUMBS** if desired.
+3. For double coating, do **flour → egg wash → flour → egg wash** on each
+   face. A sufficiently complete first wash enables the second dry layer;
+   second flour enables second wash. No extra grams from leaving food sitting
+   in a tray, no extra coating without a new contact, no third layer. The
+   tray HUD shows the downward face's F2/W2 progress after the first layer.
 4. Skipping flour is possible but gives at most 35% egg-wash adhesion;
-   breadcrumbs can only adhere to the actual washed fraction. A layer that
-   has already been wetted cannot be retroactively dusted, and crumbed
-   surfaces cannot be retroactively washed. No wash = no crumbs.
+   retroactive dusting of that skipped layer is not permitted. Crumbs can
+   adhere only to the actual outermost wet fraction. Plain batter is another
+   wet binder: make 100g flour + 120g water in the general bowl, whisk M
+   (or use stand mixer) until Batter, place on clear counter, then drop/flip
+   food onto the bowl like a tray. Batter and egg are distinct constituents.
 5. Pan-fry or deep-fry normally with H/K. The coating shows pale flour,
    glossy egg wash, coarse tan crumbs, then a golden/brown/charred crust
    driven by the **actual existing face browning** and historical surface
@@ -56,8 +58,9 @@ creates fresh station supplies.
 
 ## Data
 
-`BreadingModel` stores flour, actual white, actual yolk and crumb grams on
-all six faces. Layer capacity is area-based (85/145/170 g/m² respectively);
+`BreadingModel` stores separate first and second flour/white/yolk layers, crumbs,
+and batter flour/water grams on all six faces. Layer capacity is area-based
+(85/145/170/190 g/m² for flour/wash/crumbs/batter respectively);
 coverage is derived from actual received grams, never an arbitrary flag.
 `BreadingCoating` is separate from `FoodState.amount`. For example, a 220g
 chicken breast receives approximately 9.56g flour, 16.31g wash and 19.12g
@@ -96,10 +99,17 @@ on the source. These interactions deliberately share ingredients rather than
 creating separate recipe-specific flour/egg supplies.
 
 ## Integrated validation
-The integrated breading harness passed 134 checks, including six shared-ingredient
+The prior integrated breading harness passed 134 checks, including six shared-ingredient
 checks. Unity compiled and rendered the real workstation, finite flour/wash/crumbs,
 cut inheritance and golden fried chicken. Actual generic beaten egg transferred
 54g into the wash tray and retained 6g shell waste; a raw chicken breast received
 9.5625g flour, 16.3125g wash and 19.125g crumb, then cut and fried to 83.53°C core
 and 0.603 crust. Reset restored fresh trays and sources. Actual service regression
 retained 100/0/100.
+
+## Physical prep revision (Issue #2)
+
+166/166 deterministic breading assertions and 46/46 mixing assertions passed
+on the revised model. Added tests for opposite faces, alternating double
+layers, no third layer, clean new cut faces and exact constituent conservation
+for batter. Native contact/visual tests are separate from model assertions.

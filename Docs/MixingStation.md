@@ -37,6 +37,11 @@ or put on the stand mixer base. Empty space beside the bowl is necessary when se
   prevents the airy result; creaminess grows in the bowl model.
 - Dough: 100g flour + 62g water, knead. Milk can hydrate flour; a wet or dry ratio
   does not count as developed dough.
+- Batter: 100g flour + 120g water (acceptable water/flour ratio .95–2.1).
+  Whisk M or use the mixer until the bowl says Batter. Place the bowl on an
+  open counter; release raw food over the bowl, pick up and F flip/release again
+  to coat each actual side. Only accepted batter flour and water are withdrawn.
+  Unlike dough or sauces, batter is not portioned with P.
 - Mayo: 18g yolk + 6g lemon; dock, N, then meter 60g oil slowly, pausing between
   small additions. Too much loose fat without incorporation splits it.
 - Hollandaise: 18g yolk + 6g lemon + 40g butter in small pieces. Whisk over warm
@@ -49,8 +54,8 @@ or put on the stand mixer base. Empty space beside the bowl is necessary when se
 ## Scope
 This is a finite-ingredient mixer and hand whisk, not a full computational liquid
 simulation. It does not yet include a separate blade blender/purée model, baking/
-oven, returning plated portions into other vessels, surface coating from a
-finished sauce, or new recipe scoring requirements. Raw dough and raw meringue
+oven, returning plated portions into other vessels, surface coating from other
+finished sauces, or new recipe scoring requirements. Plain batter supports physical coating. Raw dough and raw meringue
 remain non-edible for present orders. Recipe candidates are approximate gameplay
 thresholds; visual portions are simple procedural food meshes, not finished art.
 

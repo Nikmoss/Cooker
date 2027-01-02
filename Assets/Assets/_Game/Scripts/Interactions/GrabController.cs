@@ -8,6 +8,9 @@ public class GrabController : MonoBehaviour
     [SerializeField] float lift = 0.2f;
     [SerializeField] float rotateSpeed = 0.4f;
     [SerializeField] float pointerSpeed = 1f;
+    const float DefaultSensitivity=2.2f, MinSensitivity=.65f, MaxSensitivity=4f;
+    static float sessionSensitivity=DefaultSensitivity;
+    public float CursorSensitivity=>sessionSensitivity;
     [SerializeField, Min(0)] float gatherGap = 0.025f;
 
     Grabbable held;
@@ -15,6 +18,7 @@ public class GrabController : MonoBehaviour
     float dragPlaneY;
     Vector3 pickupOffset;
     bool leftHeld = true, rightHeld = true, qHeld = true, eHeld = true, fHeld = true;
+    bool slowerHeld=true,fasterHeld=true;
     readonly List<(Transform t, Vector3 offset)> followers = new();
     readonly List<(Transform t, Vector3 offset)> ordered = new();
     readonly List<Placement> placements = new();
@@ -56,6 +60,9 @@ public class GrabController : MonoBehaviour
         position = Vector3.zero;
         return false;
     }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetSensitivity()=>sessionSensitivity=DefaultSensitivity;
 
     void Awake()=>dropPhysics=gameObject.AddComponent<FoodDropPhysics>();
 
@@ -120,6 +127,12 @@ public class GrabController : MonoBehaviour
             screenWidth = Mathf.Max(1, Screen.width);
             screenHeight = Mathf.Max(1, Screen.height);
         }
+        // Change only gameplay pointer speed, not knife preview, camera,
+        // physical rotation, or menus. Retain the setting across kitchen resets.
+        bool slower=Edge(keyboard!=null&&(keyboard.minusKey.isPressed||keyboard.numpadMinusKey.isPressed),ref slowerHeld);
+        bool faster=Edge(keyboard!=null&&(keyboard.equalsKey.isPressed||keyboard.numpadPlusKey.isPressed),ref fasterHeld);
+        if(slower)sessionSensitivity=Mathf.Max(MinSensitivity,sessionSensitivity-.25f);
+        if(faster)sessionSensitivity=Mathf.Min(MaxSensitivity,sessionSensitivity+.25f);
         Vector2 delta = mouse.delta.ReadValue();
 
         bool freeRotate = Holding && followers.Count == 0 && mouse.rightButton.isPressed;
@@ -127,7 +140,7 @@ public class GrabController : MonoBehaviour
         {
             // Resolution-independent sensitivity; avoid placing the virtual
             // pointer one pixel outside the usable view.
-            pointer += delta * pointerSpeed * (screenHeight / 1080f);
+            pointer += delta * pointerSpeed * sessionSensitivity * (screenHeight / 1080f);
             pointer.x = Mathf.Clamp(pointer.x, 0, screenWidth - 1);
             pointer.y = Mathf.Clamp(pointer.y, 0, screenHeight - 1);
         }
@@ -171,6 +184,7 @@ public class GrabController : MonoBehaviour
             return;
         }
         point += pickupOffset;
+        point=SnapMixerTarget(point);
         BuildPlan(point);
         MoveHeldAbovePlan(point);
         ShowMarkers();
@@ -361,11 +375,18 @@ public class GrabController : MonoBehaviour
             if (f.t) f.t.position = held.transform.position + f.offset;
     }
 
+    Vector3 SnapMixerTarget(Vector3 point)
+    {
+        if(held&&followers.Count==0&&held.TryGetComponent(out MixBowl bowl)&&
+            StandMixer.TrySnapTarget(bowl,point,out Vector3 target))return target;
+        return point;
+    }
+
     // Programmatic placement uses the same planner as the rendered marker.
     public bool TryPlaceAt(Vector3 point)
     {
         if (!Holding) return false;
-        BuildPlan(point);
+        BuildPlan(SnapMixerTarget(point));
         if (!canDrop) { ShowMarkers(); return false; }
         CommitPlacement();
         return true;
@@ -519,7 +540,7 @@ public class GrabController : MonoBehaviour
         GUI.color = old;
         GUI.Label(new Rect(10, Screen.height - 30, Screen.width-20, 25), Holding
             ? $"Holding {HeldCount} | LMB drop  ·  RMB rotate  ·  Q/E turn  ·  F flip  ·  Wheel height{(CanDrop ? "" : "  |  Move over a support")}"
-            : "LMB pick up  ·  Shift+LMB gather  ·  C cut  ·  R change cut direction");
+            : $"LMB pick up  ·  Shift+LMB gather  ·  C cut  ·  R change cut direction  ·  Cursor {sessionSensitivity:0.00}x (- / +)");
     }
 
     void OnDisable()

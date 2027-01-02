@@ -31,12 +31,37 @@ public sealed class BreadingCoating : MonoBehaviour
         }
     }
 
-    public BreadingPortion Add(BreadingStage stage,BreadingPortion offered)
+    public BreadingPortion Add(BreadingStage stage,BreadingPortion offered,int side)
     {
         if(!CanCoat(GetComponent<FoodState>()))return default;
-        BreadingPortion accepted=model.Accept(stage,offered,transform.lossyScale);
+        BreadingPortion accepted=model.Accept(stage,offered,transform.lossyScale,side);
         if(accepted.Grams>.000001f)Revision++;
         return accepted;
+    }
+
+    public float VisualFlour(int side)=>model.VisualFlour(transform.lossyScale,side);
+    public float VisualWash(int side)=>model.VisualWash(transform.lossyScale,side);
+
+    // Check actual support under the center, not just hover or an input key.
+    // The proxy collider top is the same support used by the drop planner.
+    public static bool TouchesSupport(FoodState food,Collider support)
+    {
+        if(!food||!support||!support.enabled)return false;
+        var body=food.GetComponent<Collider>();
+        var render=food.GetComponent<Renderer>();
+        if(!body||!body.enabled||!render)return false;
+        Bounds bounds=render.bounds;
+        if(Mathf.Abs(bounds.min.y-support.bounds.max.y)>.018f)return false;
+        Vector3 p=new Vector3(bounds.center.x,bounds.min.y+.005f,bounds.center.z);
+        Collider nearest=null;float best=float.PositiveInfinity;
+        foreach(var hit in Physics.RaycastAll(p,Vector3.down,.04f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+        {
+            if(hit.collider==body||hit.collider.transform==food.transform)continue;
+            if(hit.distance<best){nearest=hit.collider;best=hit.distance;}
+        }
+        // If a solver is still resolving tiny penetration at the surface,
+        // wait for genuine support on a subsequent frame.
+        return nearest==support;
     }
 
     public float Coverage(BreadingStage stage,int side)=>model.Coverage(stage,transform.lossyScale,side);

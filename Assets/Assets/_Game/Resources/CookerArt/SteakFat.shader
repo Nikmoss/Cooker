@@ -13,6 +13,8 @@ Shader "Cooker/SteakFatLit"
         _InteriorNormal("Cut muscle normal", 2D) = "bump" {}
         _OilSheen("Retained oil/butter film", Range(0,1)) = 0
         _Breading("Flour, wash, crumbs coverage and egg set", Vector) = (0,0,0,0)
+        _BatterCoverage("Batter coverage", Range(0,1)) = 0
+        _DoubleCoat("Second coating coverage", Range(0,1)) = 0
         _SkinMap("Potato skin", 2D) = "white" {}
         _SkinNormal("Potato skin normal", 2D) = "bump" {}
         _SkinColor("Skin color", Color) = (.78,.57,.34,1)
@@ -80,6 +82,8 @@ Shader "Cooker/SteakFatLit"
                 half _FoodKind, _FaceCut, _FaceIndex, _Browning, _CrustBumpScale, _OilSheen;
                 float4 _BandDepthA, _BandDepthB, _CrustA, _CrustB, _Dimensions;
                 float4 _Breading;
+                float _BatterCoverage;
+                float _DoubleCoat;
             CBUFFER_END
 
             struct Attributes
@@ -370,7 +374,7 @@ Shader "Cooker/SteakFatLit"
                 // Crumb color uses the SAME physical browning b as the food;
                 // hot oil doesn't paint a finished crust just for entering.
                 half coatMask=0,coatSmooth=0;
-                if(max(_Breading.x,max(_Breading.y,_Breading.z))>.0001)
+                if(max(_BatterCoverage,max(_Breading.x,max(_Breading.y,_Breading.z)))>.0001)
                 {
                     float coatNoise=saturate(Noise3(original*float3(25,27,24))*.74+
                         Noise3(original*float3(64,58,67))*.26);
@@ -378,7 +382,9 @@ Shader "Cooker/SteakFatLit"
                     half df=CoatingMask(_Breading.x,coatNoise);
                     half dw=CoatingMask(_Breading.y,coatNoise);
                     half dc=CoatingMask(_Breading.z,coatNoise);
+                    half db=CoatingMask(_BatterCoverage,coatNoise);
                     half3 dustColor=lerp(half3(.60,.54,.43),half3(.91,.86,.72),grit);
+                    dustColor=lerp(dustColor,half3(.97,.92,.79),_DoubleCoat*.18);
                     // Dry white flour, golden wet eggs, then coarse crumbs.
                     color=lerp(color,dustColor,df);
                     half3 washColor=lerp(half3(.72,.49,.18),half3(.88,.77,.50),_Breading.w);
@@ -390,13 +396,17 @@ Shader "Cooker/SteakFatLit"
                     crumbColor=lerp(crumbColor,golden,gold);
                     crumbColor=lerp(crumbColor,half3(.047,.021,.008),burnt);
                     // Flour/wash left without crumbs also darken with real heat.
-                    half paleMask=max(df,dw)*(1.0-dc);
+                    half3 batterColor=lerp(half3(.98,.91,.72),half3(.73,.38,.085),gold);
+                    batterColor=lerp(batterColor,half3(.065,.025,.009),burnt);
+                    color=lerp(color,batterColor*lerp(.94,1.06,grit),db);
+                    half paleMask=max(df,dw)*(1.0-dc)*(1.0-db);
                     color=lerp(color,lerp(half3(.74,.40,.10),half3(.07,.025,.009),burnt),paleMask*gold*.8);
                     color=lerp(color,crumbColor,dc);
-                    half3 crumbNormal=UnpackNormalScale(SAMPLE_TEXTURE2D(_CrustNormal,sampler_CrustNormal,i.uv),.58);
-                    normalTS=normalize(lerp(normalTS,crumbNormal,dc*.72));
-                    coatMask=max(df,max(dw,dc));
+                    half3 crumbNormal=UnpackNormalScale(SAMPLE_TEXTURE2D(_CrustNormal,sampler_CrustNormal,i.uv),.58+_DoubleCoat*.28);
+                    normalTS=normalize(lerp(normalTS,crumbNormal,saturate(dc*.72+_DoubleCoat*max(df,dw)*.16)));
+                    coatMask=max(db,max(df,max(dw,dc)));
                     coatSmooth=lerp(.16,lerp(.68,.29,_Breading.w),dw);
+                    coatSmooth=lerp(coatSmooth,lerp(.63,.25,gold),db);
                     coatSmooth=lerp(coatSmooth,.18+_OilSheen*.12,dc);
                 }
                 half3 bitangent = i.tangentWS.w * cross(i.normalWS,i.tangentWS.xyz);
