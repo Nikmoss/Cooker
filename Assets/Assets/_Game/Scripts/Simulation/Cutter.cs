@@ -170,7 +170,7 @@ public class Cutter : MonoBehaviour
 
     static bool Eligible(FoodState food)
     {
-        if (!food || food.amount <= .001f || !food.data) return false;
+        if (!food || food.amount <= .001f || !food.data || food.GetComponent<EggState>()) return false;
         var col = food.GetComponent<Collider>();
         return col && col.enabled && food.GetComponent<Renderer>();
     }

@@ -14,6 +14,11 @@ public class FoodState : MonoBehaviour
     [HideInInspector] public float initialMeltAmount;
     [HideInInspector] public Vector3 initialMeltScale;
     public IngredientData data;
+    // Opt-in specialized ingredients own thermal integration and edibility.
+    // Ordinary ingredients retain the exact default simulation/serving path.
+    [HideInInspector] public bool customCooking;
+    [HideInInspector] public bool edible = true;
+    [HideInInspector] public bool allowSeasoning = true;
     public float temperature = 20;
     public float core = 20;
     public float[] surface = new float[6];
@@ -104,13 +109,15 @@ public class FoodState : MonoBehaviour
     // Το τηγάνι ενημερώνει την θερμοκρασία πριν το LateUpdate.
     public bool TryBeginCooking()
     {
-        if (lastCookingFrame == Time.frameCount) return false;
+        if (customCooking || lastCookingFrame == Time.frameCount) return false;
         lastCookingFrame = Time.frameCount;
         return true;
     }
 
     void LateUpdate()
     {
+        // Custom ingredients write the shared temperatures/doneness themselves.
+        if (customCooking) { RecordDoneness(); return; }
         // Exactly one thermal step per frame: the pan owns contact heating.
         if (lastCookingFrame != Time.frameCount)
         {
@@ -279,6 +286,7 @@ public class FoodState : MonoBehaviour
 
     public void AddSeasoning(SeasoningData s, float amount, int side)
     {
+        if (!allowSeasoning) return;
         var dose = seasonings.Find(d => d.type == s);
         if (dose == null) seasonings.Add(dose = new Dose { type = s });
         dose.sides[side] += amount;

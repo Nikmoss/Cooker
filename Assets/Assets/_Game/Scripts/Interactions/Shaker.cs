@@ -122,6 +122,7 @@ public class Shaker : MonoBehaviour
             if (show) EmitFlight(origin, end, duration, size, angle, variation);
 
             if (!hitSomething || !hit.collider.TryGetComponent(out FoodState food)) continue;
+            if (!food.allowSeasoning) continue;
             Vector3 normal = food.transform.InverseTransformDirection(hit.normal);
             int side = 0;
             for (int j = 1; j < FoodState.Sides.Length; j++)
@@ -134,7 +135,7 @@ public class Shaker : MonoBehaviour
             food.AddSeasoning(seasoning, perRay * compensation, side);
             // Preserve the original gameplay RNG call pattern; only the
             // visual sampling threshold changes, never ray dose/compensation.
-            if (show && Random01() < .72f && settledRenderer)
+            if (show && Random01() < .72f && settledRenderer && !food.customCooking)
                 SeasoningVisualState.Record(food, seasoning, side,
                     food.transform.InverseTransformPoint(hit.point), size,
                     angle * Mathf.Rad2Deg, variation, Time.time + duration);

@@ -14,6 +14,16 @@ public class KitchenLiquidSupplies : MonoBehaviour
         CreateBottle(oil, oilPosition);
         CreateBottle(water, waterPosition);
         KitchenPropsArt.Install();
+        // Eggs are finite supplies for this clean station, placed only on
+        // the actual supported right prep counter in this branch.
+        var counter = GameObject.Find("Right prep counter");
+        if (counter && counter.TryGetComponent(out Collider support) && support.enabled)
+        {
+            float top = support.bounds.max.y;
+            for (int i=0;i<4;i++)
+                EggSupply.Spawn(new Vector3(1.11f+i*.105f, top+EggSupply.WholeSize.y*.5f, .60f));
+            EggSupply.SpawnBowl(new Vector3(1.68f, top+EggSupply.BowlSize.y*.5f, .60f));
+        }
     }
 
     void CreateBottle(LiquidData data, Vector3 position)

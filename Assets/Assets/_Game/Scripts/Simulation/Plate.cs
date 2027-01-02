@@ -117,6 +117,7 @@ public class Plate : MonoBehaviour
 
     bool OnPlate(FoodState f)
     {
+        if (f == null || !f.edible) return false;
         return SupportedByPlate(f, new HashSet<FoodState>());
     }
 

@@ -39,6 +39,7 @@ public class GrabController : MonoBehaviour
     public Vector2 Pointer => pointer;
     public bool Holding => held != null;
     public int HeldCount => held == null ? 0 : followers.Count + 1;
+    public bool HoldsSingle(Grabbable item) => item && held == item && followers.Count == 0;
     public int PreviewCount => placements.Count;
     public bool CanDrop => Holding && canDrop;
     public bool InputActive => Cursor.lockState == CursorLockMode.Locked || Application.isBatchMode;
@@ -164,6 +165,7 @@ public class GrabController : MonoBehaviour
     public bool TryPickup(Grabbable item, bool group)
     {
         if (held || !item) return false;
+        if (item.TryGetComponent(out EggState egg) && !egg.CanPickup) return false;
         Collider col = item.GetComponent<Collider>();
         Renderer rend = item.GetComponent<Renderer>();
         if (!col || !col.enabled || !rend) return false;
@@ -199,7 +201,7 @@ public class GrabController : MonoBehaviour
 
     void Gather(Grabbable leader)
     {
-        if (!leader.TryGetComponent(out FoodState first)) return;
+        if (!leader.TryGetComponent(out FoodState first) || first.GetComponent<EggState>()) return;
         var queue = new Queue<FoodState>();
         queue.Enqueue(first);
         while (queue.Count > 0)
@@ -208,7 +210,7 @@ public class GrabController : MonoBehaviour
             b.Expand(gatherGap * 2f);
             foreach (var other in FoodState.All)
             {
-                if (!other || other.data != first.data) continue;
+                if (!other || other.data != first.data || other.GetComponent<EggState>()) continue;
                 var col = other.GetComponent<Collider>();
                 var rend = other.GetComponent<Renderer>();
                 if (!col || !col.enabled || !rend || !b.Intersects(rend.bounds)) continue;
@@ -345,6 +347,45 @@ public class GrabController : MonoBehaviour
         BuildPlan(point);
         if (!canDrop) { ShowMarkers(); return false; }
         CommitPlacement();
+        return true;
+    }
+
+    // A held ingredient may become a different shape without creating an
+    // invalid drop. Check the same placement planner at its proposed shape,
+    // commit only if its specialized support validation agrees, otherwise
+    // restore the exact held transform and preserve ownership.
+    public bool TryDropResizedHeld(Grabbable item, Vector3 target, Vector3 scale,
+                                   Quaternion rotation, System.Func<Vector3,bool> validate)
+    {
+        if (!HoldsSingle(item) || validate==null) return false;
+        Transform t=item.transform;
+        Vector3 previousScale=t.localScale;
+        Quaternion previousRotation=t.rotation;
+        Vector3 previousPosition=t.position;
+        t.localScale=scale;
+        t.rotation=rotation;
+        BuildPlan(target);
+        if (!canDrop || placements.Count!=1 || !validate(placements[0].position))
+        {
+            t.localScale=previousScale;
+            t.SetPositionAndRotation(previousPosition,previousRotation);
+            placements.Clear(); ordered.Clear(); canDrop=false;
+            HideMarkers();
+            Physics.SyncTransforms();
+            return false;
+        }
+        CommitPlacement();
+        return true;
+    }
+
+    // Used only when another validated gameplay container accepts ownership
+    // of the held ingredient's mass. No hidden enabled collider remains.
+    public bool TryConsumeHeldSingle(Grabbable item)
+    {
+        if (!HoldsSingle(item)) return false;
+        held=null;
+        followers.Clear(); ordered.Clear(); placements.Clear();
+        canDrop=false; HideMarkers();
         return true;
     }
 
