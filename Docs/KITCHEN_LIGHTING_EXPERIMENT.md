@@ -1,0 +1,9 @@
+# Optional kitchen lighting experiment (Issue #11)
+
+Optional branch on the native-validated steak integration. The stable steak review build remains the recommended default until player feedback on lighting. The actual generated data is committed (not a promise to bake later).
+
+- Unity 6000.3.19f1 mixed indirect window key, real-time soft shadows, 28 texels/metre Progressive CPU preview. Four UV2 clones, 137 eligible fixed renderers, 8 exclusions (runtime-replaced linen and flame art). Counter geometry/collider bounds, physics, input, and scoring unchanged.
+- 135 traditional light probes, one directional lightmap, two local static 128-pixel HDR reflection probes; no runtime cube captures. Actual separate editor reopen confirmed persisted LightingData and probes.
+- Bake completed in 29.7 seconds. A/B at identical camera and real food state: reducing two fill lights to .22/.14 darkened the rear wall (tile ROI luma 123.81 baseline to 110.43). Restoring real-time fills to .36/.24 kept baked contact depth while increasing tile luminance to 122.30 and raw scene luminance to 131.72 vs baseline 129.63. Gold/oil/burnt states remained distinct. Some grout banding is still slightly heavy; optional branch, not automatic default or final art.
+- Actual initial baked runtime 66/66 focused checks with zero shader/runtime errors/warnings; adjusted fill comparison 5/5, separate persisted scene reopen. CPU hidden batch timings are not player FPS; GPU timings unavailable. Four-piece direct mesh refresh about 14.5ms versus 14.2ms baseline in hidden batch, not a steady frame rate.
+- `KitchenLightingExperiment.Bake` is opt-in editor-only tooling for a separate checkout. The final fill values are real-time, so restoring them after the bake does not require baking indirect data again. Do not execute auto-bakes on normal scene loading.
