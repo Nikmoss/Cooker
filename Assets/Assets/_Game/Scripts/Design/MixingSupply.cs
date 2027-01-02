@@ -111,7 +111,7 @@ public static class MixingSupply
         }
         center=Vector3.zero;return false;
     }
-    public static bool TrySupportedCenter(Vector3 desired,Vector3 size,bool allowPlate,out Vector3 center)
+    public static bool TrySupportedCenter(Vector3 desired,Vector3 size,bool allowPlate,out Vector3 center,Collider requiredSupport=null)
     {
         center=desired;
         Collider support=null;float height=0;
@@ -125,7 +125,7 @@ public static class MixingSupply
                     QueryTriggerInteraction.Ignore))return false;
             if(hit.collider.GetComponentInParent<Grabbable>()||hit.collider.GetComponentInParent<Pan>()||
                hit.collider.GetComponentInParent<StandMixer>()||!allowPlate&&hit.collider.GetComponentInParent<Plate>())return false;
-            if(i==0){support=hit.collider;height=hit.point.y;}
+            if(i==0){support=hit.collider;height=hit.point.y;if(requiredSupport&&support!=requiredSupport)return false;}
             else if(support!=hit.collider||Mathf.Abs(height-hit.point.y)>.008f)return false;
         }
         // Avoid placing on ground or an invisible surface far below the bench.

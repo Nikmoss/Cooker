@@ -275,10 +275,12 @@ public class Plate : MonoBehaviour
         return new Vector2(d.x,d.z).magnitude<transform.lossyScale.x*.5f;
     }
 
+    public bool SupportsFood(FoodState f)=>SupportedByPlate(f,new HashSet<FoodState>());
+
     bool OnPlate(FoodState f)
     {
         if (f == null || !f.edible) return false;
-        return SupportedByPlate(f, new HashSet<FoodState>());
+        return SupportsFood(f);
     }
 
     bool SupportedByPlate(FoodState f, HashSet<FoodState> visited)
@@ -344,7 +346,10 @@ public class Plate : MonoBehaviour
             }
         }
         bool plated=main.Any(f=>f.DonenessCore>=active.items.First(r=>r.ingredient==f.data).minCore&&OnPlate(f));
-        var hint=Demo.Stage.Hint(new DemoHintState(heated,first,both,chili,sweet,sour,combined,plated));
+        bool saucePlated=Demo.StageIndex==2&&FoodState.All.Any(f=>f&&OnPlate(f)&&
+            f.TryGetComponent(out MixPortionAppearance mix)&&mix.Batch!=null&&
+            mix.Batch[MixIngredient.Sugar]>.001f&&mix.Batch[MixIngredient.Acid]>.001f);
+        var hint=Demo.Stage.Hint(new DemoHintState(heated,first,both,chili,sweet,sour,combined,plated,saucePlated));
         if(Demo.StageIndex<2&&both&&!plated&&main.Count>0)
         {
             var steak=main[0];
@@ -354,7 +359,7 @@ public class Plate : MonoBehaviour
         cachedDemoHint=hint;
         cachedDemoControls=Demo.StageIndex==0?"LMB grab/drop  ·  H heat  ·  SPACE pour oil  ·  F flip  ·  B baste  ·  Enter serve":
             Demo.StageIndex==1?"SPACE season  ·  H heat  ·  F flip  ·  T taste plated food  ·  Enter serve":
-            "C cut  ·  R direction  ·  K fry  ·  SPACE pour  ·  M mix  ·  G scoop  ·  P portion  ·  T taste  ·  Enter serve";
+            "C cut · R direction · K fry · M mix · G scoop · SPACE pour / plate · P portion · T taste";
     }
 
     void DrawDemoCoach()

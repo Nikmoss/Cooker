@@ -17,7 +17,7 @@ public sealed class VesselCup:MonoBehaviour
     Mesh bowlMesh;
     MixJarStreamVisual flow;
     MixIngredient flowIngredient;
-    bool pHeld=true;
+    bool pHeld=true,spaceHeld=true;
     string notice="";
     float noticeUntil;
     public bool Held=>body&&!body.enabled&&grab&&grab.HoldsSingle(GetComponent<Grabbable>());
@@ -60,6 +60,8 @@ public sealed class VesselCup:MonoBehaviour
         var keys=Keyboard.current;
         bool p=keys!=null&&keys.pKey.isPressed;
         bool portion=p&&!pHeld;pHeld=p;
+        bool space=keys!=null&&keys.spaceKey.isPressed;
+        bool spaceEdge=space&&!spaceHeld;spaceHeld=space;
         bool poured=false;
         if(Held&&grab.InputActive&&keys!=null)
         {
@@ -70,7 +72,7 @@ public sealed class VesselCup:MonoBehaviour
                 if(mass>0)Tell($"Scooping from {target.Name}");
                 else Tell(Batch.Room<=.001f?"Scoop full":"No reachable contents");
             }
-            else if(keys.spaceKey.isPressed&&target!=null)
+            else if(space&&target!=null)
             {
                 int solids=grab.PourVesselCargo(target);
                 if(solids>0)Tell($"Transferred {solids} piece(s) into {target.Name}");
@@ -89,6 +91,18 @@ public sealed class VesselCup:MonoBehaviour
                     Tell($"Pouring into {target.Name}");
                 }
                 else if(solids==0)Tell("Destination full or blocked");
+            }
+            else if(spaceEdge)
+            {
+                // A blocked vessel stays blocked; never send its contents
+                // through that vessel into a lower plate.
+                if(VesselTransfer.Find(transform.position,this,false)!=null)Tell("Destination blocked");
+                else
+                {
+                    var served=VesselTransfer.PortionOnPlate(Batch,transform.position,out bool aimed);
+                    if(served){Tell($"{served.amount:0}g served on plate");KitchenSfx.PlayAt(KitchenSound.WetDip,served.transform.position,.22f);}
+                    else Tell(Batch.Mass<=.001f?"Scoop empty":aimed?"Plate blocked or full • contents kept":"Aim over a vessel or plate");
+                }
             }
             if(portion)
             {
@@ -119,10 +133,11 @@ public sealed class VesselCup:MonoBehaviour
                 GUI.Box(new Rect(p.x-64,Screen.height-p.y,128,22),$"SCOOP {Batch.Mass:0}g");
             return;
         }
-        GUI.Box(new Rect(10,Screen.height-112,480,53),"");
-        GUI.Label(new Rect(18,Screen.height-110,468,22),$"Scoop • {Batch.Mass:0}/{Capacity}g • {VesselTransfer.Describe(Batch)} • {Batch.Temperature:0}°C");
-        GUI.Label(new Rect(18,Screen.height-88,468,22),Time.time<noticeUntil?notice:
-            "Hold G above vessel to collect • SPACE pour • P portion");
+        float y=Screen.height-(CookerGameFlow.Demo!=null?174:112);
+        GUI.Box(new Rect(10,y,480,53),"");
+        GUI.Label(new Rect(18,y+2,468,22),$"Scoop • {Batch.Mass:0}/{Capacity}g • {VesselTransfer.Describe(Batch)} • {Batch.Temperature:0}°C");
+        GUI.Label(new Rect(18,y+24,468,22),Time.time<noticeUntil?notice:
+            "Hold G collect • Tap SPACE over plate • P portion");
     }
     void OnDestroy(){if(material)Destroy(material);if(steel)Destroy(steel);if(bowlMesh)Destroy(bowlMesh);}
 }

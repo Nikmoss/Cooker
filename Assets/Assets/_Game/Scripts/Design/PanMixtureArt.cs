@@ -11,10 +11,13 @@ public sealed class PanMixtureArt : MonoBehaviour
     readonly List<Vector3> vertices=new(1+Segments*3);
     readonly List<Vector2> uv=new(1+Segments*3);
     readonly List<int> indices=new(Segments*15);
+    readonly List<Color> grainColors=new(PanSeasoningVisualPolicy.MaxGrains*PanSeasoningVisualPolicy.VerticesPerGrain);
     Mesh mesh;
-    Material material;
+    Material material,grainMaterial;
     MeshRenderer surfaceRenderer;
     float refreshAt;
+    public bool ShowingDrySeasoning {get;private set;}
+    public int VisibleSeasoningGrains {get;private set;}
 
     void Awake()
     {
@@ -68,6 +71,13 @@ public sealed class PanMixtureArt : MonoBehaviour
         if(!mesh||!pan||batch==null||batch.Mass<=.001f)return;
         if(!force&&Time.unscaledTime<refreshAt)return;
         refreshAt=Time.unscaledTime+.08f;
+        if(PanSeasoningVisualPolicy.IsDryOnly(batch))
+        {
+            RefreshGrains(pan,batch,center,radius);
+            return;
+        }
+        ShowingDrySeasoning=false;VisibleSeasoningGrains=0;
+        surfaceRenderer.sharedMaterial=material;
         float set=Mathf.Clamp01(batch.CookProgress),brown=Mathf.Clamp01(batch.CookBrowning*.75f);
         Color color=Color.Lerp(ColorOf(batch,false),ColorOf(batch,true),set);
         color=Color.Lerp(color,new Color(.43f,.23f,.075f),brown);
@@ -117,7 +127,86 @@ public sealed class PanMixtureArt : MonoBehaviour
             indices.Add(a);indices.Add(b);indices.Add(a+Segments);
             indices.Add(b);indices.Add(b+Segments);indices.Add(a+Segments);
         }
-        mesh.Clear();mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(indices,0,false);
+        mesh.Clear(false);mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(indices,0,false);
+        mesh.RecalculateNormals();mesh.RecalculateBounds();
+    }
+
+    static float Sample(int index,int channel)
+    {
+        uint h=unchecked((uint)(index+1)*0x9E3779B9u+(uint)channel*0x85EBCA6Bu);
+        h^=h>>16;h*=0x7FEB352Du;h^=h>>15;h*=0x846CA68Bu;h^=h>>16;
+        return (h&0xFFFFFFu)/16777216f;
+    }
+
+    static Color GrainColor(MixIngredient kind,float sample)
+    {
+        if(kind==MixIngredient.Salt)
+            return Color.Lerp(new Color(.76f,.72f,.62f),new Color(.97f,.96f,.91f),sample);
+        if(kind==MixIngredient.Pepper)
+            return Color.Lerp(new Color(.12f,.075f,.045f),new Color(.49f,.31f,.16f),sample);
+        return Color.Lerp(new Color(.50f,.055f,.012f),new Color(.94f,.26f,.045f),sample);
+    }
+
+    // A sub-gram dry seasoning region used to render a rounded, glossy disc
+    // with an artificial 2 mm minimum fluid thickness. Replace only this art
+    // with bounded angular, millimetre-scale grains on its native surface.
+    // No collider or extra ingredient is created. Existing aqueous/fat
+    // waves, real bubbles and the authoritative region/scoop remain unchanged.
+    void RefreshGrains(Pan pan,MixBatch batch,Vector2 center,float radius)
+    {
+        if(!grainMaterial)
+        {
+            var template=Resources.Load<Material>("CookerArt/SeasoningGrain");
+            var shader=template?template.shader:Shader.Find("Cooker/SeasoningSurface");
+            grainMaterial=shader?new Material(shader):
+                EggVisual.CreateMaterial("Dry pan seasoning",Color.white,.16f);
+            grainMaterial.name="Dry pan seasoning grains";
+            grainMaterial.SetColor("_BaseColor",Color.white);
+            grainMaterial.SetFloat("_Smoothness",.16f);
+        }
+        surfaceRenderer.sharedMaterial=grainMaterial;
+        vertices.Clear();uv.Clear();indices.Clear();grainColors.Clear();
+        ShowingDrySeasoning=true;
+        VisibleSeasoningGrains=PanSeasoningVisualPolicy.GrainCount(batch);
+        Vector3 scale=pan.transform.lossyScale;
+        float sx=Mathf.Max(.001f,Mathf.Abs(scale.x)),sy=Mathf.Max(.001f,Mathf.Abs(scale.y)),
+            sz=Mathf.Max(.001f,Mathf.Abs(scale.z));
+        for(int i=0;i<VisibleSeasoningGrains;i++)
+        {
+            MixIngredient kind=PanSeasoningVisualPolicy.GrainKind(batch,i);
+            float a=Sample(i,0)*2f*Mathf.PI,radial=Mathf.Sqrt(Sample(i,1))*radius*.88f;
+            Vector2 point=center+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*radial;
+            // Keep each grain just inside the real rim, not the white wall.
+            if(point.magnitude>.465f)point=point.normalized*.465f;
+            float depth=Mathf.Min(pan.maxLiquidLevel,pan.LocalWaterDepth(point.x,point.y)+pan.LocalFatDepth(point.x,point.y));
+            // The liquid art has a small ambient surface wave. A tiny lift
+            // avoids fighting its coplanar faces; a real splash may still
+            // briefly cover the grains rather than producing fake foam.
+            float floor=1f+(depth+.00042f)/sy;
+            float worldRadius=PanSeasoningVisualPolicy.RadiusMeters(Sample(i,2))*
+                (kind==MixIngredient.Salt?1f:.82f);
+            float height=PanSeasoningVisualPolicy.HeightMeters(Sample(i,3))*
+                (kind==MixIngredient.Chili?.7f:1f);
+            float turn=Sample(i,4)*2f*Mathf.PI;
+            Color color=GrainColor(kind,Sample(i,5));
+            Vector3 Corner(int corner)
+            {
+                float angle=turn+corner*Mathf.PI*.5f;
+                float r=worldRadius*Mathf.Lerp(.70f,1f,Sample(i,6+corner));
+                return new Vector3(point.x+Mathf.Cos(angle)*r/sx,floor,
+                                   point.y+Mathf.Sin(angle)*r/sz);
+            }
+            Vector3 peak=new Vector3(point.x,floor+height/sy,point.y);
+            // Four faceted triangles, duplicates retain angular normals.
+            for(int j=0;j<4;j++)
+            {
+                int first=vertices.Count;
+                vertices.Add(Corner(j));vertices.Add(peak);vertices.Add(Corner((j+1)%4));
+                grainColors.Add(color);grainColors.Add(color);grainColors.Add(color);
+                indices.Add(first);indices.Add(first+1);indices.Add(first+2);
+            }
+        }
+        mesh.Clear(false);mesh.SetVertices(vertices);mesh.SetColors(grainColors);mesh.SetTriangles(indices,0,false);
         mesh.RecalculateNormals();mesh.RecalculateBounds();
     }
 
@@ -125,5 +214,6 @@ public sealed class PanMixtureArt : MonoBehaviour
     {
         if(mesh)Destroy(mesh);
         if(material)Destroy(material);
+        if(grainMaterial)Destroy(grainMaterial);
     }
 }

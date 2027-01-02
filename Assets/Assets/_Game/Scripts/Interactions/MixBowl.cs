@@ -216,7 +216,16 @@ public sealed class MixBowl : MonoBehaviour
         if(target==null)
         {
             if(stream)stream.Hide();
-            if(edge)Tell("Aim above an open vessel");
+            if(edge)
+            {
+                if(VesselTransfer.Find(transform.position,this,false)!=null)Tell("Destination blocked");
+                else
+                {
+                    var served=VesselTransfer.PortionOnPlate(Batch,transform.position,out bool aimed);
+                    if(served){Tell($"{served.amount:0}g served on plate");KitchenSfx.PlayAt(KitchenSound.WetDip,served.transform.position,.22f);}
+                    else Tell(Batch.Mass<=.001f?"Bowl empty":aimed?"Plate blocked or full • contents kept":"Aim above an open vessel or plate");
+                }
+            }
             return;
         }
         int solids=grab.PourVesselCargo(target);
@@ -285,16 +294,17 @@ public sealed class MixBowl : MonoBehaviour
         if(!Focused()&&!AimingAtBatter()&&Time.time>=batterNoticeUntil)return;
         string status=Batch.Result==MixResult.Unmixed&&Batch.Candidate!=MixResult.Unmixed?
             $"{Batch.Candidate} {Batch.Progress*100:0}%":VesselTransfer.Describe(Batch);
-        GUI.Box(new Rect(10,Screen.height-150,520,86),"");
-        GUI.Label(new Rect(18,Screen.height-147,508,22),
+        float y=Screen.height-(CookerGameFlow.Demo!=null?206:150);
+        GUI.Box(new Rect(10,y,520,86),"");
+        GUI.Label(new Rect(18,y+3,508,22),
             $"Mixture • {Batch.Mass:0}/{MixBatch.Capacity:0}g • {Batch.Temperature:0}°C • {status} {_CargoLabel()}");
         string contents="";
         foreach(MixIngredient c in System.Enum.GetValues(typeof(MixIngredient)))
             if(Batch[c]>.01f)contents+=$"{c} {Batch[c]:0}g  ";
-        GUI.Label(new Rect(18,Screen.height-125,508,25),contents);
-        GUI.Label(new Rect(18,Screen.height-101,508,26),Time.time<noticeUntil?notice:
-            Batch.Result==MixResult.BeatenEgg?"SPACE into any open vessel • P portion":Batch.Result==MixResult.Batter?"Drop food into batter • F flip • SPACE pour":Batch.Finished?"SPACE pour • P portion • M whisk":
+        GUI.Label(new Rect(18,y+25,508,25),contents);
+        GUI.Label(new Rect(18,y+49,508,26),Time.time<noticeUntil?notice:
+            Batch.Result==MixResult.BeatenEgg?"SPACE into any open vessel • P portion":Batch.Result==MixResult.Batter?"Drop food into batter • F flip • SPACE pour":Batch.Finished?"SPACE pour / plate • P portion • M whisk":
             Batch[MixIngredient.Flour]>.01f?"Dough: 60g water / 100g flour • Batter: 120g / 100g • M":
-            "SPACE pour • P portion • X crack / SHIFT white / CTRL yolk • M whisk");
+            "SPACE pour / plate • P portion • M whisk • X crack");
     }
 }
