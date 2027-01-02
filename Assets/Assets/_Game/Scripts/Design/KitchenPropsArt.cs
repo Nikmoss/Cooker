@@ -180,6 +180,22 @@ public static class KitchenPropsArt
             {
                 m.SetTexture("_InteriorMap", Resources.Load<Texture2D>(TexturePath + "MeatInteriorMap"));
                 m.SetTexture("_InteriorNormal", Resources.Load<Texture2D>(TexturePath + "MeatInteriorNormal"));
+                // Steak-only sear map; keep the shared MeatCrustNormal used by
+                // poultry/fish and the existing coating shader path untouched.
+                // A/B toggle is on the material, not the physical food state.
+                if (m.HasProperty("_SteakSearedDetailEnabled"))
+                {
+                    var searMap = Resources.Load<Texture2D>(TexturePath + "SteakSearedDetailMap");
+                    var searNormal = Resources.Load<Texture2D>(TexturePath + "SteakSearedDetailNormal");
+                    bool available = searMap != null && searNormal != null;
+                    if (available)
+                    {
+                        m.SetTexture("_SteakSearedDetailMap", searMap);
+                        m.SetTexture("_SteakSearedDetailNormal", searNormal);
+                        m.SetFloat("_SteakSearedNormalScale", .85f);
+                    }
+                    m.SetFloat("_SteakSearedDetailEnabled", available ? 1f : 0f);
+                }
             }
             else if (name == "VegetableFood")
             {
