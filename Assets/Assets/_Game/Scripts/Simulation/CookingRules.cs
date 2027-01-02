@@ -15,7 +15,7 @@ public class HeatRule : ICookingRule
         if(profile!=null)f.InitializePhysical();
         float thick=profile!=null?IngredientPhysicalPolicy.Thickness(s):Mathf.Max(0.02f,Mathf.Min(s.x,s.y,s.z));
 
-        float totalTemp = 0f,weightedTemp=0f,totalArea=profile!=null?IngredientPhysicalPolicy.TotalArea(s):0f;
+        float totalTemp = 0f,weightedTemp=0f,totalArea=profile!=null?1f-f.ProfileCoreHeatFraction:0f;
         float coreLimit = float.PositiveInfinity;
         int submergedFaces = 0;
 
@@ -54,7 +54,7 @@ public class HeatRule : ICookingRule
             }
 
             totalTemp += f.surfaceTemp[i];
-            if(profile!=null)weightedTemp+=f.surfaceTemp[i]*IngredientPhysicalPolicy.Area(s,i);
+            if(profile!=null)weightedTemp+=f.surfaceTemp[i]*f.ProfileFaceHeatFraction(i);
         }
 
         f.temperature = totalTemp / 6f;
@@ -127,8 +127,7 @@ public class EvaporationRule : ICookingRule
         float referenceArea=Mathf.Max(.000001f,IngredientPhysicalPolicy.TotalArea(profile.referenceDimensions));
         float evaporate=0f,release=0f,releaseTemp=0f;int evaporatingFaces=0;
         const float latent=600f; // game-compressed sensible-equivalent heat cost
-        float shellCapacity=f.amount*profile.specificHeat*.25f;
-        float actualArea=Mathf.Max(.000001f,IngredientPhysicalPolicy.TotalArea(size));
+        float totalCapacity=f.amount*profile.specificHeat;
         Vector3 point=Vector3.zero;
         for(int i=0;i<6;i++)
         {
@@ -143,11 +142,14 @@ public class EvaporationRule : ICookingRule
                 float exposure=IngredientPhysicalPolicy.Exposure(temp,profile.evaporationStartTemperature,profile.evaporationFullTemperature);
                 f.moisture[i]=Mathf.Max(0,f.moisture[i]-profile.surfaceDryingRate*exposure*dt);
                 evaporatingFaces|=1<<i;
-                float faceCapacity=shellCapacity*IngredientPhysicalPolicy.Area(size,i)/actualArea;
+                float faceCapacity=totalCapacity*f.ProfileFaceHeatFraction(i);
                 evaporate+=Mathf.Min(IngredientPhysicalPolicy.WaterEvaporation(profile,temp,area,dt)*IngredientPhysicalPolicy.EvaporationSurfaceFactor(profile,f.moisture[i]),
                     Mathf.Max(0,temp-profile.evaporationStartTemperature)*faceCapacity/latent);
             }
-            if(touching&&profile.waterReleaseGramsPerSecond>0)
+            // Bulk water release models sauté exudate, not boiling-away
+            // submerged tissue into its surrounding water bath. Phase 2
+            // may separately transfer real soluble flavor into wet carrier.
+            if(touching&&!wet&&profile.waterReleaseGramsPerSecond>0)
             {
                 float grams=IngredientPhysicalPolicy.WaterRelease(profile,temp,area,dt);
                 release+=grams;releaseTemp+=temp*grams;
@@ -175,7 +177,7 @@ public class EvaporationRule : ICookingRule
             for(int i=0;i<6;i++)
             {
                 // Use pre-loss geometry and the same exact pre-loss exposure.
-                float faceCapacity=shellCapacity*IngredientPhysicalPolicy.Area(size,i)/actualArea;
+                float faceCapacity=totalCapacity*f.ProfileFaceHeatFraction(i);
                 if((evaporatingFaces&(1<<i))!=0&&f.surfaceTemp[i]>profile.evaporationStartTemperature&&faceCapacity>.000001f)
                 {
                     float offer=Mathf.Min(IngredientPhysicalPolicy.WaterEvaporation(profile,f.surfaceTemp[i],
@@ -391,8 +393,7 @@ public class MeltRule : ICookingRule
         // A full vessel only accepts the actual available capacity.
         float accepted = p.AddMeltedIngredient(melted, f.data, f.temperature, f.transform.position);
         if (accepted <= 0f) return;
-        f.RemoveProfileMelted(accepted);
-        f.amount -= accepted;
+        if(f.PhysicalProfile!=null)f.RemoveProfileMelted(accepted);else f.amount-=accepted;
 
         Renderer r = f.GetComponent<Renderer>();
 

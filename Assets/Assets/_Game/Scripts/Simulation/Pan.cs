@@ -100,7 +100,12 @@ public class Pan : MonoBehaviour
     // a stockpot; its water phase is still capped and paid by latent heat.
     float profiledExudedWater;
     public float ProfileExudedWater=>profiledExudedWater;
-    bool ShallowProfileExudate=>HasWater&&!HasFat&&WaterDepth<.003f&&profiledExudedWater>=waterAmount-.001f;
+    bool ShallowProfileWater=>HasWater&&WaterDepth<.003f&&profiledExudedWater>=waterAmount-.001f;
+    bool ShallowProfileExudate=>ShallowProfileWater&&!HasFat;
+    // A trace of self-released water cannot support a solid above metal. The
+    // real visible water remains in the field and still heats/evaporates;
+    // the physically contacting lower face is not a fully immersed face.
+    public const float SearableLocalExudateDepth=.008f;
     private Vector3 reactionPosition;
     // Two independent conserved local-depth fields. Global grams/depth still
     // define capacity and total heat mass.
@@ -645,7 +650,12 @@ public class Pan : MonoBehaviour
         // Water forms the lower phase; oil and melted butter form the upper fat phase.
         Vector3 local=transform.InverseTransformPoint(point);
         float water=LocalWaterDepth(local.x,local.z),fat=LocalFatDepth(local.x,local.z);
-        if(water>VisibleFilmDepth && point.y<=Bottom+water)return waterLiquid;
+        if(water>VisibleFilmDepth && point.y<=Bottom+water)
+        {
+            if(ShallowProfileWater&&water<SearableLocalExudateDepth&&side==food.DownSide()&&OnBottom(food))
+                return fat>VisibleFilmDepth?DominantFat:null;
+            return waterLiquid;
+        }
         return fat>VisibleFilmDepth?DominantFat:water>VisibleFilmDepth?waterLiquid:null;
     }
 

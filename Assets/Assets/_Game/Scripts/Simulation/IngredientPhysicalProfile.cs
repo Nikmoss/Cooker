@@ -114,7 +114,7 @@ public static class IngredientPhysicalPolicy
     // Once the exterior dries, interior moisture diffuses more slowly;
     // a wet center no longer indefinitely suppresses browning and burn.
     public static float EvaporationSurfaceFactor(IngredientPhysicalProfile p,float moisture)
-        =>.18f+.82f*Unit(moisture/Math.Max(.05f,p.initialSurfaceMoisture));
+        =>.025f+.975f*Unit(moisture/Math.Max(.05f,p.initialSurfaceMoisture));
     public static float WaterEvaporation(IngredientPhysicalProfile p,float temperature,float faceAreaRatio,float dt)
         =>Math.Max(0,p.evaporationGramsPerSecond)*Math.Max(0,faceAreaRatio)*
             Exposure(temperature,p.evaporationStartTemperature,p.evaporationFullTemperature)*Math.Max(0,dt);
