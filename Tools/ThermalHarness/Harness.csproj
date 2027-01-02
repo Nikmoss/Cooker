@@ -5,6 +5,8 @@
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/CookingRules.cs" Link="Game/CookingRules.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/FoodState.cs" Link="Game/FoodState.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/Pan.cs" Link="Game/Pan.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/PanFlavorState.cs" Link="Game/PanFlavorState.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/FoodInfusion.cs" Link="Game/FoodInfusion.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/NativeLiquidThermalState.cs" Link="Game/NativeLiquidThermalState.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/IngredientData.cs" Link="Game/IngredientData.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/IngredientPhysicalProfile.cs" Link="Game/IngredientPhysicalProfile.cs" />
@@ -20,5 +22,7 @@
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteFlavorCoefficients.cs" Link="Game/TasteFlavorCoefficients.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteSeasoningLedger.cs" Link="Game/TasteSeasoningLedger.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteCookingLedger.cs" Link="Game/TasteCookingLedger.cs" />
+
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/FlavorLedger.cs" Link="FlavorLedger.cs" />
   </ItemGroup>
 </Project>

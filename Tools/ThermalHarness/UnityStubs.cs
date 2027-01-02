@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 namespace UnityEngine {
+    public class DisallowMultipleComponent:Attribute{}
+    public class RequireComponent:Attribute{public RequireComponent(Type t){}}
     public class HeaderAttribute:Attribute{public HeaderAttribute(string s){}}
     public class MinAttribute:Attribute{public MinAttribute(float f){}}
     public class RangeAttribute:Attribute{public RangeAttribute(float a,float b){}}
@@ -27,11 +29,12 @@ namespace UnityEngine {
         public readonly Transform transform=new();
         public GameObject(){transform.gameObject=this;}
         public bool activeSelf=true; public void SetActive(bool active){activeSelf=active;}
+        public T AddComponent<T>() where T:Component,new()=>Add(new T());
         public T Add<T>(T c) where T:Component {c.gameObject=this; Components.Add(c);return c;}
         public T GetComponent<T>() where T:Component=>Components.OfType<T>().FirstOrDefault();
         public static GameObject CreatePrimitive(PrimitiveType p){var g=new GameObject();g.Add(new Renderer());g.Add(new Collider());return g;}
     }
-    public class Component:Object {public GameObject gameObject;public Transform transform=>gameObject.transform;public T GetComponent<T>() where T:Component=>gameObject.GetComponent<T>();}
+    public class Component:Object {public GameObject gameObject;public Transform transform=>gameObject.transform;public T GetComponent<T>() where T:Component=>gameObject.GetComponent<T>(); public bool TryGetComponent<T>(out T found) where T:Component{found=GetComponent<T>();return found!=null;}}
     public class MonoBehaviour:Component{}
     public class Transform:Object {
         public GameObject gameObject; public T GetComponent<T>() where T:Component=>gameObject.GetComponent<T>();
@@ -63,7 +66,7 @@ namespace UnityEngine {
     public class Collider:Component{public bool enabled=true; public Bounds bounds=>new(transform.position,transform.worldSize);}
     public class Renderer:Component{public Bounds bounds=>new(transform.position,transform.worldSize);public Material sharedMaterial;public void SetPropertyBlock(MaterialPropertyBlock block){}}
     public class Material:Object{public bool HasProperty(string name)=>true;public Color GetColor(string name)=>Color.white;}
-    public class MaterialPropertyBlock{public void SetColor(string name,Color color){}}
+    public class MaterialPropertyBlock{public void SetColor(string name,Color color){} public void SetFloat(string name,float value){}}
     public struct Color{public float a; public Color(float r,float g,float b,float a=1){this.a=a;}public static Color white=>new(1,1,1);public static Color Lerp(Color a,Color b,float t)=>a;}
     public static class Mathf{
         public static float Min(params float[] values)=>values.Min();public static float Max(float a,float b)=>MathF.Max(a,b);public static float Min(float a,float b)=>MathF.Min(a,b);public static float Abs(float a)=>MathF.Abs(a);public static float Pow(float a,float b)=>MathF.Pow(a,b);public static float Exp(float a)=>MathF.Exp(a);
@@ -91,12 +94,17 @@ public static class PanLiquidArt { public static void Apply(UnityEngine.GameObje
 public static class FryerBasket { public static void Install(object pan) {} }
 
 
+// Mode fixture explicitly switches only the new Free Cooking sauce paths.
+public static class CookerGameFlow {public static bool IsFreeCooking {get;set;}}
 // Native PanMixture geometry is exercised in actual Unity, not this thermal-only fixture.
 #if COOKER_THERMAL_PAN_STUB
-public class PanMixture : UnityEngine.Object
+public class PanMixture : UnityEngine.Component
 {
     Pan pan;
     public static PanMixture FindOrAdd(Pan target)=>new PanMixture{pan=target};
+    public bool TryTemperatureAt(UnityEngine.Vector3 point,out float temperature){temperature=pan.temperature;return false;}
+    public bool HasAqueousCarrierAt(UnityEngine.Vector3 point)=>false;
+    public bool TryAcceptFlavor(UnityEngine.Vector3 point,string id,TasteLoad load,double basis=0)=>false;
     public float Accept(MixBatch offered,float requested,UnityEngine.Vector3 point)
     {
         if(!pan.CanReceivePour(point))return 0;

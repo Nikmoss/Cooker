@@ -22,7 +22,7 @@ public sealed class SurfaceMixtureCoating : MonoBehaviour
     static float CapacityPerArea(MixBatch batch)
     {
         if(batch==null||batch.Mass<=.001f)return 40f;
-        float solids=batch[MixIngredient.Flour]+batch[MixIngredient.Crumbs]+batch[MixIngredient.Sugar]+
+        float solids=batch[MixIngredient.Flour]+batch[MixIngredient.Crumbs]+batch[MixIngredient.Sugar]+batch[MixIngredient.SolubleSolids]+
             .65f*(batch[MixIngredient.White]+batch[MixIngredient.Yolk]);
         return Mathf.Lerp(40f,190f,Mathf.Clamp01(solids/Mathf.Max(.001f,batch.Mass*.42f)));
     }

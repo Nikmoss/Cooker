@@ -36,5 +36,18 @@ for entry in cat['entries']:
   check(abs(x)+w<cat['counterSize']['x']/2 and abs(z)+h<cat['counterSize']['z']/2,'physical supply lies inside actual worktop')
   check(not any(abs(x-ox)<w+ow and abs(z-oz)<h+oh for ox,oz,ow,oh in footprints),'finite slots have nonoverlapping physical footprints')
   footprints.append((x,z,w,h));count+=1
-check(count==7 and len(ids)==4,'four data-authored types, seven finite physical supplies')
-print(f'Ingredient art assets: {checks}/{checks} checks passed; {len(ids)} unique profiles, {count} supplies.')
+check(count==7 and len(ids)==4,'four data-authored types, seven finite solid supplies')
+blends=0
+for entry in cat.get('blends',[]):
+ blend=guids.get(entry['blend']['guid']);check(blend is not None and blend.exists(),'data-authored liquid blend resolves')
+ d=yaml_asset(blend);parts=d['constituents'];check(d['stableId'] and d['supplyGrams']>0 and d['gramsPerSecond']>0,'finite liquid blend supply')
+ check(abs(sum(part['fraction'] for part in parts)-1)<.01 and all(0<=part['ingredient']<=14 and part['fraction']>=0 for part in parts),'valid compositional constituent fractions')
+ check(any(part['ingredient']==14 and part['fraction']>0 for part in parts),'stock has actual nonvolatile soluble mass')
+ for i in range(entry['count']):
+  slot,spacing=entry['firstSlot'],entry['spacing'];x,z=slot['x']+i*spacing['x'],slot['y']+i*spacing['y'];w=h=.075/2
+  check(abs(x)+w<cat['counterSize']['x']/2 and abs(z)+h<cat['counterSize']['z']/2,'finite blend jar lies inside actual worktop')
+  check(not any(abs(x-ox)<w+ow and abs(z-oz)<h+oh for ox,oz,ow,oh in footprints),"blend jar does not overlap produce supply")
+  footprints.append((x,z,w,h));blends+=1
+check(blends==1,'one finite authored stock jar')
+calibration=yaml_asset(ASSETS/'Resources/CookerArt/TasteCalibration.asset');check(any(row['ingredient']==14 and all(v==0 for v in row['coefficients'].values()) for row in calibration['ingredients']),'generic soluble carrier explicit neutral base calibration')
+print(f'Ingredient art assets: {checks}/{checks} checks passed; {len(ids)} unique profiles, {count} solid supplies, {blends} blend supply.')

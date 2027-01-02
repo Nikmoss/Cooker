@@ -1,0 +1,16 @@
+# Phase 1 — data-driven ingredients (#24)
+
+Runtime `de848893bf64f531218d465696789e18e479f412`, tree `232ceceb49f249d6ed7f2d69489f93dbfcffc520`. Draft PR #38 against the tutorial/thermometer baseline. No main/shared merge.
+
+A designer authors optional versioned IngredientData physical fields and a reusable appearance profile (shape/pigment volumes, texture/normal/roughness), then assigns the asset to the Free Cooking supply catalog. Tomato155g, mushroom32g, garlic9g and parsley8g, with 7 finite pieces total and 16 original texture maps. No per-food runtime name/enum/shader branches for these four. Legacy unprofiled food remains on unchanged legacy behavior. Editor validation checks schema, references, unique stable IDs and density estimates. See INGREDIENT_PHYSICAL_PROFILE.md and INGREDIENT_APPEARANCE_CATALOG.md.
+
+Native first candidate exposed excessive wet contact from a trace of exuded water and excessive wet release. Corrected model uses real bottom metal/fat contact only for shallow exclusively profile-origin native exudate, keeps real released fluid mass and evaporation, ordinary/deep water unchanged; fully wet bulk exudate suppressed. Real cut sensible heat capacity, retained water, nonwater and flavor basis partition extensively.
+
+## Exact native Unity validation
+- Seven physically reachable actual data assets, normal view and real LMB pickup/drop/settle, profile mesh has no art collider. Actual C/R cut: tomato155g→four38.75g, mushroom32→four8g; sensible heat and original water/flavor basis retained; actual fresh cut surface has actual parent core temperature. Cluster seasoning source conserves actual doses and actual plated flavor.
+- Actual whole golden/burn windows: tomato43.6/58.4s; mushroom48.1/82.6; garlic20.4/23.4; parsley31.8/38.8. Quartered tomato31.3/36.3s; mushroom32.6/43.3. Wet five-face whole tomato154.55/155g, mushroom31.80/32g after120s, no bulk release/browning; exposed top accounts for tiny evaporation. Fully submerged garlic/parsley retained exactly9/8g, softened, no browning/burn.
+- 370/370 actual physical checks, 53/53 actual golden-face art (real cook/flip, no fake thermal parameters), 245/245 actual Demo (all3 100/100, produce only Free Cooking),104/104 Taste Challenge (two100/100),27/27 legacy Campaign (100/0/100, average67). **799/799** actual native checks, zero runtime errors/warnings. Stylized art distinct raw and cooked, mushroom sliced cap/stem, tomato pink/red tissue; seed chambers and close mesh rim may warrant later artistic polish, not photoreal.
+- Matched actual laptop D3D11 1080p uncapped benchmark 4s warm +16s actual frame intervals each; same skillet200/fryer oil179.5 and steak+20g butter+four fries workload: baseline median idle209.51, active185.32 FPS; Phase1 median idle198.84 (-5.1%), active184.15 (-.63%). 1% lows130.76 idle/75.94 active vs117.78/74.63 baseline; GPU median4.997/5.320ms vs4.394/4.495. Single matched isolated run, not stress guarantee.
+- Pure 96 focused checks across 30/60/120, 20 authored scalar checks, 429 legacy thermal, 63 geometry and 83 authored asset reference/mass/import checks, broader existing model regressions pass.
+
+Phase2 starts from this exact corrected runtime. The data-driven retained flavor-basis and actual profile aromatic release authoring seam are ready for a true carrier transfer, not implicit flavor creation.

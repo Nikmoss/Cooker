@@ -179,7 +179,7 @@ public sealed class MixBowl : MonoBehaviour
                 {
                     bool plainBatter=Batch.Result==MixResult.Batter&&
                         Batch.Mass-Batch[MixIngredient.Flour]-Batch[MixIngredient.Water]<.001f;
-                    if(plainBatter)DipBatter(food);
+                    if(plainBatter&&Batch.ExtraFlavor.IsEmpty)DipBatter(food);
                     else
                     {
                         float accepted=SurfaceMixtureCoating.Apply(food,Batch);
@@ -233,7 +233,7 @@ public sealed class MixBowl : MonoBehaviour
         int solids=grab.PourVesselCargo(target);
         if(solids>0)Tell($"Transferred {solids} piece(s) into {target.Name}");
         if(Batch.Mass<=.001f){if(stream)stream.Hide();return;}
-        if(edge&&Batch.Result==MixResult.BeatenEgg)
+        if(edge&&Batch.Result==MixResult.BeatenEgg&&Batch.ExtraFlavor.IsEmpty)
         {
             if(target.Owner is BreadingTray wash&&wash.Stage==BreadingStage.Wash&&wash.CanUseNativeInventory)
             {
@@ -297,8 +297,9 @@ public sealed class MixBowl : MonoBehaviour
         if(!Focused()&&!AimingAtBatter()&&Time.time>=batterNoticeUntil)return;
         string status=Batch.Result==MixResult.Unmixed&&Batch.Candidate!=MixResult.Unmixed?
             $"{Batch.Candidate} {Batch.Progress*100:0}%":VesselTransfer.Describe(Batch);
-        float y=Screen.height-(CookerGameFlow.Demo!=null?206:150);
-        GUI.Box(new Rect(10,y,520,86),"");
+        bool flavored=!Batch.ExtraFlavor.IsEmpty;
+        float y=Screen.height-(CookerGameFlow.Demo!=null?206:150)-(flavored?22:0);
+        GUI.Box(new Rect(10,y,520,86+(flavored?22:0)),"");
         GUI.Label(new Rect(18,y+3,508,22),
             $"Mixture • {Batch.Mass:0}/{MixBatch.Capacity:0}g • {Batch.Temperature:0}°C • {status} {_CargoLabel()}");
         string contents="";
@@ -309,5 +310,6 @@ public sealed class MixBowl : MonoBehaviour
             Batch.Result==MixResult.BeatenEgg?"SPACE into any open vessel • P portion":Batch.Result==MixResult.Batter?"Drop food into batter • F flip • SPACE pour":Batch.Finished?"SPACE pour / plate • P portion • M whisk":
             Batch[MixIngredient.Flour]>.01f?"Dough: 60g water / 100g flour • Batter: 120g / 100g • M":
             "SPACE pour / plate • P portion • M whisk • X crack");
+        if(flavored)GUI.Label(new Rect(18,y+73,508,22),VesselTransfer.FlavorSummary(Batch));
     }
 }

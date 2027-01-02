@@ -19,13 +19,13 @@ public sealed class SaucePlating : MonoBehaviour
         if(batch.Result==MixResult.Dough||batch.Result==MixResult.Meringue||batch.CookProgress>.75f)return false;
         float wet=batch[MixIngredient.Water]+batch[MixIngredient.Acid]+batch[MixIngredient.Milk]+batch[MixIngredient.Oil]+
             batch[MixIngredient.Butter]+batch[MixIngredient.RenderedFat]+batch[MixIngredient.White]+batch[MixIngredient.Yolk];
-        return wet>=batch.Mass*.28f;
+        return wet>=batch.Mass*(batch.HasSolubleSolids?.12f:.28f);
     }
     public static Style DefaultStyle(MixBatch batch)
     {
         if(batch.Result==MixResult.Mayonnaise||batch.Result==MixResult.Hollandaise||batch.Result==MixResult.Custard||
             batch.Result==MixResult.Batter||batch.Thickening>.25f||batch.CookProgress>.18f||
-            batch[MixIngredient.Sugar]+batch[MixIngredient.Flour]>batch.Mass*.22f)return Style.Dollop;
+            batch.SauceViscosity>.45f||batch[MixIngredient.Sugar]+batch[MixIngredient.Flour]>batch.Mass*.22f)return Style.Dollop;
         return Style.Puddle;
     }
     // The closed normalized meshes integrate to these dimensionless
@@ -337,8 +337,13 @@ public sealed class SaucePlating : MonoBehaviour
         // Extras on a portion have their own physical ledgers. Do not silently
         // discard or duplicate them through this clean-sauce withdrawal path.
         if(food.TasteSeasoning.TotalMass>.0001f||food.GetComponent<BreadingCoating>()||food.GetComponent<SurfaceMixtureCoating>())return 0;
+        float previous=batch.Mass;
         float accepted=batch.TransferTo(target,Mathf.Min(requested,target.Room));
         if(accepted<=0)return 0;
+        // If a real portion acquired extra infused face flavor while held
+        // in a pan, reclaim that same fraction as part of the spoonful.
+        if(food.TryGetComponent(out FoodInfusion infusion))
+            infusion.TakeFractionTo(target.ExtraFlavor,batch.Mass<=.001f?1f:Mathf.Clamp01(accepted/previous));
         if(batch.Mass<=.001f){food.gameObject.SetActive(false);Destroy(food.gameObject);return accepted;}
         food.amount=batch.Mass;
         Vector3 size=StrokeSize(batch,art.Shape,art.StrokeStrength),position=food.transform.position;

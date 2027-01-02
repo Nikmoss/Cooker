@@ -301,6 +301,7 @@ public class Cutter : MonoBehaviour
         SeasoningVisualState.InheritCut(src, copy, a, from, to, cutSide);
         BreadingCoating.InheritCut(src, copy, a, from, to, cutSide);
         SurfaceMixtureCoating.InheritCut(src,copy,a,from,to,cutSide);
+        FoodInfusion.InheritCut(src,copy,a,from,to,cutSide);
         MixPortionAppearance.InheritCut(src,copy,to-from);
 
         copy.InheritFatSlice(src, a, from, to);

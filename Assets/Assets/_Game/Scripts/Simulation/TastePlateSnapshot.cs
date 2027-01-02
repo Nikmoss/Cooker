@@ -78,6 +78,7 @@ public static class TastePlateSnapshot
         var basePortion=BasePortion(food,out bool alreadyCooked);
         var breading=food.GetComponent<BreadingCoating>();
         var generic=food.GetComponent<SurfaceMixtureCoating>();
+        var infusion=food.GetComponent<FoodInfusion>();
         var size=food.transform.lossyScale;
         // Six representative bites split the base food by face area; each
         // physical dose/coating belongs to its actual face only. This yields
@@ -94,6 +95,7 @@ public static class TastePlateSnapshot
             if(breading)bite=bite.Combine(BreadingTaste(breading.Model.Face(side)));
             if(generic&&generic.Face(side)!=null)bite=bite.Combine(TasteMix.Snapshot(generic.Face(side),PerGram));
             bite=bite.Combine(food.TasteSeasoning.TasteAt(side,PerGram));
+            if(infusion&&bite.Grams>0)bite=new TastePortion(bite.Grams,bite.Load+infusion.Face(side).Total);
             if(bite.Grams>0)result.Add(bite);
         }
     }
@@ -129,6 +131,7 @@ public static class TastePlateSnapshot
             var c=generic.Face(side);if(c!=null)batch.Receive(c,c.Mass);
         }
         food.TasteSeasoning.AppendTo(batch,food.temperature);
+        var infusion=food.GetComponent<FoodInfusion>();if(infusion)infusion.AppendTo(batch.ExtraFlavor);
         return batch;
     }
 }

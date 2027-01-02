@@ -22,6 +22,7 @@ public static class PanLiquidFilmPolicy
         // regions again. Plain warm water/lemon do not turn into dough.
         mobility*=1f-Unit(dry/b.Mass*5f);
         mobility*=1f-Unit(b.CookProgress*(eggs+dry+sugar)/b.Mass);
+        mobility*=1f-.9f*b.SauceViscosity;
         return Unit(mobility);
     }
     public static bool IsFilm(MixBatch b)=>Mobility(b)>=.46f;
@@ -34,6 +35,7 @@ public static class PanLiquidFilmPolicy
         float white=b[MixIngredient.White],yolk=b[MixIngredient.Yolk],sugar=b[MixIngredient.Sugar];
         float opacity=(.16f*water+.25f*acid+.98f*milk+.34f*oil+.46f*white+.97f*yolk+.24f*sugar+
             Math.Max(0,total-water-acid-milk-oil-white-yolk-sugar)*.84f)/total;
+        if(b.HasSolubleSolids)opacity=Math.Max(opacity,.38f+.58f*b.SauceViscosity);
         return Unit(opacity+.3f*b.CookProgress*(white+yolk+sugar)/total);
     }
     // Soft optical contact line. Geometry and integrated volume profile
@@ -46,7 +48,7 @@ public static class PanLiquidFilmPolicy
     public static float LitersEquivalent(MixBatch b)
     {
         // Approximate relative occupied milliliters; no model mutation.
-        float ml=0;for(int i=0;i<=(int)MixIngredient.Chili;i++)ml+=b[(MixIngredient)i]*BowlSurfacePolicy.SpecificVolume((MixIngredient)i);
+        float ml=0;for(int i=0;i<MixBatch.IngredientCount;i++)ml+=b[(MixIngredient)i]*BowlSurfacePolicy.SpecificVolume((MixIngredient)i);
         return ml*.001f;
     }
     public static float AdvanceRadius(float current,float target,float mobility,float seconds)

@@ -8,6 +8,7 @@ public sealed class MixJar : MonoBehaviour
     public static readonly List<MixJar> All=new();
     public MixBatch Batch{get;private set;}=new MixBatch(60f);
     MixIngredient originalIngredient;
+    LiquidBlendProfile blendProfile;
     public MixIngredient Ingredient=>Batch.Mass>.001f?Batch.Dominant:originalIngredient;
     public float Remaining=>Batch.Mass;
     public float Temperature=>Batch.Temperature;
@@ -41,11 +42,20 @@ public sealed class MixJar : MonoBehaviour
     {
         originalIngredient=ingredient;original=Mathf.Max(60f,grams);
         Batch=new MixBatch(original);Batch.Add(ingredient,grams,temperature);
+        ConfigureArt(ingredient,ingredient==MixIngredient.Acid?"Lemon juice":ingredient.ToString(),MixingSupply.IngredientColor(ingredient));
+    }
+    public bool ConfigureBlend(LiquidBlendProfile profile)
+    {
+        if(!profile||!profile.TryCreate(out MixBatch batch))return false;
+        blendProfile=profile;Batch=batch;original=batch.MaxCapacity;originalIngredient=batch.Dominant;
+        ConfigureArt(originalIngredient,profile.displayName,profile.containerColor);return true;
+    }
+    void ConfigureArt(MixIngredient ingredient,string label,Color color)
+    {
         GetComponent<Renderer>().enabled=false;
         pivot=new GameObject("Jar pouring artwork").transform; pivot.SetParent(transform,false);
         bool egg=ingredient==MixIngredient.White||ingredient==MixIngredient.Yolk;
-        gameObject.name=ingredient==MixIngredient.Acid?"Lemon juice":ingredient.ToString();
-        Color color=MixingSupply.IngredientColor(ingredient);
+        gameObject.name=label;
         var shell=EggVisual.CreateMaterial(name+" container",egg?new Color(.77f,.83f,.86f):new Color(.79f,.84f,.81f),.42f,egg?.45f:.05f);
         fillMaterial=EggVisual.CreateMaterial(name+" contents",color,.44f);
         MixingSupply.Part(pivot,"Container",PrimitiveType.Cylinder,new Vector3(0,-.08f,0),new Vector3(.94f,.38f,.94f),shell);
@@ -68,7 +78,7 @@ public sealed class MixJar : MonoBehaviour
             var target=VesselTransfer.Find(transform.position,this);
             if(target!=null)
             {
-                float rate=Ingredient==MixIngredient.Acid?8f:Ingredient==MixIngredient.White||Ingredient==MixIngredient.Yolk?30f:35f;
+                float rate=blendProfile?blendProfile.gramsPerSecond:Ingredient==MixIngredient.Acid?8f:Ingredient==MixIngredient.White||Ingredient==MixIngredient.Yolk?30f:35f;
                 nominal=rate*Time.deltaTime;
                 acceptedAppearance=MixJarStreamVisual.Appearance.From(Batch);acceptedIngredient=Ingredient;
                 accepted=VesselTransfer.Pour(Batch,target,nominal,transform.position);
@@ -132,6 +142,7 @@ public sealed class MixJar : MonoBehaviour
             Physics.Raycast(Camera.main.ScreenPointToRay(grab.Pointer),out RaycastHit hit,5f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&hit.collider==body;
         if(!Held&&!focused)return;
-        GUI.Label(new Rect(Screen.width-340,10,330,26),$"{VesselTransfer.Describe(Batch)}: {Remaining:0.0}g | SPACE over vessel");
+        GUI.Label(new Rect(Screen.width-340,10,330,26),$"{(blendProfile?blendProfile.displayName+" / ":"")}{VesselTransfer.Describe(Batch)}: {Remaining:0.0}g | SPACE over vessel");
+        if(!Batch.ExtraFlavor.IsEmpty)GUI.Label(new Rect(Screen.width-340,34,330,24),VesselTransfer.FlavorSummary(Batch));
     }
 }

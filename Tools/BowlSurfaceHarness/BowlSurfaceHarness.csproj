@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
-  <ItemGroup><Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/MixBatch.cs" Link="MixBatch.cs" /><Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/BowlSurfacePolicy.cs" Link="BowlSurfacePolicy.cs" /><Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/PanLiquidFilmPolicy.cs" Link="PanLiquidFilmPolicy.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/MixBatch.cs" Link="MixBatch.cs" /><Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/BowlSurfacePolicy.cs" Link="BowlSurfacePolicy.cs" /><Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/PanLiquidFilmPolicy.cs" Link="PanLiquidFilmPolicy.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteModel.cs" Link="TasteModel.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/FlavorLedger.cs" Link="FlavorLedger.cs" />
+  </ItemGroup>
 </Project>

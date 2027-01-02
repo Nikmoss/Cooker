@@ -6,5 +6,7 @@
     <Compile Include="../../Assets/Assets/_Game/Scripts/Campaign/SpyCampaign.cs" Link="SpyCampaign.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteModel.cs" Link="TasteModel.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/MixBatch.cs" Link="MixBatch.cs" />
+
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/FlavorLedger.cs" Link="FlavorLedger.cs" />
   </ItemGroup>
 </Project>

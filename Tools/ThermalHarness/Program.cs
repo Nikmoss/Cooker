@@ -533,6 +533,143 @@ static class Program {
         }
     }
 
+    static void SaucePanTests()
+    {
+        bool oldMode=CookerGameFlow.IsFreeCooking;
+        var point=new Vector3(0,.15f,0);
+        double Units(TasteLoad load)=>FlavorLedger.Units(load);
+        FlavorLedger Flavor(string id,double richness,double basis=0)
+        {var ledger=new FlavorLedger();ledger.Add(id,new TasteLoad(richness:richness),basis);return ledger;}
+        try
+        {
+            // Gate: baseline campaign/demo still owns all cooking history.
+            CookerGameFlow.IsFreeCooking=false;Init(1f/60f);FoodState.All.Clear();
+            pan=NewPan(null,0f,200);
+            var searData=new IngredientData{water=.6f,protein=.3f,tasteSavoryPotential=.6f};
+            steak=Food(searData,100,new(.09f,.04f,.09f),0);
+            while(t<100&&steak.browning[1]<.5f)Tick(false);
+            Check(steak.browning[1]>=.5f&&pan.FlavorState.FondCount==0,"legacy service path does not export fond");
+            CookerGameFlow.IsFreeCooking=true;Init(1f/60f);FoodState.All.Clear();
+            pan=NewPan(null,0f,200);
+            steak=Food(searData,100,new(.09f,.04f,.09f),0);
+            while(t<100&&steak.browning[1]<.65f)Tick(false);
+            var fond=pan.FlavorState.FondSnapshot();
+            float biteMass=steak.amount*TasteCookingLedger.MassShare(steak.transform.lossyScale,1);
+            var cooked=steak.TasteCooking.At(1,biteMass,steak.browning[1],searData.tasteSavoryPotential);
+            var baseline=TasteLoad.Cooking(biteMass,Math.Min(1,steak.browning[1]),Math.Max(0,(steak.browning[1]-1)/.6),searData.tasteSavoryPotential);
+            Check(pan.FlavorState.FondCount>0&&fond.Total.Umami>0,"new actual dry sear creates fond");
+            Check(Math.Abs(cooked.Umami+fond.Total.Umami-baseline.Umami)<.00001,"new actual fond debit equals lost food cooking flavor");
+            float oldBrown=steak.browning[1];
+            double oldFond=Units(fond.Total);
+            pan.FlavorState.ObserveCookedContact(steak,1,oldBrown,null,1);
+            Check(Math.Abs(Units(pan.FlavorState.FondSnapshot().Total)-oldFond)<.00001,"stationary/no new browning never duplicates fond");
+
+            Init(1f/60f);FoodState.All.Clear();pan=NewPan(null,0f,20);
+            var left=new Vector3(-.12f,.15f,0);var right=new Vector3(.12f,.15f,0);
+            pan.FlavorState.DepositFond(left,Flavor("left",5));pan.FlavorState.DepositFond(right,Flavor("right",7));
+            var receiver=new FlavorLedger();
+            Check(!pan.FlavorState.Dissolve(left,.12f,1,receiver)&&receiver.IsEmpty,"dry pan cannot deglaze a phantom carrier");
+            pan.AddLiquid(waterL,20,20,left);
+            Check(pan.FlavorState.Dissolve(left,.12f,1,receiver)&&Math.Abs(receiver.Total.Richness-5)<.00001&&
+                Math.Abs(pan.FlavorState.FondSnapshot().Total.Richness-7)<.00001,"actual local deglaze transfers only contacted patch");
+            Check(pan.FlavorState.FondSnapshot().LoadOf("right").Richness==7,"remote dry fond stays in place");
+            Init(1f/60f);FoodState.All.Clear();pan=NewPan(null,0f,20);
+            pan.FlavorState.DepositFond(left,Flavor("left",5));pan.FlavorState.DepositFond(right,Flavor("right",7));
+            pan.AddLiquid(waterL,10,90,left);
+            while(t<.25f)Tick(false);
+            Check(pan.NativeFlavor(false).LoadOf("left").Richness>0&&
+                Math.Abs(pan.NativeFlavor(false).Total.Richness+pan.FlavorState.FondSnapshot().Total.Richness-12)<.00001,
+                "actual native water update dissolves local fond into finite water and conserves load");
+            Vector3 rightLocal=pan.transform.InverseTransformPoint(right);
+            if(pan.LocalWaterDepth(rightLocal.x,rightLocal.z)<Pan.VisibleFilmDepth)
+                Check(pan.NativeFlavor(false).LoadOf("right").Richness==0,"actual water has not yet reached remote dry patch");
+
+            Init(1f/60f);FoodState.All.Clear();pan=NewPan(oilL,.01f,180);
+            var aromatic=GenericVegetable();aromatic.physicalProfile.stableId="aroma-fixture";
+            aromatic.physicalProfile.aromaticReleaseRate=.20f;aromatic.physicalProfile.aromaticReleaseStartTemperature=45;
+            aromatic.physicalProfile.aromaticReleaseFraction=.6f;aromatic.taste=new TasteFlavorCoefficients{sweet=.4f,umami=.6f};
+            var herb=Food(aromatic,30,new(.06f,.025f,.05f),0);
+            while(t<35)Tick(false);
+            var oilFlavor=pan.NativeFlavor(true);
+            Check(herb.ReleasedFlavorBasisGrams>.1f&&oilFlavor.BasisOf("aroma-fixture")>0&&pan.NativeFlavorDescription(true).Contains("Aroma fixture"),
+                "actual warm aromatic in reachable native oil releases finite flavor");
+            Check(Math.Abs(oilFlavor.BasisOf("aroma-fixture")-herb.ReleasedFlavorBasisGrams)<.001f&&
+                Math.Abs(oilFlavor.Total.Sweet-.4*herb.ReleasedFlavorBasisGrams)<.001&&
+                Math.Abs(herb.FlavorBasisGrams+herb.ReleasedFlavorBasisGrams-herb.InitialFlavorBasisGrams)<.001f,
+                "accepted aroma basis and extensive taste exactly conserved, no oil mass added");
+            Check(Math.Abs(pan.oilAmount-100)<.001,"aromatic infusion does not create/debit native fat grams");
+            Init(1f/60f);FoodState.All.Clear();pan=NewPan(null,0f,200);
+            herb=Food(aromatic,30,new(.06f,.025f,.05f),0);
+            while(t<35)Tick(false);
+            Check(herb.ReleasedFlavorBasisGrams==0&&pan.NativeFlavor(true).IsEmpty&&pan.NativeFlavor(false).IsEmpty,
+                "dry warmed aromatic without actual carrier keeps its own flavor");
+
+            Init(1f/60f);FoodState.All.Clear();pan=NewPan(butterL,.01f,150);
+            Check(pan.AcceptNativeFlavor(true,Flavor("baste",10,5),point),"real butter carrier accepts actual flavor");
+            steak=Food(searData,100,new(.09f,.04f,.09f),0);
+            while(t<2)Tick(false);
+            Check(steak.GetComponent<FoodInfusion>()==null&&Math.Abs(pan.NativeFlavor(true).Basis-5)<.00001,"no B does not transfer basting flavor");
+            while(t<12)Tick(true);
+            var infused=steak.GetComponent<FoodInfusion>();
+            Check(infused&&infused.Face(0).Basis>0&&infused.Face(1).IsEmpty,"active actual hot butter baste transfers to opposite face");
+            Check(Math.Abs(infused.Face(0).Basis+pan.NativeFlavor(true).Basis-5)<.000001&&
+                Math.Abs(infused.Face(0).Total.Richness+pan.NativeFlavor(true).Total.Richness-10)<.000001&&Math.Abs(pan.butterAmount-100)<.001,
+                "baste transfers exact existing extensive taste and no phantom fat/food mass");
+
+            Init();FoodState.All.Clear();pan=NewPan(oilL,.01f,180);
+            Check(pan.AcceptNativeFlavor(true,Flavor("scoop",10,4),point),"actual oil receives payload");
+            var preview=pan.PreviewNativePhase(32,point,true);
+            Check(Math.Abs(preview.Flavor.Total.Richness-10*preview.Mass/100)<.00001&&Math.Abs(pan.NativeFlavor(true).Total.Richness-10)<.00001&&preview.Mass>0,
+                "native preview includes proportional independent flavor");
+            preview.Flavor.Clear();
+            Check(Math.Abs(pan.NativeFlavor(true).Basis-4)<.00001,"mutating native preview cannot debit source flavor");
+            var scoop=pan.ExtractNativePhase(32,point,true);
+            Check(Math.Abs(scoop.Flavor.Total.Richness+pan.NativeFlavor(true).Total.Richness-10)<.000001&&
+                Math.Abs(scoop.Flavor.Basis+pan.NativeFlavor(true).Basis-4)<.000001&&Math.Abs(scoop.Mass+pan.FatAmount-100)<.001,
+                "native actual scoop proportion balances independent mass and flavor");
+            var dest=NewPan(null,0,20);
+            Check(!dest.AcceptNativeFlavor(true,scoop.Flavor,point),"empty native phase refuses phantom flavor");
+            float accepted=dest.AddLiquid(oilL,scoop.Oil,scoop.Temperature,point);
+            Check(dest.AcceptNativeFlavor(true,scoop.Flavor.Preview(accepted/scoop.Mass),point)&&
+                Math.Abs(dest.NativeFlavor(true).Total.Richness-scoop.Flavor.Total.Richness)<.000001,
+                "actual native receiving phase accepts matching accepted payload");
+
+            Init(1f/60f);FoodState.All.Clear();pan=NewPan(waterL,.0005f,100);
+            Check(pan.AcceptNativeFlavor(false,Flavor("residue",8,3),point),"real small water accepts flavor");
+            while(t<20)Tick(false);
+            Check(pan.waterAmount<5&&pan.waterAmount>.001f&&Math.Abs(pan.NativeFlavor(false).Total.Richness-8)<.000001,
+                "ordinary native evaporation concentrates retained taste without removing dissolved load");
+            // Actual hot adjacent fat can finish a tiny remaining water
+            // phase quickly; a cool simmering 5g film alone is slow under
+            // the existing finite latent model, not an instant disappearance.
+            pan.AddLiquid(oilL,100,180,point);
+            while(t<100&&pan.HasWater)Tick(false);
+            Console.WriteLine($"NATIVE RESIDUE: time {t:F2}, water {pan.waterAmount:F5}, evap {pan.EvaporatedWater:F5}, oil {pan.FatTemperature:F1}");
+            var residue=pan.FlavorState.FondSnapshot();
+            Check(!pan.HasWater&&pan.NativeFlavor(false).IsEmpty&&Math.Abs(residue.Total.Richness-8)<.000001&&
+                Math.Abs(residue.Basis-3)<.000001,"native evaporation concentrates and deposits conserved dry residue instead of losing load");
+
+            Init();FoodState.All.Clear();pan=NewPan(null,0,20);
+            Check(pan.AccountMixtureEvaporationHeat(point,1)==0,"cold metal cannot pay latent reduction");
+            pan.temperature=200;float metal=pan.temperature;
+            float paid=pan.AccountMixtureEvaporationHeat(point,2);
+            Check(Math.Abs(paid-2)<.00001&&Math.Abs((metal-pan.temperature)*250*.9f-paid*2256)<.02f,"hot metal pays exact requested latent sensible heat");
+            paid=pan.AccountMixtureEvaporationHeat(point,1000);
+            Check(paid>0&&paid<1000&&pan.temperature>=84.99f&&pan.temperature<=85.01f,"latent transfer limited by actual warm reservoir energy");
+
+            Init();FoodState.All.Clear();pan=NewPan(null,0,20);
+            for(int i=0;i<80;i++)
+            {
+                float a=i*2.399963f,r=.22f*(float)Math.Sqrt(i/80f);
+                var p=new Vector3((float)Math.Cos(a)*r,.15f,(float)Math.Sin(a)*r);
+                Check(pan.FlavorState.DepositFond(p,Flavor("bounded",.1)),"finite accepted fond packet");
+            }
+            Check(pan.FlavorState.FondCount<=24&&Math.Abs(pan.FlavorState.FondSnapshot().Total.Richness-8)<.00001,
+                "bounded visual fond spot count merges without losing actual flavor");
+        }
+        finally {CookerGameFlow.IsFreeCooking=oldMode;}
+    }
+
     static void CombinedMealTest()
     {
         Init(1f/60);
@@ -1039,6 +1176,7 @@ static class Program {
     static void Main(string[] args){
         if(args.Length>0&&args[0]=="supplies"){NewSupplyTests(1f/60);return;}
         if(args.Length>0&&args[0]=="fluid"){FluidFieldTests(1f/60);return;}
+        if(args.Length>0&&args[0]=="sauce-pan"){SaucePanTests();return;}
         if(args.Length>0&&args[0]=="ingredient-assets"){AuthoredProduceThermalTests();return;}
         if(args.Length>0&&args[0]=="ingredient-profile"){foreach(float step in new[]{1f/30f,1f/60f,1f/120f})PhysicalProfileTests(step);return;}
         if(args.Length>0&&args[0]=="liquid-thermal"){foreach(float step in new[]{1f/30f,1f/60f,1f/120f})LiquidThermalTests(step);return;}

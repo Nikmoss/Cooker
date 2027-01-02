@@ -8,6 +8,7 @@ public static class PanLiquidArt
     public static void Setup(Pan pan)
     {
         if(!pan.GetComponent<PanSplashArt>())pan.gameObject.AddComponent<PanSplashArt>();
+        if(CookerGameFlow.IsFreeCooking&&!pan.GetComponent<PanFondArt>())pan.gameObject.AddComponent<PanFondArt>();
     }
     public static void Apply(GameObject visual)
     {

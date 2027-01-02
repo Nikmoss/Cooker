@@ -40,6 +40,11 @@ public class FoodInfo : MonoBehaviour
                 y += 20;
             }
 
+            if(f.TryGetComponent(out FoodInfusion infusion))
+            {
+                string flavor=infusion.Describe();
+                if(!string.IsNullOrEmpty(flavor)){GUI.Label(new Rect(30,y,570,22),flavor);y+=20;}
+            }
             foreach (var d in f.seasonings)
             {
                 GUI.Label(new Rect(30, y, 300, 22),

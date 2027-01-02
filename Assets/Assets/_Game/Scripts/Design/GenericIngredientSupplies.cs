@@ -51,6 +51,18 @@ public static class GenericIngredientSupplies
                 Spawn(data,center);
             }
         }
+        if(catalog.blends!=null)foreach(var entry in catalog.blends)
+        {
+            if(entry==null||!entry.blend)continue;
+            for(int i=0;i<Mathf.Clamp(entry.count,1,24);i++)
+            {
+                var slot=entry.firstSlot+entry.spacing*i;
+                Vector3 desired=catalog.counterCenter+new Vector3(slot.x,0f,slot.y);
+                if(!MixingSupply.TrySupportedCenter(desired,MixingSupply.JarSize,false,out Vector3 center,support))
+                {Debug.LogWarning("Blend catalog slot blocked for "+entry.blend.name+" #"+(i+1));continue;}
+                MixingSupply.SpawnBlendJar(center,entry.blend);
+            }
+        }
         if(Camera.main)
         {
             Vector3 position=catalog.cameraPosition;

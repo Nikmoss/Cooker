@@ -52,6 +52,7 @@ public sealed class PanMixtureArt : MonoBehaviour
             case MixIngredient.Salt:return new Color(.97f,.97f,.96f);
             case MixIngredient.Pepper:return new Color(.24f,.21f,.17f);
             case MixIngredient.Chili:return cooked?new Color(.58f,.13f,.043f):new Color(.82f,.15f,.055f);
+            case MixIngredient.SolubleSolids:return new Color(.43f,.235f,.095f);
             default:return Color.white;
         }
     }
@@ -60,7 +61,7 @@ public sealed class PanMixtureArt : MonoBehaviour
     {
         Color result=Color.white;
         float accumulated=0;
-        for(int i=0;i<=(int)MixIngredient.Chili;i++)
+        for(int i=0;i<MixBatch.IngredientCount;i++)
         {
             MixIngredient component=(MixIngredient)i;
             float mass=batch[component];
@@ -69,6 +70,7 @@ public sealed class PanMixtureArt : MonoBehaviour
             result=accumulated<=0?color:Color.Lerp(result,color,mass/(accumulated+mass));
             accumulated+=mass;
         }
+        if(batch.HasSolubleSolids)result=Color.Lerp(result,new Color(.43f,.235f,.095f),Mathf.Clamp01(batch.SolubleConcentration*8f));
         return result;
     }
 
@@ -156,7 +158,7 @@ public sealed class PanMixtureArt : MonoBehaviour
         // juice. Pale neutral straw, clear gray water, warm oil; the dark
         // skillet remains readable through the liquid.
         Color color=Color.black;
-        for(int i=0;i<=(int)MixIngredient.Chili;i++)
+        for(int i=0;i<MixBatch.IngredientCount;i++)
         {
             MixIngredient ingredient=(MixIngredient)i;
             Color tint=ingredient switch {
@@ -168,6 +170,7 @@ public sealed class PanMixtureArt : MonoBehaviour
             color+=tint*(batch[ingredient]/batch.Mass);
         }
         BowlLiquidSurface.Appearance(batch,out _,out _,out float smooth,out _);
+        if(batch.HasSolubleSolids)color=Color.Lerp(color,new Color(.43f,.235f,.095f),Mathf.Clamp01(batch.SolubleConcentration*8f));
         if(batch.CookBrowning>.01f)color=Color.Lerp(color,new Color(.43f,.23f,.075f),Mathf.Clamp01(batch.CookBrowning*.75f));
         EggVisual.Paint(material,color,Mathf.Lerp(smooth,.98f,mobility),PanLiquidFilmPolicy.Opacity(batch));
         if(material.HasProperty("_BaseMap"))material.SetTexture("_BaseMap",FilmMask());

@@ -183,6 +183,7 @@ public static class VesselTransfer
     public static string Describe(MixBatch batch)
     {
         if(batch==null||batch.Mass<=.001f)return "Empty";
+        if(batch.HasSolubleSolids)return batch.CookBrowning>=1.15f?"Scorched sauce":batch.SauceViscosity>.45f?"Reduced sauce":"Broth / sauce";
         if(batch.Only(batch.Dominant))
         {
             var ingredient=batch.Dominant;
@@ -193,12 +194,17 @@ public static class VesselTransfer
         if(batch.Finished||batch.Split||batch.Curdled)return batch.Result.ToString();
         return batch.CookProgress>=.7f?"Cooked mixture":batch.CookProgress>.05f?"Setting mixture":"Mixture";
     }
+    public static string FlavorSummary(MixBatch batch)
+    {
+        if(batch==null||batch.ExtraFlavor.IsEmpty)return "";
+        return $"Flavor: {batch.ExtraFlavor.Describe()}  •  load {FlavorLedger.Units(batch.ExtraFlavor.Total):0.#}";
+    }
     public static string IngredientLabel(MixIngredient ingredient)=>
         ingredient==MixIngredient.White?"Egg white":
         ingredient==MixIngredient.Yolk?"Egg yolk":
         ingredient==MixIngredient.Acid?"Lemon juice":
         ingredient==MixIngredient.RenderedFat?"Rendered fat":
-        ingredient==MixIngredient.Chili?"Chili powder":ingredient.ToString();
+        ingredient==MixIngredient.Chili?"Chili powder":ingredient==MixIngredient.SolubleSolids?"Soluble solids":ingredient.ToString();
 
     public static Color ColorOf(MixBatch batch)
     {
@@ -207,6 +213,7 @@ public static class VesselTransfer
         foreach(MixIngredient i in System.Enum.GetValues(typeof(MixIngredient)))
             color+=MixingSupply.IngredientColor(i)*(batch[i]/batch.Mass);
         color.a=1;
+        if(batch.HasSolubleSolids)color=Color.Lerp(color,new Color(.43f,.235f,.095f),Mathf.Clamp01(batch.SolubleConcentration*8f));
         if(batch.Finished)color=Color.Lerp(color,MixingSupply.ResultColor(batch.Result),.65f);
         if(batch.CookProgress>0)color=Color.Lerp(color,new Color(.96f,.86f,.61f),batch.CookProgress*.40f);
         return Color.Lerp(color,new Color(.35f,.17f,.07f),Mathf.Clamp01(batch.CookBrowning*.75f));
