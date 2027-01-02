@@ -48,7 +48,12 @@ public class Plate : MonoBehaviour
             pendingNext.OrderCount == tickets.Count)
             service = pendingNext;
         else
-            service = new ServiceSession(tickets.Count);
+            service = new ServiceSession(tickets.Count, enableCampaign: true);
+
+        // The carried ServiceSession retains the story on clean-station reloads.
+        var active = ActiveOrder;
+        service.BeginCampaignTicket(active.customerName,
+            string.IsNullOrWhiteSpace(active.dishName) ? active.request : active.dishName);
 
         ClearContinuation();
         arrivalUntil = Time.unscaledTime + 1.5f;

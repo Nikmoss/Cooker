@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cooker.Campaign;
 using UnityEngine;
 
 // Screen-space service illustration. The waist is anchored to the projected
@@ -11,7 +12,7 @@ public sealed class CustomerPresentation
     readonly List<Texture2D> generated=new();
     Texture2D fallback,bubbleTexture,shadowTexture,tailTexture,darkTexture,buttonTexture,buttonHover;
     GUIStyle bubble,shadow,dark,menuButton,eyebrow,dish,request,footer,lightEyebrow,
-        lightTitle,lightText,smallLight,scoreText,smallScore,summaryRow,sandboxText;
+        lightTitle,lightText,smallLight,campaignCompact,scoreText,smallScore,summaryRow,sandboxText;
     static readonly Color Ink=new Color(.18f,.15f,.12f);
     static readonly Color Cream=new Color(.98f,.94f,.85f);
     static readonly Color Amber=new Color(.56f,.31f,.13f);
@@ -39,6 +40,9 @@ public sealed class CustomerPresentation
     public string VisibleCustomerName { get; private set; }
     public bool UsingFallbackPortrait { get; private set; }
     public bool ShowingDisappointedPortrait { get; private set; }
+    public string VisibleCampaignDialogue { get; private set; }
+    public bool ShowingCampaignReveal { get; private set; }
+    public Rect CampaignDialogueRect { get; private set; }
 
     Texture2D OwnTexture(Texture2D tex)
     {
@@ -179,6 +183,7 @@ public sealed class CustomerPresentation
         lightTitle=Text(25,Light,FontStyle.Bold);
         lightText=Text(16,Light);
         smallLight=Text(13,Muted);
+        campaignCompact=Text(11,Muted);
         scoreText=Text(25,Light,FontStyle.Bold,false,TextAnchor.MiddleCenter);
         smallScore=Text(15,Light,FontStyle.Bold,false,TextAnchor.MiddleCenter);
         summaryRow=Text(17,Light,FontStyle.Bold);
@@ -199,6 +204,7 @@ public sealed class CustomerPresentation
     {
         EnsureStyles();
         ShowingCustomer=false;ShowingDisappointedPortrait=false;VisibleCustomerName=null;UsingFallbackPortrait=false;LastLayout=default;
+        ClearCampaignDialogue();
         Matrix4x4 oldMatrix=GUI.matrix;int oldDepth=GUI.depth;
         try
         {
@@ -221,6 +227,7 @@ public sealed class CustomerPresentation
     public bool DrawService(ServiceSession service,Order order,float arrivalProgress,string notice,
                             IReadOnlyList<Order> tickets)
     {
+        ClearCampaignDialogue();
         if (service==null || order==null) return false;
         EnsureStyles();
         Matrix4x4 oldMatrix=GUI.matrix;int oldDepth=GUI.depth;Color oldColor=GUI.color;
@@ -266,6 +273,8 @@ public sealed class CustomerPresentation
                     layout=CustomerLayoutMath.ReserveTopStrip(layout,39f/s);
                 LastLayout=layout;
                 DrawCustomer(service,order,name,portrait,layout,arrivalProgress,notice);
+                if (service.Phase==ServicePhase.Arriving || service.Phase==ServicePhase.Cooking)
+                    DrawCampaignDialogue(service.CampaignArrival,layout,w,h,s);
             }
             else {LastLayout=default;UsingFallbackPortrait=false;}
             if (service.Phase==ServicePhase.Judged) DrawGrade(w,h,service,name);
@@ -277,6 +286,60 @@ public sealed class CustomerPresentation
         {
             GUI.matrix=oldMatrix;GUI.depth=oldDepth;GUI.color=oldColor;
         }
+    }
+
+    void ClearCampaignDialogue()
+    {
+        VisibleCampaignDialogue=null;
+        ShowingCampaignReveal=false;
+        CampaignDialogueRect=default;
+    }
+
+    // Narrative is a separate, read-only caption, not a change to the order
+    // bubble, grade report, input or service state. Reserve the native pan HUD
+    // at y=10..56; use the rear band when there is room, otherwise a compact
+    // bottom-left caption outside the menu button's bottom-right area.
+    void DrawCampaignDialogue(CampaignArrival arrival,CustomerLayoutMath.Layout layout,float w,float h,float scale)
+    {
+        if (arrival==null || (!arrival.IsReveal && arrival.TicketIndex>1)) return;
+        float x=12f,y=Mathf.Max(60f/scale,56f);
+        float width=Mathf.Min(490f,layout.Portrait.x-x-12f);
+        float available=layout.Portrait.yMax-y-4f;
+        if (width<245f || available<86f)
+        {
+            width=Mathf.Min(490f,w-210f);
+            available=Mathf.Min(118f,h-28f);
+            y=h-available-12f;
+        }
+        if (width<120f || available<44f) return;
+        const float header=24f,padding=10f;
+        string dialogue=arrival.Dialogue;
+        var body=smallLight;
+        float innerWidth=width-2f*padding;
+        float measured=body.CalcHeight(new GUIContent(dialogue),innerWidth);
+        if (measured>available-header-padding && arrival.IsReveal)
+        {
+            // Compact view still names a real prior fact, preferring a mistake.
+            SpyObservation fact=arrival.RevealedObservations[0];
+            foreach(var observed in arrival.RevealedObservations)
+                if(observed.Evidence.IsMistake){fact=observed;break;}
+            dialogue="My AI customers recorded "+fact.Evidence.Description+". Next: a cook-off.";
+            measured=body.CalcHeight(new GUIContent(dialogue),innerWidth);
+        }
+        if (measured>available-header-padding)
+        {
+            body=campaignCompact;
+            measured=body.CalcHeight(new GUIContent(dialogue),innerWidth);
+        }
+        float height=Mathf.Min(available,Mathf.Max(52f,header+measured+padding));
+        var panel=new Rect(x,y,width,height);
+        GUI.Box(panel,GUIContent.none,dark);
+        GUI.Label(new Rect(x+padding,y+6f,innerWidth,16f),
+            arrival.IsReveal?"THE OWNER  ·  REVEAL":"CUSTOMER NOTE",lightEyebrow);
+        GUI.Label(new Rect(x+padding,y+header,innerWidth,height-header-4f),dialogue,body);
+        VisibleCampaignDialogue=dialogue;
+        ShowingCampaignReveal=arrival.IsReveal;
+        CampaignDialogueRect=panel;
     }
 
     void DrawCustomer(ServiceSession service,Order order,string name,Texture2D portrait,
