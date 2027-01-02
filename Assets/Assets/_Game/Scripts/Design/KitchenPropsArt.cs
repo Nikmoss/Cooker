@@ -116,7 +116,7 @@ public static class KitchenPropsArt
             case "BrushedSteel": return Create(name, new Color(.72f,.75f,.77f), .82f,.47f,"BrushedMetal","MetalNormal",.24f);
             case "DarkSteel": return Create(name, new Color(.19f,.21f,.22f), .78f,.40f,"BrushedMetal","MetalNormal",.20f);
             case "Walnut": return Create(name, new Color(.42f,.23f,.12f), 0,.26f,"WoodGrain");
-            case "Porcelain": return Create(name, new Color(.125f,.132f,.145f), 0,.43f,"CeramicGrain","CeramicNormal",.17f);
+            case "Porcelain": return Create(name, new Color(.125f,.132f,.145f), 0,.43f,"CeramicGrain","CeramicNormal",.032f);
             case "RimAccent": return Create(name, new Color(.10f,.105f,.115f), .08f,.48f);
             case "SaltCeramic": return Create(name, new Color(.89f,.87f,.79f), 0,.60f);
             case "PepperCeramic": return Create(name, new Color(.21f,.25f,.25f), 0,.54f);

@@ -109,7 +109,7 @@ pts=rng.uniform(0,N,(145,2))
 d,_=cKDTree(pts,boxsize=N).query(np.stack((yy.ravel(),xx.ravel()),axis=1),k=2)
 edges=np.exp(-((d[:,1]-d[:,0]).reshape(N,N)/1.7)**2)
 bundles=warp(field(5,2.7),6); crossgrain=field(1.3,1.0); micro=field(.56)
-cutshade=np.clip(.78+.12*bundles+.07*crossgrain+.025*micro-.055*edges,0,1)
+cutshade=np.clip(.64+.20*bundles+.115*crossgrain+.055*micro-.10*edges,0,1)
 write('MeatInteriorMap',np.stack((cutshade,cutshade*.965,cutshade*.955),axis=-1))
 normal('MeatInteriorNormal',.44*bundles+.28*crossgrain+.085*micro-.10*edges,1.25)
 

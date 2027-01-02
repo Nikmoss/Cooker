@@ -53,9 +53,9 @@ public class FoodVisual : MonoBehaviour
 
     static Color MeatInterior(float temp)
     {
-        Color raw = new Color(.57f,.155f,.18f);
-        Color rare = new Color(.69f,.22f,.235f);
-        Color pink = new Color(.72f,.28f,.285f);
+        Color raw = new Color(.55f,.115f,.15f);
+        Color rare = new Color(.66f,.195f,.215f);
+        Color pink = new Color(.68f,.24f,.255f);
         Color medium = new Color(.66f,.40f,.35f);
         Color gray = new Color(.53f,.39f,.32f);
         if (temp<48) return Color.Lerp(raw,rare,Mathf.InverseLerp(30,48,temp));
@@ -101,8 +101,8 @@ public class FoodVisual : MonoBehaviour
             // from the hot interior and adjacent seared faces. Show denatured
             // lean flesh there, but do not grant any extra gameplay crust.
             float appearancePeak=meat && !food.isCut[i] ?
-                Mathf.Max(peak,core+7f*Mathf.Clamp01(adjacent)):peak;
-            Color surface=Color.Lerp(raw,cooked,Mathf.InverseLerp(meat?40:50,meat?72:95,appearancePeak));
+                Mathf.Max(peak,core+9f*Mathf.Clamp01(adjacent)):peak;
+            Color surface=Color.Lerp(raw,cooked,Mathf.InverseLerp(meat?40:50,meat?70:95,appearancePeak));
             Color color=food.isCut[i]?inner:surface;
             color=Color.Lerp(color,cooked,Mathf.Clamp01(food.surface[i]));
             float smoothness=Mathf.Lerp(meat?.33f:.20f,meat?.56f:.43f,Mathf.Clamp01(food.moisture[i]));

@@ -218,7 +218,11 @@ Shader "Cooker/SteakFatLit"
                 float3 lo = max(0.0,low-.00065);
                 float3 hi = max(0.0,high-.00065);
                 half potato = step(.5,_FoodKind);
-                if (potato<.5) MeatContourDistances(original,lo,hi);
+                // Curved distances describe the thermal border *inside a cut*.
+                // On an existing curved exterior every solved silhouette
+                // distance can be zero at once; using them there made
+                // adjacent-facing gray patches too broad and abruptly edged.
+                if (potato<.5 && _FaceCut>.5) MeatContourDistances(original,lo,hi);
                 half fat = 0;
                 if (potato < .5 && _FatEnabled > .5) fat=FatMask(original);
 
@@ -241,8 +245,8 @@ Shader "Cooker/SteakFatLit"
                     // softer, with more isotropic fibers than the raw exterior.
                     half cut=saturate(_FaceCut*(1.0-i.exterior));
                     half3 interior=SAMPLE_TEXTURE2D(_InteriorMap,sampler_InteriorMap,i.uv).rgb;
-                    half3 interiorN=UnpackNormalScale(SAMPLE_TEXTURE2D(_InteriorNormal,sampler_InteriorNormal,i.uv),.38);
-                    color=lerp(color,_BaseColor.rgb*lerp(half3(.89,.89,.89),half3(1.14,1.14,1.14),interior),cut);
+                    half3 interiorN=UnpackNormalScale(SAMPLE_TEXTURE2D(_InteriorNormal,sampler_InteriorNormal,i.uv),.45);
+                    color=lerp(color,_BaseColor.rgb*lerp(half3(.70,.70,.70),half3(1.30,1.30,1.30),interior),cut);
                     normalTS=normalize(lerp(normalTS,interiorN,cut));
                     // Uneven, curved gray band follows the cooked contour.
                     // Exposure depths are still measured in meters.
@@ -251,7 +255,7 @@ Shader "Cooker/SteakFatLit"
                                max(Band(lo.x,_BandDepthA.z,ripple),Band(hi.x,_BandDepthA.w,ripple)));
                     band=max(band,max(Band(hi.z,_BandDepthB.x,ripple),Band(lo.z,_BandDepthB.y,ripple)));
                     half3 gray=half3(.265,.178,.133)*lerp(.82,1.13,grain.r);
-                    color=lerp(color,gray,band*.94);
+                    color=lerp(color,gray,band*lerp(.42,.94,_FaceCut));
                 }
 
                 float edge=max(max(Border(hi.y,_CrustA.x,0),Border(lo.y,_CrustA.y,1)),
@@ -308,7 +312,7 @@ Shader "Cooker/SteakFatLit"
                 surface.normalTS = normalTS;
                 surface.metallic = 0;
                 half baseSmooth=lerp(_Smoothness,.19,skin);
-                half crustSmooth=lerp(.43,.28,potato)+(.5-crustData.b)*.24+_OilSheen*lerp(.19,.10,potato);
+                half crustSmooth=lerp(.40,.27,potato)+(.5-crustData.b)*.22+_OilSheen*lerp(.14,.08,potato);
                 surface.smoothness = lerp(lerp(baseSmooth,crustSmooth,coverage),_FatSmoothness,fatBlend);
                 surface.occlusion = lerp(1.0,lerp(.78,1.0,crustData.r),coverage);
                 surface.alpha = 1;
