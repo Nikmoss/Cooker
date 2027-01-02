@@ -25,6 +25,8 @@ public class Pan : MonoBehaviour
     public float oilAmount;
     public LiquidData waterLiquid;
     public float waterAmount;
+    public LiquidData renderedFatLiquid;
+    public float renderedFatAmount;
 
     [Header("Cooking Tuning")]
     [Min(0f)] public float dryCoreRate = 0.0008f;
@@ -49,11 +51,13 @@ public class Pan : MonoBehaviour
     public float ReactionIntensity => reactionIntensity;
     public Vector3 ReactionPosition => reactionPosition;
     public float EvaporatedWater => evaporatedWater;
-    public float TotalLiquidAmount => butterAmount + oilAmount + waterAmount;
+    public float FatAmount => butterAmount + oilAmount + renderedFatAmount;
+    public float TotalLiquidAmount => FatAmount + waterAmount;
     public float WaterDepth => Depth(waterAmount, waterLiquid);
-    public float FatDepth => Depth(butterAmount, butterLiquid) + Depth(oilAmount, oilLiquid);
+    public float FatDepth => Depth(butterAmount, butterLiquid) + Depth(oilAmount, oilLiquid) +
+                             Depth(renderedFatAmount, renderedFatLiquid);
     public bool HasWater => waterAmount > 0.001f;
-    public bool HasFat => oilAmount + butterAmount > 0.001f;
+    public bool HasFat => FatAmount > 0.001f;
     public bool MixedWaterAndFat => HasWater && HasFat;
     public bool HasBastingButter => butterAmount >= minBastingButter &&
                                     FatDepth > 0f && level <= 0.06f &&
@@ -67,7 +71,7 @@ public class Pan : MonoBehaviour
         IsBastingFood(food) && side == (food.DownSide() ^ 1);
 
     readonly ICookingRule[] rules =
-        { new HeatRule(), new EvaporationRule(), new SurfaceRule(), new BrowningRule(), new ShrinkRule(), new MeltRule() };
+        { new HeatRule(), new EvaporationRule(), new SurfaceRule(), new BrowningRule(), new ShrinkRule(), new RenderFatRule(), new MeltRule() };
 
     float Bottom => transform.position.y + transform.lossyScale.y;
     public float LiquidSurfaceY => Bottom + Mathf.Max(0f, level);
@@ -93,6 +97,7 @@ public class Pan : MonoBehaviour
             if (liquid == butterLiquid) butterAmount = grams;
             else if (liquid == oilLiquid) oilAmount = grams;
             else if (liquid == waterLiquid) waterAmount = grams;
+            else if (liquid == renderedFatLiquid) renderedFatAmount = grams;
         }
         RefreshMixture();
         reactionPosition = transform.position;
@@ -103,18 +108,26 @@ public class Pan : MonoBehaviour
 
     static float Depth(float grams, LiquidData data) => Mathf.Max(0f, grams) * DepthPerGram(data);
 
-    LiquidData DominantFat => oilAmount >= butterAmount && oilAmount > 0f
-        ? oilLiquid : butterAmount > 0f ? butterLiquid : null;
+    LiquidData DominantFat
+    {
+        get
+        {
+            if (oilAmount >= butterAmount && oilAmount >= renderedFatAmount && oilAmount > 0f) return oilLiquid;
+            if (butterAmount >= renderedFatAmount && butterAmount > 0f) return butterLiquid;
+            return renderedFatAmount > 0f ? renderedFatLiquid : null;
+        }
+    }
 
     public float FatHeatTransfer
     {
         get
         {
-            float total = oilAmount + butterAmount;
+            float total = FatAmount;
             if (total <= 0f) return 1f;
             float oil = oilLiquid != null ? oilLiquid.heatTransfer : 1f;
             float butter = butterLiquid != null ? butterLiquid.heatTransfer : 1f;
-            return (oilAmount * oil + butterAmount * butter) / total;
+            float rendered = renderedFatLiquid != null ? renderedFatLiquid.heatTransfer : 1f;
+            return (oilAmount * oil + butterAmount * butter + renderedFatAmount * rendered) / total;
         }
     }
 
@@ -122,11 +135,12 @@ public class Pan : MonoBehaviour
     {
         get
         {
-            float total = oilAmount + butterAmount;
+            float total = FatAmount;
             if (total <= 0f) return 200f;
             float oil = oilLiquid != null ? oilLiquid.maxTemp : 180f;
             float butter = butterLiquid != null ? butterLiquid.maxTemp : 180f;
-            return (oilAmount * oil + butterAmount * butter) / total;
+            float rendered = renderedFatLiquid != null ? renderedFatLiquid.maxTemp : 200f;
+            return (oilAmount * oil + butterAmount * butter + renderedFatAmount * rendered) / total;
         }
     }
 
@@ -135,6 +149,7 @@ public class Pan : MonoBehaviour
         butterAmount = Mathf.Max(0f, butterAmount);
         oilAmount = Mathf.Max(0f, oilAmount);
         waterAmount = Mathf.Max(0f, waterAmount);
+        renderedFatAmount = Mathf.Max(0f, renderedFatAmount);
         level = WaterDepth + FatDepth;
         liquid = HasFat ? DominantFat : HasWater ? waterLiquid : null;
     }
@@ -213,17 +228,17 @@ public class Pan : MonoBehaviour
     {
         EnsureMixture();
         if (source == null || grams <= 0f ||
-            (source != butterLiquid && source != oilLiquid && source != waterLiquid)) return 0f;
+            (source != butterLiquid && source != oilLiquid && source != waterLiquid && source != renderedFatLiquid)) return 0f;
 
         float freeDepth = Mathf.Max(0f, maxLiquidLevel - level);
         float accepted = Mathf.Min(grams, freeDepth / DepthPerGram(source));
-        if (accepted <= 0.0001f) return 0f;
+        if (accepted <= 0.000001f) return 0f;
 
         float oldTemperature = temperature;
         bool waterIntoFat = source == waterLiquid && HasFat;
         bool fatIntoWater = source != waterLiquid && HasWater;
-        bool butterIntoOil = source == butterLiquid && oilAmount > 0f;
-        bool oilIntoButter = source == oilLiquid && butterAmount > 0f;
+        bool butterIntoOil = source == butterLiquid && (oilAmount + renderedFatAmount) > .001f;
+        bool oilIntoButter = (source == oilLiquid || source == renderedFatLiquid) && butterAmount > 0f;
 
         float oldHeatMass = Mathf.Max(1f, panThermalMass + TotalLiquidAmount);
         temperature = (temperature * oldHeatMass + sourceTemperature * accepted) /
@@ -231,6 +246,7 @@ public class Pan : MonoBehaviour
 
         if (source == butterLiquid) butterAmount += accepted;
         else if (source == oilLiquid) oilAmount += accepted;
+        else if (source == renderedFatLiquid) renderedFatAmount += accepted;
         else waterAmount += accepted;
 
         RefreshMixture();
@@ -252,6 +268,19 @@ public class Pan : MonoBehaviour
     {
         if (ingredient == null || ingredient.meltedLiquid == null) return 0f;
         return AddLiquid(ingredient.meltedLiquid, grams, sourceTemperature, contactPoint);
+    }
+
+    // Rendering solid fat enters the same conserved liquid capacity as
+    // oil and butter. The ingredient keeps whatever cannot fit in the vessel.
+    // The slot is configured lazily from the ingredient's LiquidData asset.
+    public float AddRenderedFat(LiquidData source, float grams, float sourceTemperature, Vector3 contactPoint)
+    {
+        if (source == null || grams <= 0f ||
+            source == waterLiquid || source == oilLiquid || source == butterLiquid) return 0f;
+        if (renderedFatLiquid != null && renderedFatLiquid != source && renderedFatAmount > .001f)
+            return 0f;
+        renderedFatLiquid = source;
+        return AddLiquid(source, grams, sourceTemperature, contactPoint);
     }
 
     void StimulateReaction(Vector3 point, float strength)
@@ -290,14 +319,25 @@ public class Pan : MonoBehaviour
         UpdateLayer(ref fatVisual, "Fat layer", FatDepth, WaterDepth, DominantFat);
         if (!fatVisual) return;
         Renderer renderer = fatVisual.GetComponent<Renderer>();
-        if (oilAmount > 0f && butterAmount > 0f && oilLiquid != null && butterLiquid != null &&
-            oilLiquid.material != null && butterLiquid.material != null &&
-            oilLiquid.material.HasProperty("_BaseColor") && butterLiquid.material.HasProperty("_BaseColor"))
+        // A single visible fat phase blends all its conserved constituents.
+        // Match the dominant material's shader while mass-weighting color.
+        Color blended = Color.white;
+        float coloredMass = 0f;
+        void Include(LiquidData data, float grams)
+        {
+            if (grams <= .001f || data == null || data.material == null ||
+                !data.material.HasProperty("_BaseColor")) return;
+            Color color = data.material.GetColor("_BaseColor");
+            blended = coloredMass <= 0f ? color : Color.Lerp(blended, color, grams / (coloredMass + grams));
+            coloredMass += grams;
+        }
+        Include(oilLiquid, oilAmount);
+        Include(butterLiquid, butterAmount);
+        Include(renderedFatLiquid, renderedFatAmount);
+        if (coloredMass > 0f)
         {
             fatProperties ??= new MaterialPropertyBlock();
-            float fraction = butterAmount / (oilAmount + butterAmount);
-            fatProperties.SetColor("_BaseColor", Color.Lerp(oilLiquid.material.GetColor("_BaseColor"),
-                butterLiquid.material.GetColor("_BaseColor"), fraction));
+            fatProperties.SetColor("_BaseColor", blended);
             renderer.SetPropertyBlock(fatProperties);
         }
         else renderer.SetPropertyBlock(null);
@@ -371,6 +411,9 @@ public class Pan : MonoBehaviour
         if (contact != waterLiquid && oilAmount > 0.001f && oilLiquid != null &&
             oilLiquid.limitsCoreTemperature)
             limit = Mathf.Min(limit, oilLiquid.coreTemperatureLimit);
+        if (contact != waterLiquid && renderedFatAmount > .001f && renderedFatLiquid != null &&
+            renderedFatLiquid.limitsCoreTemperature)
+            limit = Mathf.Min(limit, renderedFatLiquid.coreTemperatureLimit);
         return limit;
     }
 
@@ -400,6 +443,7 @@ public class Pan : MonoBehaviour
         string contents = "";
         if (oilAmount > 0.1f) contents += $"Oil {oilAmount:0}g ";
         if (butterAmount > 0.1f) contents += $"Butter {butterAmount:0}g ";
+        if (renderedFatAmount > 0.1f) contents += $"Fat {renderedFatAmount:0.0}g ";
         if (waterAmount > 0.1f) contents += $"Water {waterAmount:0}g";
         if (contents.Length == 0) contents = "Dry";
         if (reactionIntensity > 0.25f) contents += " | ! SPLASH";

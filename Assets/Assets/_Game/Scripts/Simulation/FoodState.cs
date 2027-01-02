@@ -21,6 +21,18 @@ public class FoodState : MonoBehaviour
     public float[] moisture = new float[6];
     public float[] browning = new float[6];
     public float juice = 1, fatLeft = 1;
+    [SerializeField, HideInInspector] float initialFatGrams = -1f;
+    [SerializeField, HideInInspector] float remainingFatGrams = -1f;
+    [SerializeField, HideInInspector] Vector3 fatMaskMin = Vector3.zero;
+    [SerializeField, HideInInspector] Vector3 fatMaskSize = Vector3.one;
+
+    public bool HasRenderableFat => data != null && data.renderedFat != null && data.fat > 0f && !data.canMelt;
+    public Vector3 FatMaskMin => fatMaskMin;
+    public Vector3 FatMaskSize => fatMaskSize;
+    public float InitialFatGrams { get { InitializeFat(); return HasRenderableFat ? initialFatGrams : 0f; } }
+    public float RemainingFatGrams { get { InitializeFat(); return HasRenderableFat ? remainingFatGrams : 0f; } }
+    public float RemainingFatFraction => InitialFatGrams > .0001f
+        ? Mathf.Clamp01(RemainingFatGrams / InitialFatGrams) : 0f;
     public float[] surfaceTemp = new float[6];
     [SerializeField, Min(0)] float ambientCoolingRate = 0.05f;
     [SerializeField, Min(0)] float coreCoolingRate = 0.025f;
@@ -114,6 +126,58 @@ public class FoodState : MonoBehaviour
             maxSurfaceReached[i] = i == cutSide ? source.DonenessCore : source.DonenessSurface(i);
     }
 
+    void InitializeFat()
+    {
+        if (!HasRenderableFat || initialFatGrams >= 0f) return;
+        initialFatGrams = Mathf.Max(0f, amount * Mathf.Clamp01(data.fat));
+        remainingFatGrams = initialFatGrams;
+        fatLeft = initialFatGrams > 0f ? 1f : 0f;
+    }
+
+    // Only the accepted liquid amount is removed from the solid ingredient.
+    // The proxy shrinks slightly with lost mass, keeping its contact floor.
+    public float RemoveRenderedFat(float grams)
+    {
+        InitializeFat();
+        if (!HasRenderableFat || grams <= 0f || amount <= .001f) return 0f;
+        float lost = Mathf.Min(Mathf.Min(grams, remainingFatGrams), amount);
+        if (lost <= 0f) return 0f;
+        float oldAmount = amount;
+        remainingFatGrams = Mathf.Max(0f, remainingFatGrams - lost);
+        amount = Mathf.Max(0f, amount - lost);
+        fatLeft = RemainingFatFraction;
+        var rend = GetComponent<Renderer>();
+        float oldBottom = rend != null ? rend.bounds.min.y : transform.position.y;
+        transform.localScale *= Mathf.Pow(Mathf.Max(.001f, amount / oldAmount), 1f/3f);
+        if (rend != null)
+            transform.position += Vector3.up * (oldBottom - rend.bounds.min.y);
+        return lost;
+    }
+
+    // A cut piece maps back into the original ingredient coordinates. Split
+    // both remaining and original lipid budgets by the integrated mask weight;
+    // split non-fat mass by volume. Their sum conserves the parent's mass.
+    public void InheritFatSlice(FoodState source, int axis, float from, float to)
+    {
+        source.InitializeFat();
+        FatMaskGeometry.Slice(source.fatMaskMin, source.fatMaskSize, axis, from, to,
+            out fatMaskMin, out fatMaskSize);
+        float volumeRatio = Mathf.Clamp01(to - from);
+        if (!source.HasRenderableFat)
+        {
+            amount = source.amount * volumeRatio;
+            return;
+        }
+        float parentWeight = FatMaskGeometry.Weight(source.fatMaskMin, source.fatMaskSize);
+        float ratio = parentWeight > .000001f
+            ? Mathf.Clamp01(FatMaskGeometry.Weight(fatMaskMin, fatMaskSize) / parentWeight)
+            : volumeRatio;
+        initialFatGrams = source.initialFatGrams * ratio;
+        remainingFatGrams = source.remainingFatGrams * ratio;
+        amount = Mathf.Max(0f, source.amount - source.remainingFatGrams) * volumeRatio + remainingFatGrams;
+        fatLeft = RemainingFatFraction;
+    }
+
     void Awake()
     {
         if (maxSurfaceReached == null || maxSurfaceReached.Length != 6)
@@ -124,6 +188,7 @@ public class FoodState : MonoBehaviour
             surfaceTemp[i] = temperature;
         }
         RecordDoneness();
+        InitializeFat();
     }
 
     void OnEnable() => All.Add(this);

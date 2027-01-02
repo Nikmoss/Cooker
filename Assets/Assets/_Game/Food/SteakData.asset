@@ -28,3 +28,8 @@ MonoBehaviour:
   meltingTemperature: 30
   meltingRate: 5
   meltedMaterial: {fileID: 0}
+  renderedFat: {fileID: 11400000, guid: 334e462085ee4a319218b6dbcfd7b1a6, type: 2}
+  fatRenderStartTemperature: 75
+  fatRenderFullTemperature: 145
+  fatRenderGramsPerSecond: 1.3
+  retainedFatFraction: 0.15

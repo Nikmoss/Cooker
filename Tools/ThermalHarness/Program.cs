@@ -12,7 +12,10 @@ static class Program {
     static LiquidData butterL=new(){liquidName="Butter",maxTemp=180,heatTransfer=1.5f,keepsWet=false};
     static LiquidData oilL=new(){liquidName="Oil",maxTemp=180,heatTransfer=2,keepsWet=false,limitsCoreTemperature=true,coreTemperatureLimit=100};
     static LiquidData waterL=new(){liquidName="Water",maxTemp=100,heatTransfer=3,keepsWet=true,limitsCoreTemperature=true,coreTemperatureLimit=100};
-    static IngredientData steakD=new(){water=.7f,fat=.1f,protein=.2f,sugar=0};
+    static LiquidData renderedFatL=new(){liquidName="Beef fat",maxTemp=200,heatTransfer=1,keepsWet=false,
+        levelPer100g=.01f,limitsCoreTemperature=true,coreTemperatureLimit=100};
+    static IngredientData steakD=new(){water=.7f,fat=.1f,protein=.2f,sugar=0,renderedFat=renderedFatL,
+        fatRenderStartTemperature=75f,fatRenderFullTemperature=145f,fatRenderGramsPerSecond=1.3f,retainedFatFraction=.15f};
     static IngredientData butterD=new(){water=.16f,fat=.82f,protein=.01f,sugar=.01f,canMelt=true,meltingTemperature=30,meltingRate=5,meltedLiquid=butterL,liquidLevelPer100g=.01f};
     static void SetFloat(Pan p,string field,float value){typeof(Pan).GetField(field)?.SetValue(p,value);}
     static void Init(float step=1/60f){
@@ -48,7 +51,7 @@ static class Program {
         foreach(var f in FoodState.All.ToArray())foodLate?.Invoke(f,null);
         t+=dt;
     }
-    static void Print(string label){Console.WriteLine($"{label,-26} t={t,7:F1}s | core={steak.core,6:F1} | surf avg={steak.temperature,6:F1} | crust1={steak.browning[1]:F2} crust0={steak.browning[0]:F2} | butter={pan.butterAmount:F1}g");}
+    static void Print(string label){Console.WriteLine($"{label,-26} t={t,7:F1}s | core={steak.core,6:F1} | surf avg={steak.temperature,6:F1} | crust1={steak.browning[1]:F2} crust0={steak.browning[0]:F2} | butter={pan.butterAmount:F1}g fat={pan.renderedFatAmount:F1}g");}
     static (float time,bool pass) Run(string mode,float step=1/60f,float targetCore=58,float maxCore=68){
         Init(step);Console.WriteLine($"\nScenario: {mode}, dt={dt:F4}");bool early=mode=="early butter", dry=mode.StartsWith("dry"), baste=mode!="butter no B";
         if(mode=="oil then butter")
@@ -476,6 +479,80 @@ static class Program {
         Check(Math.Abs(energy()-before)<.025f&&insulated.core>58,"shell/core conduction conserves thermal energy without ambient losses");
     }
 
+    static void FatRendering(float step)
+    {
+        Init(step);
+        Check(Math.Abs(steak.InitialFatGrams-35)<.001f&&Math.Abs(steak.RemainingFatGrams-35)<.001f&&steak.RemainingFatFraction==1f,"350g steak begins with 35g solid lipid");
+        steak.transform.position=new(3,.1f,0); // off the pan, even with a hot stove
+        while(t<20)Tick(false);
+        Check(pan.renderedFatAmount==0&&Math.Abs(steak.amount-350)<.001f,"no rendering off the heat");
+        Init(step);pan.on=false;pan.temperature=20;
+        while(t<20)Tick(false);
+        Check(pan.renderedFatAmount==0&&steak.RemainingFatFraction==1,"cold contact cannot render fat");
+
+        float CookEdge(int turns)
+        {
+            Init(step);steak.transform.quarterTurnsX=turns;
+            steak.transform.position=new(-.03f,.09f+steak.transform.worldSize.y*.5f,0);
+            while(t<45)Tick(false);
+            float rendered=pan.renderedFatAmount;
+            Console.WriteLine($"FAT CONTACT {turns}: {rendered:F2}g in 45s, solid {steak.RemainingFatGrams:F2}g, steak total {steak.amount:F2}g");
+            Check(Math.Abs((steak.amount+rendered)-350)<.06f&&Math.Abs((steak.RemainingFatGrams+rendered)-35)<.025f,
+                "rendering conserves solid + pan lipid and total mass");
+            Check(!pan.HasBastingButter&&Math.Abs(pan.FatAmount-rendered)<.001f,"rendered fat is not butter and cannot activate basting");
+            return rendered;
+        }
+        float broad=CookEdge(0);
+        float lean=CookEdge(3); // local -Z side
+        float cap=CookEdge(1); // local +Z fat cap
+        Check(cap>broad*2&&cap>lean*4&&broad>lean,"fat-cap edge renders more than broad and lean edges");
+
+        var src=steak;
+        float parentAmount=src.amount,parentFat=src.RemainingFatGrams,parentInitial=src.InitialFatGrams;
+        var left=Food(steakD,parentAmount*.8f,new(.25f,.08f,.12f),3);
+        var right=Food(steakD,parentAmount*.2f,new(.25f,.08f,.03f),3.3f);
+        left.InheritFatSlice(src,2,-.5f,.3f);
+        right.InheritFatSlice(src,2,.3f,.5f);
+        Check(Math.Abs(left.amount+right.amount-parentAmount)<.001f&&Math.Abs(left.RemainingFatGrams+right.RemainingFatGrams-parentFat)<.001f,
+            "cutting after render conserves total solid and fat mass");
+        Check(Math.Abs(left.InitialFatGrams+right.InitialFatGrams-parentInitial)<.001f&&right.RemainingFatGrams>left.RemainingFatGrams*4,
+            "cap slice inherits most of fat budget rather than arbitrary fresh fat");
+        Check(Math.Abs(right.FatMaskMin.z-.8f)<.0001f&&Math.Abs(right.FatMaskSize.z-.2f)<.0001f&&right.RemainingFatFraction<=src.RemainingFatFraction+.0001f,
+            "cut mask is remapped into original ingredient space and melt fraction preserved");
+        Check(Math.Abs(FatMaskGeometry.Weight(Vector3.zero,Vector3.one)-1f)<.0001f,
+            "fat mask geometric weights normalize to original mass");
+        var nestedA=Food(steakD,right.amount*.5f,new(.125f,.08f,.03f),3);
+        var nestedB=Food(steakD,right.amount*.5f,new(.125f,.08f,.03f),3.2f);
+        nestedA.InheritFatSlice(right,0,-.5f,0);
+        nestedB.InheritFatSlice(right,0,0,.5f);
+        Check(Math.Abs(nestedA.RemainingFatGrams+nestedB.RemainingFatGrams-right.RemainingFatGrams)<.001f&&
+              Math.Abs(nestedB.FatMaskMin.x-.5f)<.0001f,"repeated cuts preserve continuous mask and mass");
+
+        Init(step);pan=NewPan(oilL,.22f,180);
+        float fullAmount=steak.amount;
+        while(t<45)Tick(false);
+        Check(pan.renderedFatAmount<.001f&&Math.Abs(steak.amount-fullAmount)<.001f,
+            "full vessel does not silently consume solid fat");
+        Check(Math.Abs(pan.oilAmount-2200)<.1f,"full fryer retains authored oil");
+
+        Init(step);FoodState.All.Clear();
+        pan=NewPan(oilL,.03f,180);
+        float tallowAdded=pan.AddRenderedFat(renderedFatL,15,145,new(0,.1f,0));
+        float butterAdded=pan.AddLiquid(butterL,30,30,new(0,.1f,0));
+        Check(tallowAdded==15&&butterAdded==30&&pan.renderedFatAmount==15&&pan.butterAmount==30&&Math.Abs(pan.oilAmount-300)<.01f,
+            "rendered beef fat mixes with oil and butter without losing mass");
+        Check(Math.Abs(pan.FatDepth-.0345f)<.00001f&&pan.HasBastingButter,
+            "mixed fat depth and butter basting remain correct");
+        float waterAdded=pan.AddLiquid(waterL,40,20,new(0,.1f,0));
+        Check(waterAdded==40&&pan.MixedWaterAndFat&&pan.WaterDepth>0&&pan.FatDepth>0,
+            "rendered fat does not merge with water phase");
+        while(t<25)Tick(false);
+        Check(Math.Abs(pan.renderedFatAmount-15)<.01f&&Math.Abs(pan.butterAmount-30)<.01f&&Math.Abs(pan.oilAmount-300)<.1f,
+            "water evaporation never consumes the rendered or other fats");
+        Check(Math.Abs(pan.waterAmount+pan.EvaporatedWater-waterAdded)<.2f,
+            "water still has independent conserved evaporation");
+    }
+
     static void Main(string[] args){
         if(args.Length>0&&args[0]=="rest-trace"){RestTrace();return;}
         ServiceTests();
@@ -501,6 +578,7 @@ static class Program {
             HeatAndMixing(step);
             RestTrace(step,true);
             RestingSkill(step);
+            FatRendering(step);
         }
     }
 }

@@ -59,9 +59,16 @@ public class HeatRule : ICookingRule
         {
             // A shallow oil film should not transfer heat to the core like a
             // fully submerged fry. Complete immersion retains the fryer rate.
-            coreRate = p.oilAmount > 0.001f && !p.HasWater
-                ? Mathf.Lerp(p.dryCoreRate, p.liquidCoreRate, submergedFaces / 6f)
-                : p.liquidCoreRate;
+            if (p.oilAmount > .001f && !p.HasWater)
+                coreRate = Mathf.Lerp(p.dryCoreRate, p.liquidCoreRate, submergedFaces / 6f);
+            else if (p.renderedFatAmount > .001f && p.butterAmount <= .001f && !p.HasWater)
+            {
+                // A few grams of rendered fat are a thin cooking film, not
+                // the same as immersing food in a full fryer.
+                float film = Mathf.Clamp01(p.renderedFatAmount / 35f);
+                coreRate = Mathf.Lerp(p.dryCoreRate, p.liquidCoreRate, film * submergedFaces / 6f);
+            }
+            else coreRate = p.liquidCoreRate;
         }
         else
             coreRate = p.dryCoreRate;
@@ -176,13 +183,57 @@ public class ShrinkRule : ICookingRule
             f.transform.localScale *= Mathf.Pow(f.juice / old, 1f / 3);
         }
 
-        if (f.data.fat > 0 && f.temperature > 60)
+        if (!f.HasRenderableFat && f.data.fat > 0 && f.temperature > 60)
         {
             f.fatLeft = Mathf.Max(
                 0.4f,
                 f.fatLeft - (f.temperature - 60) * 0.0001f * dt
             );
         }
+    }
+}
+
+// Lipid-rich faces render faster when they actually contact the hot
+// cooking surface. A deliberately seared fat cap yields more than lean sides.
+public class RenderFatRule : ICookingRule
+{
+    const float ReferenceFaceArea = .0375f; // original steak broad face
+
+    public void Apply(FoodState f, Pan p, float dt)
+    {
+        if (!f.HasRenderableFat || dt <= 0f || f.amount <= .001f) return;
+        float remaining = f.RemainingFatGrams;
+        float initial = f.InitialFatGrams;
+        float available = remaining - initial * Mathf.Clamp01(f.data.retainedFatFraction);
+        if (available <= .0001f || initial <= .0001f) return;
+
+        Vector3 s = f.transform.lossyScale;
+        float xy = Mathf.Abs(s.x*s.y), xz = Mathf.Abs(s.x*s.z), yz = Mathf.Abs(s.y*s.z);
+        float exposure = 0f, tempWeighted = 0f;
+        Vector3 contactWeighted = Vector3.zero;
+        for (int i = 0; i < 6; i++)
+        {
+            if (!p.Touches(f, i)) continue;
+            float temp = f.surfaceTemp[i];
+            float heat = Mathf.InverseLerp(f.data.fatRenderStartTemperature,
+                Mathf.Max(f.data.fatRenderStartTemperature + 1f, f.data.fatRenderFullTemperature), temp);
+            if (heat <= 0f) continue;
+            float area = i < 2 ? xz : i < 4 ? yz : xy;
+            float weight = heat * area / ReferenceFaceArea *
+                FatMaskGeometry.FaceCoverage(f.FatMaskMin, f.FatMaskSize, i);
+            exposure += weight;
+            tempWeighted += temp * weight;
+            contactWeighted += f.transform.TransformPoint(FoodState.Sides[i] * .5f) * weight;
+        }
+        if (exposure <= .00001f) return;
+
+        float requested = Mathf.Min(available,
+            f.data.fatRenderGramsPerSecond * exposure * f.RemainingFatFraction * dt);
+        if (requested <= .000001f) return;
+        requested = Mathf.Min(requested, f.amount);
+        float accepted = p.AddRenderedFat(f.data.renderedFat, requested,
+            tempWeighted / exposure, contactWeighted * (1f / exposure));
+        if (accepted > 0f) f.RemoveRenderedFat(accepted);
     }
 }
 

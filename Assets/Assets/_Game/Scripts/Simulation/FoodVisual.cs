@@ -12,6 +12,9 @@ public class FoodVisual : MonoBehaviour
     MaterialPropertyBlock block;
     readonly Color[] previous = new Color[6];
     readonly float[] previousSmoothness = new float[6];
+    readonly Color[] previousFat = new Color[6];
+    readonly float[] previousFatSmoothness = new float[6];
+    readonly float[] previousFatRemaining = new float[6];
     bool first = true;
 
     void Start()
@@ -52,6 +55,8 @@ public class FoodVisual : MonoBehaviour
             d.canMelt ? d.golden : new Color(.96f,.66f,.21f);
         Color browned = meat ? new Color(.25f,.105f,.045f) : new Color(.43f,.23f,.08f);
         float k = food.DonenessCore;
+        bool renderFat = meat && food.HasRenderableFat;
+        float remainingFat = renderFat ? Mathf.Clamp01(food.RemainingFatFraction) : 0f;
         Color inner = k < d.midTemp
             ? Color.Lerp(raw, mid, Mathf.InverseLerp(30, d.midTemp, k))
             : Color.Lerp(mid, cooked, Mathf.InverseLerp(d.midTemp, d.doneTemp, k));
@@ -67,13 +72,37 @@ public class FoodVisual : MonoBehaviour
                 b < 1 ? Color.Lerp(golden,browned,(b-.5f)/.5f) :
                 Color.Lerp(browned, new Color(.055f,.036f,.024f), Mathf.InverseLerp(1,1.65f,b));
             float smoothness = Mathf.Lerp(.25f,.49f, Mathf.Clamp01(food.moisture[i]));
-            if (first || (color-previous[i]).maxColorComponent > .003f ||
+            // Fat has its own persistent thermal appearance, independent of lean doneness.
+            // Cooked fat looks glossy and lightly translucent, while the actual lost mass
+            // narrows the cap through its original-volume mask rather than darkening the meat.
+            float fatHeat = Mathf.InverseLerp(30, 82, food.isCut[i] ? k : food.DonenessSurface(i));
+            Color fatColor = Color.Lerp(new Color(.96f,.90f,.76f), new Color(.88f,.64f,.29f), fatHeat);
+            fatColor = Color.Lerp(fatColor, new Color(.57f,.30f,.11f), Mathf.InverseLerp(.25f,.85f,b));
+            fatColor = Color.Lerp(fatColor, new Color(.25f,.105f,.035f), Mathf.InverseLerp(.85f,1.65f,b));
+            float fatSmoothness = Mathf.Lerp(.38f,.76f,fatHeat) - .23f*Mathf.InverseLerp(.65f,1.65f,b);
+            bool fatChanged = meat && (Mathf.Abs(previousFatRemaining[i]-remainingFat) > .001f ||
+                (fatColor-previousFat[i]).maxColorComponent > .003f ||
+                (previousFat[i]-fatColor).maxColorComponent > .003f ||
+                Mathf.Abs(previousFatSmoothness[i]-fatSmoothness) > .005f);
+            if (first || fatChanged || (color-previous[i]).maxColorComponent > .003f ||
                 (previous[i]-color).maxColorComponent > .003f ||
                 Mathf.Abs(previousSmoothness[i]-smoothness) > .005f)
             {
                 block.Clear();
                 block.SetColor("_BaseColor",color);
                 block.SetFloat("_Smoothness",smoothness);
+                if (meat)
+                {
+                    block.SetColor("_FatColor", fatColor);
+                    block.SetFloat("_FatSmoothness", fatSmoothness);
+                    block.SetFloat("_FatRemaining", remainingFat);
+                    block.SetFloat("_FatEnabled", renderFat ? 1f : 0f);
+                    block.SetVector("_FatMaskMin", food.FatMaskMin);
+                    block.SetVector("_FatMaskSize", food.FatMaskSize);
+                    previousFat[i] = fatColor;
+                    previousFatRemaining[i] = remainingFat;
+                    previousFatSmoothness[i] = fatSmoothness;
+                }
                 art.SetPropertyBlock(block,i);
                 previous[i]=color;
                 previousSmoothness[i]=smoothness;

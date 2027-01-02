@@ -133,7 +133,8 @@ public static class KitchenPropsArt
                            string normal = null, float strength = 1)
     {
         if (materials.TryGetValue(name, out var cached) && cached) return cached;
-        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        Shader shader = name == "MeatFood" ? Resources.Load<Shader>("CookerArt/SteakFat") : null;
+        if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = Shader.Find("Standard");
         var m = new Material(shader) { name = name + " (Cooker Art)" };
         m.SetColor("_BaseColor", color);

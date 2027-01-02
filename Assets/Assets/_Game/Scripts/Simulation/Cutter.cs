@@ -293,7 +293,7 @@ public class Cutter : MonoBehaviour
         copy.InheritDoneness(src, cutSide);
         foreach (var d in copy.seasonings) d.sides[cutSide] = 0;
 
-        copy.amount = src.amount * (to - from);
+        copy.InheritFatSlice(src, a, from, to);
         copy.meltInitialized = false;
         copy.GetComponent<Collider>().enabled = true;
     }

@@ -37,15 +37,21 @@ namespace UnityEngine {
         public GameObject gameObject; public T GetComponent<T>() where T:Component=>gameObject.GetComponent<T>();
         public Vector3 position,localScale=Vector3.one,localPosition;
         public bool flipped;
+        public int quarterTurnsX;
+        int Turns=>((quarterTurnsX+(flipped?2:0))%4+4)%4;
         public Vector3 lossyScale=>localScale;
+        public Vector3 worldSize=>Turns%2==0?localScale:new(localScale.x,localScale.z,localScale.y);
         public void SetParent(Transform p,bool world){}
-        public Vector3 TransformDirection(Vector3 v)=>flipped?new(v.x,-v.y,-v.z):v;
+        static Vector3 RotateX(Vector3 v,int q)=>q switch {
+            1=>new(v.x,-v.z,v.y),2=>new(v.x,-v.y,-v.z),3=>new(v.x,v.z,-v.y),_=>v};
+        public Vector3 TransformDirection(Vector3 v)=>RotateX(v,Turns);
         public Vector3 TransformPoint(Vector3 v)=>position+TransformDirection(new(v.x*localScale.x,v.y*localScale.y,v.z*localScale.z));
-        public Vector3 InverseTransformPoint(Vector3 p){var v=TransformDirection(p-position);return new(v.x/localScale.x,v.y/localScale.y,v.z/localScale.z);}
+        public Vector3 InverseTransformPoint(Vector3 p){var v=RotateX(p-position,(4-Turns)%4);return new(v.x/localScale.x,v.y/localScale.y,v.z/localScale.z);}
     }
     public struct Vector3 {
         public float x,y,z;
         public Vector3(float x,float y,float z){this.x=x;this.y=y;this.z=z;}
+        public static Vector3 zero=>new(0,0,0);public float this[int i]{get=>i==0?x:i==1?y:z;set{if(i==0)x=value;else if(i==1)y=value;else z=value;}}
         public static Vector3 up=>new(0,1,0);public static Vector3 down=>new(0,-1,0);public static Vector3 left=>new(-1,0,0);public static Vector3 right=>new(1,0,0);public static Vector3 forward=>new(0,0,1);public static Vector3 back=>new(0,0,-1);public static Vector3 one=>new(1,1,1);
         public static float Dot(Vector3 a,Vector3 b)=>a.x*b.x+a.y*b.y+a.z*b.z;
         public static Vector3 operator+(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z);
@@ -54,8 +60,8 @@ namespace UnityEngine {
     }
     public struct Vector2{public float x,y;public Vector2(float x,float y){this.x=x;this.y=y;}public float magnitude=>MathF.Sqrt(x*x+y*y);}
     public struct Bounds{public Vector3 min,max,center; public Bounds(Vector3 c,Vector3 s){center=c;min=c-s*.5f;max=c+s*.5f;}}
-    public class Collider:Component{public bool enabled=true; public Bounds bounds=>new(transform.position,transform.lossyScale);}
-    public class Renderer:Component{public Bounds bounds=>new(transform.position,transform.lossyScale);public Material sharedMaterial;public void SetPropertyBlock(MaterialPropertyBlock block){}}
+    public class Collider:Component{public bool enabled=true; public Bounds bounds=>new(transform.position,transform.worldSize);}
+    public class Renderer:Component{public Bounds bounds=>new(transform.position,transform.worldSize);public Material sharedMaterial;public void SetPropertyBlock(MaterialPropertyBlock block){}}
     public class Material:Object{public bool HasProperty(string name)=>true;public Color GetColor(string name)=>Color.white;}
     public class MaterialPropertyBlock{public void SetColor(string name,Color color){}}
     public struct Color{public Color(float r,float g,float b,float a=1){}public static Color white=>new(1,1,1);public static Color Lerp(Color a,Color b,float t)=>a;}

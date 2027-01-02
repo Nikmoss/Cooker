@@ -30,6 +30,12 @@ public class FoodInfo : MonoBehaviour
                 $"{f.name}: {f.temperature:0}°C  πυρήνας {f.core:0}°C  (max {f.DonenessCore:0}°C)  " +
                 $"υγρασία {f.moisture[s]:0.00}  ρόδισμα {f.browning[s]:0.00}");
             y += 20;
+            if (f.HasRenderableFat)
+            {
+                GUI.Label(new Rect(30, y, 340, 22),
+                    $"Λίπος: {f.RemainingFatGrams:0.0}/{f.InitialFatGrams:0.0} g ({f.RemainingFatFraction:P0})");
+                y += 20;
+            }
 
             foreach (var d in f.seasonings)
             {

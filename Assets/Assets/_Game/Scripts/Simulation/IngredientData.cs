@@ -23,4 +23,11 @@ public class IngredientData : ScriptableObject
     public float meltingRate = 5f;
     public LiquidData meltedLiquid;
     public float liquidLevelPer100g = 0.01f;
+
+    [Header("Rendering solid fat")]
+    public LiquidData renderedFat;
+    [Min(0)] public float fatRenderStartTemperature = 75f;
+    [Min(0)] public float fatRenderFullTemperature = 145f;
+    [Min(0)] public float fatRenderGramsPerSecond = 1.3f;
+    [Range(0, 1)] public float retainedFatFraction = .15f;
 }
