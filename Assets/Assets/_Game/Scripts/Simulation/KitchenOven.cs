@@ -24,6 +24,7 @@ public sealed class KitchenOven:MonoBehaviour
     float lastAspect=-1f;
     GUIStyle title,line,small;
     bool configured;
+    bool powerKeyWasDown,doorKeyWasDown;
     public OvenTray Tray{get;private set;}
     public Vector3 OpenTrayPosition{get;private set;}
     public Vector3 ClosedTrayPosition{get;private set;}
@@ -46,7 +47,13 @@ public sealed class KitchenOven:MonoBehaviour
     public void AccountFoodHeat(float airJoules,float trayJoules)
         =>thermal.AccountExchange(airJoules,trayJoules,Open);
 
-    void OnEnable()=>All.Add(this);
+    void OnEnable()
+    {
+        All.Add(this);
+        var keys=Keyboard.current;
+        powerKeyWasDown=keys!=null&&keys.oKey.isPressed;
+        doorKeyWasDown=keys!=null&&keys.lKey.isPressed;
+    }
     void OnDisable()
     {
         All.Remove(this);
@@ -225,13 +232,23 @@ public sealed class KitchenOven:MonoBehaviour
         if(!configured)return;
         if(!grab)grab=FindAnyObjectByType<GrabController>();
         var keys=Keyboard.current;
-        if(keys!=null&&grab&&grab.InputActive&&ServiceSession.KitchenHudVisible)
+        // Sample down/up even while a menu owns input, so reopening the
+        // kitchen while a key remains held cannot toggle an appliance.
+        bool powerDown=keys!=null&&keys.oKey.isPressed;
+        bool doorDown=keys!=null&&keys.lKey.isPressed;
+        bool powerPressed=powerDown&&!powerKeyWasDown;
+        bool doorPressed=doorDown&&!doorKeyWasDown;
+        powerKeyWasDown=powerDown;doorKeyWasDown=doorDown;
+        // The global shortcuts belong to the first configured active oven.
+        // Any additional oven retains its own physical door interaction.
+        var keyboardOven=All.Find(oven=>oven&&oven.configured);
+        if(keys!=null&&keyboardOven==this&&grab&&grab.InputActive&&ServiceSession.KitchenHudVisible)
         {
-            if(keys.oKey.wasPressedThisFrame)
+            if(powerPressed)
             {
                 if(keys.leftShiftKey.isPressed||keys.rightShiftKey.isPressed)CycleTemperature();else TogglePower();
             }
-            if(keys.lKey.wasPressedThisFrame)TryToggleDoor();
+            if(doorPressed)TryToggleDoor();
         }
         float dt=Time.deltaTime;
         if(dt>0&&Traveling)
