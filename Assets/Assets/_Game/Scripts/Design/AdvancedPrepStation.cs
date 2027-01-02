@@ -46,5 +46,29 @@ public static class AdvancedPrepStation
         MixingSupply.SpawnJar(new Vector3(2.18f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Sugar,300f);
         MixingSupply.SpawnJar(new Vector3(2.34f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Milk,400f);
         MixingSupply.SpawnJar(new Vector3(2.50f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Acid,100f);
+        SpawnChili();
+    }
+
+    static void SpawnChili()
+    {
+        var data=Resources.Load<SeasoningData>("CookerArt/Chili");
+        if(!data||GameObject.Find("Chili shaker"))return;
+        AudioClip clip=null;
+        foreach(var existing in Object.FindObjectsByType<Shaker>(FindObjectsSortMode.None))
+            if(existing&&existing.shake){clip=existing.shake;break;}
+        // Real upright cylinder support; the proxy keeps its collider and
+        // existing held shaker interaction. The imported kitchen stays intact.
+        Vector3 size=new Vector3(.065f,.065f,.065f); // Unity cylinder is 2 units tall.
+        var root=GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        root.name="Chili shaker";
+        root.transform.localScale=size;
+        root.transform.position=new Vector3(2.58f,Top+size.y,.35f);
+        root.GetComponent<Renderer>().sharedMaterial=EggVisual.CreateMaterial("Red chili powder",data.color,.24f);
+        root.AddComponent<Grabbable>();
+        var shaker=root.AddComponent<Shaker>();
+        shaker.Configure(data,30f,clip);
+        var cap=EggVisual.CreateMaterial("Chili shaker cap",new Color(.30f,.035f,.018f),.45f);
+        MixingSupply.Part(root.transform,"Red perforated cap",PrimitiveType.Cylinder,
+            new Vector3(0,.84f,0),new Vector3(1.03f,.15f,1.03f),cap);
     }
 }

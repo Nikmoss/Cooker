@@ -130,6 +130,10 @@ public sealed class EggState : MonoBehaviour
             Tell("Aim over a clear board or plate to halve");
             return;
         }
+        var parentBrowning=(float[])food.browning.Clone();
+        var parentSize=transform.lossyScale;
+        float parentMass=Model.EdibleGrams;
+        var parentTasteCooking=food.TasteCooking;
         var first=Model.Half();var second=Model.Half();
         if (first==null || second==null) return;
         if (!grab.TryDropResizedHeld(item,a,EggSupply.HalfSize,Quaternion.identity,
@@ -140,8 +144,16 @@ public sealed class EggState : MonoBehaviour
         }
         // Ingredient data is already loaded. The two halves each receive
         // exactly half the original edible mass and attributed shell waste.
+        var originalSeasoning=food.TasteSeasoning;
         Configure(first);
-        EggSupply.Create(b,EggSupply.HalfSize,second);
+        var other=EggSupply.Create(b,EggSupply.HalfSize,second);
+        if(other)
+        {
+            food.TasteSeasoning=originalSeasoning.Fraction(.5f);
+            other.GetComponent<FoodState>().TasteSeasoning=originalSeasoning.Fraction(.5f);
+            food.TasteCooking=parentTasteCooking.Fraction(parentBrowning,parentSize,parentMass,food.data.tasteSavoryPotential,.5f);
+            other.GetComponent<FoodState>().TasteCooking=parentTasteCooking.Fraction(parentBrowning,parentSize,parentMass,food.data.tasteSavoryPotential,.5f);
+        }
     }
 
     void Tell(string text)

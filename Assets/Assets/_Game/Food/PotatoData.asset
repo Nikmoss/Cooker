@@ -25,3 +25,5 @@ MonoBehaviour:
   golden: {r: 1, g: 0.68073267, b: 0, a: 1}
   midTemp: 70
   doneTemp: 90
+  taste: {sweet: 0.17, sour: 0.015, salty: 0.01, bitter: 0.025, umami: 0.14, chiliHeat: 0, richness: 0.045}
+  tasteSavoryPotential: 0.45

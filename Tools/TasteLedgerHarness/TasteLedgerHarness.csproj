@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../ThermalHarness/UnityStubs.cs" Link="UnityStubs.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteModel.cs" Link="TasteModel.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/MixBatch.cs" Link="MixBatch.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteSeasoningLedger.cs" Link="TasteSeasoningLedger.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteFlavorCoefficients.cs" Link="TasteFlavorCoefficients.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteCookingLedger.cs" Link="Game/TasteCookingLedger.cs" />
+  </ItemGroup>
+</Project>

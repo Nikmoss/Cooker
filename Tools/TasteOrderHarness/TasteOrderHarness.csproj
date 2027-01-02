@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable><EnableDefaultCompileItems>true</EnableDefaultCompileItems><DefineConstants>$(DefineConstants);COOKER_THERMAL_PAN_STUB</DefineConstants></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../ThermalHarness/UnityStubs.cs" Link="UnityStubs.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Campaign/SpyCampaign.cs" Link="Game/SpyCampaign.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/CookingRules.cs" Link="Game/CookingRules.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/FoodState.cs" Link="Game/FoodState.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/Pan.cs" Link="Game/Pan.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/IngredientData.cs" Link="Game/IngredientData.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/LiquidData.cs" Link="Game/LiquidData.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/SeasoningData.cs" Link="Game/SeasoningData.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/Order.cs" Link="Game/Order.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/PlateJudge.cs" Link="Game/PlateJudge.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteModel.cs" Link="Game/TasteModel.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/MixBatch.cs" Link="Game/MixBatch.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/ServiceSession.cs" Link="Game/ServiceSession.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/FatMaskGeometry.cs" Link="Game/FatMaskGeometry.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/LiquidSurfaceField.cs" Link="Game/LiquidSurfaceField.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteFlavorCoefficients.cs" Link="Game/TasteFlavorCoefficients.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteSeasoningLedger.cs" Link="Game/TasteSeasoningLedger.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteCookingLedger.cs" Link="Game/TasteCookingLedger.cs" />
+  </ItemGroup>
+</Project>

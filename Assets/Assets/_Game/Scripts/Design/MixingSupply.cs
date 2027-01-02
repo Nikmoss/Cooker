@@ -76,6 +76,7 @@ public static class MixingSupply
             case MixIngredient.Crumbs:return new Color(.72f,.50f,.27f);
             case MixIngredient.Salt:return new Color(.98f,.97f,.92f);
             case MixIngredient.Pepper:return new Color(.20f,.17f,.12f);
+            case MixIngredient.Chili:return new Color(.82f,.16f,.055f);
             default:return new Color(1f,.50f,.05f);
         }
     }

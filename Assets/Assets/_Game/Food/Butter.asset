@@ -30,3 +30,5 @@ MonoBehaviour:
   meltingRate: 5
   meltedLiquid: {fileID: 11400000, guid: 757d72ed034ad4347bf5d4005089039f, type: 2}
   liquidLevelPer100g: 0.01
+  taste: {sweet: 0, sour: 0, salty: 0.02, bitter: 0, umami: 0.25, chiliHeat: 0, richness: 6.5}
+  tasteSavoryPotential: 0.2

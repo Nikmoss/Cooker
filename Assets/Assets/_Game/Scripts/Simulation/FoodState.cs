@@ -284,11 +284,18 @@ public class FoodState : MonoBehaviour
     public float Level(SeasoningData s, int side) =>
         seasonings.Find(d => d.type == s)?.sides[side] ?? 0;
 
-    public void AddSeasoning(SeasoningData s, float amount, int side)
+    [SerializeField, HideInInspector] TasteCookingLedger tasteCooking = new();
+    public TasteCookingLedger TasteCooking { get => tasteCooking ??= new TasteCookingLedger(); set => tasteCooking=value??new TasteCookingLedger(); }
+    [SerializeField, HideInInspector] TasteSeasoningLedger tasteSeasoning = new();
+    public TasteSeasoningLedger TasteSeasoning { get => tasteSeasoning ??= new TasteSeasoningLedger(); set => tasteSeasoning=value??new TasteSeasoningLedger(); }
+
+    public void AddSeasoning(SeasoningData s, float amount, int side, bool mirrorOnly = false)
     {
         if (!allowSeasoning) return;
         var dose = seasonings.Find(d => d.type == s);
         if (dose == null) seasonings.Add(dose = new Dose { type = s });
         dose.sides[side] += amount;
+        if(!mirrorOnly && s)
+            TasteSeasoning.Add(s.FlavorIngredient,amount*SeasoningData.GramsPerDose,side);
     }
 }

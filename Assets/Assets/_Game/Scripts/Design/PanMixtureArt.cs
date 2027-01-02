@@ -43,6 +43,7 @@ public sealed class PanMixtureArt : MonoBehaviour
             case MixIngredient.Crumbs:return cooked?new Color(.75f,.45f,.17f):new Color(.83f,.69f,.45f);
             case MixIngredient.Salt:return new Color(.97f,.97f,.96f);
             case MixIngredient.Pepper:return new Color(.24f,.21f,.17f);
+            case MixIngredient.Chili:return cooked?new Color(.58f,.13f,.043f):new Color(.82f,.15f,.055f);
             default:return Color.white;
         }
     }

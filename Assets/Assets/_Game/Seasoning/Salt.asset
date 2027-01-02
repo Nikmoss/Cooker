@@ -12,5 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 033a5d5e03df1064cb99971350f9acb9, type: 3}
   m_Name: Salt
   m_EditorClassIdentifier: Assembly-CSharp::SeasoningData
+  FlavorIngredient: 11
   color: {r: 1, g: 1, b: 1, a: 1}
   strength: 0.8

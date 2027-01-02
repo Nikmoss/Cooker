@@ -84,3 +84,21 @@ namespace UnityEngine.InputSystem{
 
 // Presentation-only smooth liquid geometry is exercised in actual Unity.
 public static class PanLiquidArt { public static void Apply(UnityEngine.GameObject visual) {} public static void Setup(object pan) {} public static void UpdateLayer(UnityEngine.GameObject visual,object pan,bool fat) {} }
+
+
+// Native PanMixture geometry is exercised in actual Unity, not this thermal-only fixture.
+#if COOKER_THERMAL_PAN_STUB
+public class PanMixture : UnityEngine.Object
+{
+    Pan pan;
+    public static PanMixture FindOrAdd(Pan target)=>new PanMixture{pan=target};
+    public float Accept(MixBatch offered,float requested,UnityEngine.Vector3 point)
+    {
+        if(!pan.CanReceivePour(point))return 0;
+        float accepted=UnityEngine.Mathf.Min(requested,offered.Mass,pan.FreeLiquidDepth/.0001f);
+        pan.MixtureReservedDepth+=accepted*.0001f;
+        return accepted;
+    }
+}
+
+#endif

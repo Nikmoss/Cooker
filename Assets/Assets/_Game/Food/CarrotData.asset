@@ -32,3 +32,5 @@ MonoBehaviour:
   meltedLiquid: {fileID: 0}
   liquidLevelPer100g: 0.01
   renderedFat: {fileID: 0}
+  taste: {sweet: 0.56, sour: 0.035, salty: 0.02, bitter: 0.025, umami: 0.17, chiliHeat: 0, richness: 0.055}
+  tasteSavoryPotential: 0.32

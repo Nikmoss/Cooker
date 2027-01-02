@@ -10,9 +10,10 @@ public class Shaker : MonoBehaviour
     public AudioClip shake;
     [Range(0, 1)] public float volume = 1;
     [SerializeField,Min(0f)] float remainingGrams=100f;
-    const float GramsPerDose=.10f;
+    public const float GramsPerDose=SeasoningData.GramsPerDose;
     public float RemainingGrams=>remainingGrams;
     public float LastVesselAccepted {get;private set;}
+    public float LastFoodAccepted {get;private set;}
     readonly Dictionary<Component,(float grams,Vector3 impact)> vesselHits=new();
 
     [Header("Seasoning spray")]
@@ -56,6 +57,12 @@ public class Shaker : MonoBehaviour
     public int FlyingGrainCount => flight ? flight.particleCount : 0;
     public Mesh SettledGrainMesh => settledMesh;
 
+    // Used by finite supplies created on the real countertop.
+    public void Configure(SeasoningData data,float stock,AudioClip clip)
+    {
+        seasoning=data;remainingGrams=Mathf.Max(0f,stock);shake=clip;volume=.3f;
+    }
+
     void Start()
     {
         body = GetComponent<Collider>();
@@ -70,8 +77,8 @@ public class Shaker : MonoBehaviour
     void Update()
     {
         var keyboard = Keyboard.current;
-        LastVesselAccepted=0f;
-        IsShaking = seasoning && body && !body.enabled && keyboard != null && keyboard.spaceKey.isPressed&&remainingGrams>.001f;
+        LastVesselAccepted=0f;LastFoodAccepted=0f;
+        IsShaking = seasoning && seasoning.ValidFlavor && body && !body.enabled && keyboard != null && keyboard.spaceKey.isPressed&&remainingGrams>.001f;
         src.volume = volume;
         if (!IsShaking)
         {
@@ -104,7 +111,7 @@ public class Shaker : MonoBehaviour
         float perRay = Mathf.Max(0, seasoning.strength) * Interval / count;
         Vector3 position = transform.position;
         vesselHits.Clear();
-        bool pepper = SeasoningVisualState.IsPepper(seasoning);
+        bool pepper = SeasoningVisualState.IsPepper(seasoning),chili=SeasoningVisualState.IsChili(seasoning);
         // A rotated, evenly distributed disc samples the spray cone without large random clumps.
         pulseAngle = Random01() * 2f * Mathf.PI;
         src.pitch = 1f + Mathf.Sin(pulseAngle) * 0.05f;
@@ -122,7 +129,7 @@ public class Shaker : MonoBehaviour
             float variation = Random01();
             // Mostly fine grains, a few larger irregular flakes. Slightly
             // exaggerate a crystal's size so it survives the game camera.
-            float size = grainSize * (pepper ? Mathf.Lerp(.32f,.92f,variation*variation) :
+            float size = grainSize * (chili ? Mathf.Lerp(.28f,.86f,variation*variation) : pepper ? Mathf.Lerp(.32f,.92f,variation*variation) :
                 Mathf.Lerp(.43f,1.18f,variation*variation));
             // A sampled visible subset represents the entire gameplay spray; no GameObjects per grain.
             bool show = Random01() < 0.5f;
@@ -165,6 +172,7 @@ public class Shaker : MonoBehaviour
             if(dose<=0f)continue;
             food.AddSeasoning(seasoning,dose,side);
             remainingGrams=Mathf.Max(0f,remainingGrams-dose*GramsPerDose);
+            LastFoodAccepted+=dose*GramsPerDose;
             // Preserve the original gameplay RNG call pattern; only the
             // visual sampling threshold changes, never ray dose/compensation.
             if (show && Random01() < .72f && settledRenderer && !food.customCooking)
@@ -177,7 +185,7 @@ public class Shaker : MonoBehaviour
             float grams=Mathf.Min(remainingGrams,entry.Value.grams);
             if(grams<=.001f)continue;
             var payload=new MixBatch();
-            payload.Add(pepper?MixIngredient.Pepper:MixIngredient.Salt,grams);
+            payload.Add(seasoning.FlavorIngredient,grams);
             var receiver=new VesselReceiver(entry.Key);
             Vector3 impact=entry.Value.impact;impact.y=Mathf.Max(impact.y,receiver.SurfaceY(impact));
             float accepted=receiver.Accept(payload,grams,impact);
@@ -202,7 +210,9 @@ public class Shaker : MonoBehaviour
             velocity = (to - from) / duration,
             startLifetime = duration,
             startSize = size,
-            startColor = SeasoningVisualState.IsPepper(seasoning)
+            startColor = SeasoningVisualState.IsChili(seasoning)
+                ? Color.Lerp(new Color(.50f,.055f,.012f),new Color(.98f,.30f,.045f),variation)
+                : SeasoningVisualState.IsPepper(seasoning)
                 ? Color.Lerp(new Color(.12f,.075f,.045f), new Color(.52f,.36f,.20f), variation)
                 : Color.Lerp(new Color(.76f,.72f,.62f),Color.white,variation),
             rotation = angle * Mathf.Rad2Deg
@@ -231,7 +241,7 @@ public class Shaker : MonoBehaviour
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
         if (!shader || !shader.isSupported) return;
-        bool pepper = SeasoningVisualState.IsPepper(seasoning);
+        bool pepper = SeasoningVisualState.IsPepper(seasoning), chili=SeasoningVisualState.IsChili(seasoning);
         // Flight particles are small silhouettes; settled grains use 3D
         // geometry and lighting rather than bright screen-facing stickers.
         grainTexture = new Texture2D(16, 16, TextureFormat.RGBA32, false);
@@ -243,7 +253,7 @@ public class Shaker : MonoBehaviour
             {
                 float u = Mathf.Abs((x + 0.5f) / 8f - 1f);
                 float v = Mathf.Abs((y + 0.5f) / 8f - 1f);
-                float contour = pepper ? .82f-Mathf.Sqrt(u*u+v*v)+.06f*Mathf.Sin(22f*u+17f*v) :
+                float contour = chili ? .81f-Mathf.Sqrt(.80f*u*u+1.25f*v*v)+.08f*Mathf.Sin(22f*u+17f*v) : pepper ? .82f-Mathf.Sqrt(u*u+v*v)+.06f*Mathf.Sin(22f*u+17f*v) :
                     .93f-Mathf.Max(u*.95f+v*.45f,u*.40f+v*.94f);
                 float a = Mathf.Clamp01(contour * 10f);
                 grainTexture.SetPixel(x, y, new Color(1f, 1f, 1f, a));
@@ -271,10 +281,10 @@ public class Shaker : MonoBehaviour
         Shader lit = template ? template.shader : Shader.Find("Cooker/SeasoningSurface");
         if (!lit || !lit.isSupported) return;
         settledMaterial = template ? new Material(template) : new Material(lit);
-        settledMaterial.name = pepper ? "Cracked pepper fragments" : "Kosher salt flakes";
+        settledMaterial.name = chili ? "Red chili powder flakes" : pepper ? "Cracked pepper fragments" : "Kosher salt flakes";
         settledMaterial.SetColor("_BaseColor",Color.white);
-        settledMaterial.SetFloat("_Smoothness", pepper ? .19f : .52f);
-        faces = BuildGrainFaces(pepper);
+        settledMaterial.SetFloat("_Smoothness", chili ? .16f : pepper ? .19f : .52f);
+        faces = BuildGrainFaces(pepper||chili);
 
         settledObject = new GameObject("Seasoning on food (" + seasoning.name + ")");
         settledMesh = new Mesh { name = seasoning.name + " world grains",
@@ -396,6 +406,14 @@ public class Shaker : MonoBehaviour
             Triangle(bottom[i],bottom[j],basePoint);
         }
         return result.ToArray();
+    }
+
+    void OnGUI()
+    {
+        if(!SeasoningVisualState.IsChili(seasoning)||!Camera.main)return;
+        Vector3 p=Camera.main.WorldToScreenPoint(transform.position+Vector3.up*.08f);
+        if(p.z<=0||p.x<0||p.x>Screen.width||p.y<0||p.y>Screen.height)return;
+        GUI.Box(new Rect(p.x-54f,Screen.height-p.y-12f,108f,24f),$"CHILI  {remainingGrams:0.0}g");
     }
 
     void OnDisable()

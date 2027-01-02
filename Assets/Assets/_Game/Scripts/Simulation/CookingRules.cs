@@ -269,6 +269,21 @@ public class MeltRule : ICookingRule
 
         if (melted <= 0) return;
 
+        // A seasoned butter piece releases its actual surface spice into the
+        // pan as it starts melting, retaining anything the physical vessel
+        // cannot accept. Native butter still melts into the original fat phase.
+        // Do not destroy the ingredient with a measurable unreleased dose.
+        float seasoningMass=f.TasteSeasoning.TotalMass;
+        if(seasoningMass>.001f)
+        {
+            var spice=f.TasteSeasoning.AsBatch(f.temperature);
+            var contents=PanMixture.FindOrAdd(p);
+            float spiceAccepted=contents?contents.Accept(spice,spice.Mass,f.transform.position):0;
+            if(spiceAccepted>0)
+                f.TasteSeasoning=f.TasteSeasoning.Fraction(1f-Mathf.Clamp01(spiceAccepted/seasoningMass));
+            if(f.TasteSeasoning.TotalMass>.001f)return;
+        }
+
         // A full vessel only accepts the actual available capacity.
         float accepted = p.AddMeltedIngredient(melted, f.data, f.temperature, f.transform.position);
         if (accepted <= 0f) return;

@@ -17,11 +17,12 @@ public sealed class MainMenu : MonoBehaviour
     int RecipeGroupCount=>Mathf.CeilToInt(CookerRecipeBook.Entries.Length/(float)RecipeGroupSize);
     bool transitioning;
 
-    static readonly string[] Titles = { "Campaign", "Free cooking", "Recipe book", "Controls", "Quit" };
+    static readonly string[] Titles = { "Campaign", "Free cooking", "Taste challenge", "Recipe book", "Controls", "Quit" };
     static readonly string[] Subtitles =
     {
         "Take orders. Perfect every plate.",
         "Your own station, your own pace.",
+        "Two customers, two real flavor briefs.",
         "Ingredients, dishes and techniques.",
         "Learn the tools of the kitchen.",
         "Leave the kitchen."
@@ -55,7 +56,7 @@ public sealed class MainMenu : MonoBehaviour
             Top = (H - 720f) * .5f;
             PageRect = new Rect((W-1040f)*.5f,(H-670f)*.5f,1040f,670f);
         }
-        public Rect HomeRow(int i) => new Rect(Left, Top+221f+i*76f, 515f, 66f);
+        public Rect HomeRow(int i) => new Rect(Left, Top+212f+i*67f, 515f, 61f);
         public Rect RecipeTab(int i) => new Rect(PageRect.x+24f+i*148f,PageRect.y+123f,146f,31f);
         public Rect RecipeRow(int i) => new Rect(PageRect.x+24f,PageRect.y+164f+i*44f,294f,40f);
         public Rect Back => new Rect(PageRect.x+24f,PageRect.yMax-52f,160f,34f);
@@ -173,9 +174,10 @@ public sealed class MainMenu : MonoBehaviour
         {
             case 0: transitioning=true;CookerGameFlow.StartCampaign();break;
             case 1: transitioning=true;CookerGameFlow.StartFreeCooking();break;
-            case 2: page=Page.Recipes;recipeIndex=0;break;
-            case 3: page=Page.Controls;break;
-            case 4: OpenQuit();break;
+            case 2: transitioning=true;CookerGameFlow.StartTasteChallenge();break;
+            case 3: page=Page.Recipes;recipeIndex=0;break;
+            case 4: page=Page.Controls;break;
+            case 5: OpenQuit();break;
         }
     }
 

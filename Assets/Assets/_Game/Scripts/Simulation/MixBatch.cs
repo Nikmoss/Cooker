@@ -2,11 +2,12 @@ using System;
 
 // Mass-owning gameplay model. Times are compressed kitchen play, not a
 // real-world cooking/safety guide. Each input and extraction is in grams.
-public enum MixIngredient { Flour, Sugar, Milk, Acid, Water, Oil, Butter, White, Yolk, RenderedFat, Crumbs, Salt, Pepper }
+public enum MixIngredient { Flour, Sugar, Milk, Acid, Water, Oil, Butter, White, Yolk, RenderedFat, Crumbs, Salt, Pepper, Chili }
 public enum MixResult { Empty, Unmixed, Meringue, Dough, Mayonnaise, Hollandaise, Custard, BeatenEgg, Split, Curdled, Batter }
 public sealed class MixBatch
 {
-    readonly float[] grams = new float[13];
+    // Append-only ingredient IDs; all transfer/portion loops use this length.
+    readonly float[] grams = new float[(int)MixIngredient.Chili+1];
     const float Eps=.001f;
     public const float Capacity=360f;
     public float MaxCapacity {get;}

@@ -35,11 +35,14 @@ public sealed class SeasoningVisualState : MonoBehaviour
     Mesh projectedMesh;
     Vector3[] vertices, normals;
     readonly int[][] triangles = new int[6][];
+    readonly Dictionary<SeasoningData,int> typeCounts=new();
 
     public int SampleCount => deposits.Count;
 
     public static bool IsPepper(SeasoningData type) =>
-        type != null && type.name.IndexOf("pepper", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        type != null && type.FlavorIngredient==MixIngredient.Pepper;
+    public static bool IsChili(SeasoningData type) =>
+        type != null && type.FlavorIngredient==MixIngredient.Chili;
 
     public static void Record(FoodState food, SeasoningData type, int side, Vector3 proxyPoint,
                               float size, float angle, float variation, float visibleAt)
@@ -62,16 +65,29 @@ public sealed class SeasoningVisualState : MonoBehaviour
         if (deposits.Count >= LimitPerFood)
         {
             // Prefer a dissolved sample. Otherwise a type below its fair
-            // share takes space from the majority; when at/above half, it
-            // replaces its own oldest sample. This avoids pepper starvation
-            // when salt alone reached the per-food cap first.
+            // share takes space from the most populous other type; when at
+            // its share, it replaces its own oldest sample. This keeps all
+            // three authored seasoning colors visible under the same cap.
             int oldest = deposits.FindIndex(d => d.remaining < MinimumSaltRemaining);
             if (oldest < 0)
             {
-                int same = 0;
-                foreach (var existing in deposits) if (existing.type == deposit.type) same++;
-                bool own = SeasoningAppearance.EvictOwnType(same, LimitPerFood);
-                oldest = deposits.FindIndex(d => (d.type == deposit.type) == own);
+                typeCounts.Clear();
+                typeCounts[deposit.type]=0;
+                foreach(var existing in deposits)
+                {
+                    if(!existing.type)continue;
+                    typeCounts.TryGetValue(existing.type,out int count);
+                    typeCounts[existing.type]=count+1;
+                }
+                bool own=SeasoningAppearance.EvictOwnType(typeCounts[deposit.type],LimitPerFood,typeCounts.Count);
+                SeasoningData victim=deposit.type;
+                if(!own)
+                {
+                    int biggest=-1;
+                    foreach(var kv in typeCounts)
+                        if(kv.Key!=deposit.type&&kv.Value>biggest){biggest=kv.Value;victim=kv.Key;}
+                }
+                oldest=deposits.FindIndex(d=>d.type==victim);
             }
             deposits.RemoveAt(oldest >= 0 ? oldest : 0);
         }
@@ -166,7 +182,7 @@ public sealed class SeasoningVisualState : MonoBehaviour
                             Grain[] grains, int count, float now, float dt)
     {
         bool ready = PrepareMesh();
-        bool pepper = IsPepper(type);
+        bool pepper = IsPepper(type), chili = IsChili(type);
         var normalMatrix = transform.localToWorldMatrix.inverse.transpose;
         for (int i = deposits.Count - 1; i >= 0; i--)
         {
@@ -174,7 +190,7 @@ public sealed class SeasoningVisualState : MonoBehaviour
             if (d.type != type || d.visibleAt > now) continue;
             float temperature = food.surfaceTemp[d.side], moisture = food.moisture[d.side];
             float elapsed = Mathf.Min(dt, Mathf.Max(0f, now - d.visibleAt));
-            if (pepper)
+            if (pepper||chili)
                 d.toasted = SeasoningAppearance.PepperToast(d.toasted, temperature, moisture, elapsed);
             else
                 d.remaining = SeasoningAppearance.SaltRemaining(d.remaining, temperature, moisture, elapsed);
@@ -188,9 +204,12 @@ public sealed class SeasoningVisualState : MonoBehaviour
             if (!ready || !d.onMesh || count >= grains.Length) continue;
 
             Vector3 normal = normalMatrix.MultiplyVector(d.artNormal).normalized;
-            float size = d.size * (pepper ? 1f - .17f*d.toasted : Mathf.Sqrt(d.remaining));
+            float size = d.size * (pepper||chili ? 1f - .17f*d.toasted : Mathf.Sqrt(d.remaining));
             float warmth = d.variation;
-            Color color = pepper
+            Color color = chili
+                ? Color.Lerp(Color.Lerp(new Color(.49f,.065f,.018f),new Color(.97f,.28f,.055f),warmth),
+                             new Color(.22f,.035f,.008f),d.toasted*.72f)
+                : pepper
                 ? Color.Lerp(Color.Lerp(new Color(.115f,.073f,.043f), new Color(.53f,.36f,.20f), warmth),
                              new Color(.065f,.038f,.025f), d.toasted*.88f)
                 : Color.Lerp(Color.Lerp(new Color(.76f,.72f,.62f), new Color(1f,.98f,.90f), warmth),
@@ -200,7 +219,7 @@ public sealed class SeasoningVisualState : MonoBehaviour
             grains[count++] = new Grain
             {
                 position = transform.TransformPoint(d.artPoint) + normal * (size * .075f),
-                size = new Vector3(size, size * Mathf.Lerp(.55f, 1.1f, d.variation),
+                size = new Vector3(size, size * Mathf.Lerp(.55f, 1.1f, d.variation)*(chili?.54f:1f),
                                    size * Mathf.Lerp(.60f, 1.16f, 1f-d.variation)),
                 color = color,
                 rotation = orientation

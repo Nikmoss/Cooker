@@ -296,6 +296,8 @@ public class Cutter : MonoBehaviour
         copy.isCut[cutSide] = true;
         copy.InheritDoneness(src, cutSide);
         foreach (var d in copy.seasonings) d.sides[cutSide] = 0;
+        copy.TasteSeasoning = src.TasteSeasoning.Slice(a,from,to,cutSide);
+        copy.TasteCooking = src.TasteCooking.Slice(src.browning,src.transform.lossyScale,src.amount,src.data.tasteSavoryPotential,a,from,to,cutSide);
         SeasoningVisualState.InheritCut(src, copy, a, from, to, cutSide);
         BreadingCoating.InheritCut(src, copy, a, from, to, cutSide);
         SurfaceMixtureCoating.InheritCut(src,copy,a,from,to,cutSide);

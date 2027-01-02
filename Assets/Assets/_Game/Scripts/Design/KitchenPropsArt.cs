@@ -36,8 +36,10 @@ public static class KitchenPropsArt
         foreach (var shaker in Object.FindObjectsByType<Shaker>(FindObjectsSortMode.None))
         {
             var size = shaker.GetComponent<Renderer>().bounds.size;
-            string name = shaker.seasoning != null && shaker.seasoning.name.ToLowerInvariant().Contains("pepper")
-                ? "Pepper" : "Salt";
+            // The runtime chili supply owns its red jar/cap art; never
+            // substitute a white salt model just because it is not pepper.
+            if(SeasoningVisualState.IsChili(shaker.seasoning))continue;
+            string name = SeasoningVisualState.IsPepper(shaker.seasoning) ? "Pepper" : "Salt";
             Replace(shaker.transform, name, size, 0);
         }
         foreach (var bottle in Object.FindObjectsByType<LiquidPourer>(FindObjectsSortMode.None))
