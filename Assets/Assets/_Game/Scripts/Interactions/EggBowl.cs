@@ -35,6 +35,8 @@ public sealed class EggBowl : MonoBehaviour
     }
     void Start()=>grab=FindAnyObjectByType<GrabController>();
 
+    public float ContentsSurfaceY(Vector3 point)=>visual?visual.SurfaceY(point):body.bounds.max.y;
+    public void ContentsImpact(Vector3 point,float grams){if(visual)visual.Impact(point,grams,Batch);}
     public bool CanReceiveAt(Vector3 point)
     {
         if (!body || !body.enabled||Vector3.Dot(transform.up,Vector3.up)<.9f) return false;
@@ -59,6 +61,7 @@ public sealed class EggBowl : MonoBehaviour
         model.Crack(EggForm.Beaten);
         Batch.Add(MixIngredient.White,w,model.Temperature);
         Batch.Add(MixIngredient.Yolk,y,model.YolkTemperature);
+        ContentsImpact(egg.transform.position,w+y);
         float waste=model.DiscardedShellGrams;
         Batch.AccountShell(waste*(w+y)/model.EdibleGrams);
         if(other>0)
@@ -110,6 +113,7 @@ public sealed class EggBowl : MonoBehaviour
         float accepted=0f;
         VesselReceiver target=null;
         MixIngredient flowing=Batch.Dominant;
+        var appearance=MixJarStreamVisual.Appearance.From(Batch);
         if(held&&active&&space)
         {
             target=VesselTransfer.Find(transform.position,this);
@@ -144,7 +148,7 @@ public sealed class EggBowl : MonoBehaviour
                 stream=gameObject.AddComponent<MixJarStreamVisual>();streamIngredient=flowing;stream.Configure(flowing);
             }
             Vector3 impact=new Vector3(transform.position.x,target.ContentsY(transform.position),transform.position.z);
-            stream.Show(transform.position,impact,accepted,Mathf.Max(.001f,70f*Time.deltaTime));
+            stream.Show(transform.position,impact,accepted,Mathf.Max(.001f,70f*Time.deltaTime),appearance);
         }
         else if(stream)stream.Hide();
         visual.Refresh(this,mixing);

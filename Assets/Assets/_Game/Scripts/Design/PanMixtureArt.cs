@@ -7,15 +7,20 @@ using UnityEngine.Rendering;
 [RequireComponent(typeof(MeshFilter),typeof(MeshRenderer))]
 public sealed class PanMixtureArt : MonoBehaviour
 {
-    const int Segments=48;
-    readonly List<Vector3> vertices=new(1+Segments*3);
-    readonly List<Vector2> uv=new(1+Segments*3);
-    readonly List<int> indices=new(Segments*15);
+    const int Segments=48,FilmRings=6;
+    readonly List<Vector3> vertices=new(1+Segments*FilmRings);
+    readonly List<Vector2> uv=new(1+Segments*FilmRings);
+    readonly List<int> indices=new(Segments*FilmRings*6);
     readonly List<Color> grainColors=new(PanSeasoningVisualPolicy.MaxGrains*PanSeasoningVisualPolicy.VerticesPerGrain);
     Mesh mesh;
     Material material,grainMaterial;
+    static Texture2D filmEdgeMask;
     MeshRenderer surfaceRenderer;
-    float refreshAt;
+    float refreshAt,lastFilmTime,filmRadius,filmPhase,filmMobility;
+    Vector2 filmCenter;
+    public bool ShowingLiquidFilm {get;private set;}
+    public float VisibleFilmRadius=>ShowingLiquidFilm?filmRadius:0;
+    public float VisibleFilmDepthMeters {get;private set;}
     public bool ShowingDrySeasoning {get;private set;}
     public int VisibleSeasoningGrains {get;private set;}
 
@@ -55,8 +60,9 @@ public sealed class PanMixtureArt : MonoBehaviour
     {
         Color result=Color.white;
         float accumulated=0;
-        foreach(MixIngredient component in System.Enum.GetValues(typeof(MixIngredient)))
+        for(int i=0;i<=(int)MixIngredient.Chili;i++)
         {
+            MixIngredient component=(MixIngredient)i;
             float mass=batch[component];
             if(mass<=.00001f)continue;
             Color color=IngredientColor(component,cooked);
@@ -73,6 +79,7 @@ public sealed class PanMixtureArt : MonoBehaviour
         refreshAt=Time.unscaledTime+.08f;
         if(PanSeasoningVisualPolicy.IsDryOnly(batch))
         {
+            ShowingLiquidFilm=false;filmRadius=0;VisibleFilmDepthMeters=0;
             RefreshGrains(pan,batch,center,radius);
             return;
         }
@@ -85,6 +92,13 @@ public sealed class PanMixtureArt : MonoBehaviour
             color=Color.Lerp(color,new Color(.135f,.088f,.046f),Mathf.Clamp01((batch.CookBrowning-1f)/.65f));
         float whiteRatio=batch[MixIngredient.White]/Mathf.Max(.001f,batch.Mass);
         float alpha=Mathf.Lerp(1f,Mathf.Lerp(.54f,1f,set),whiteRatio);
+        if(PanLiquidFilmPolicy.IsFilm(batch))
+        {
+            RefreshFilm(pan,batch,center,radius);
+            return;
+        }
+        ShowingLiquidFilm=false;filmRadius=0;VisibleFilmDepthMeters=0;
+        ClearFilmMask();
         EggVisual.Paint(material,color,Mathf.Lerp(.71f,.27f,set),alpha);
         vertices.Clear();uv.Clear();indices.Clear();
         float sy=Mathf.Max(.001f,Mathf.Abs(pan.transform.lossyScale.y));
@@ -129,6 +143,129 @@ public sealed class PanMixtureArt : MonoBehaviour
         }
         mesh.Clear(false);mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(indices,0,false);
         mesh.RecalculateNormals();mesh.RecalculateBounds();
+    }
+
+    void RefreshFilm(Pan pan,MixBatch batch,Vector2 center,float authorityRadius)
+    {
+        float now=Time.unscaledTime;
+        float dt=ShowingLiquidFilm?Mathf.Clamp(now-lastFilmTime,0f,.15f):0f;
+        lastFilmTime=now;ShowingLiquidFilm=true;
+        float mobility=PanLiquidFilmPolicy.Mobility(batch);
+        filmRadius=PanLiquidFilmPolicy.AdvanceRadius(filmRadius,authorityRadius,mobility,dt);
+        // The tint in a thin coating is much weaker than a bowl full of
+        // juice. Pale neutral straw, clear gray water, warm oil; the dark
+        // skillet remains readable through the liquid.
+        Color color=Color.black;
+        for(int i=0;i<=(int)MixIngredient.Chili;i++)
+        {
+            MixIngredient ingredient=(MixIngredient)i;
+            Color tint=ingredient switch {
+                MixIngredient.Acid=>new Color(.84f,.82f,.66f),
+                MixIngredient.Water=>new Color(.79f,.84f,.86f),
+                MixIngredient.Oil=>new Color(.82f,.73f,.45f),
+                MixIngredient.Sugar=>new Color(.92f,.91f,.86f),
+                _=>BowlLiquidSurface.StreamColor(ingredient)};
+            color+=tint*(batch[ingredient]/batch.Mass);
+        }
+        BowlLiquidSurface.Appearance(batch,out _,out _,out float smooth,out _);
+        if(batch.CookBrowning>.01f)color=Color.Lerp(color,new Color(.43f,.23f,.075f),Mathf.Clamp01(batch.CookBrowning*.75f));
+        EggVisual.Paint(material,color,Mathf.Lerp(smooth,.98f,mobility),PanLiquidFilmPolicy.Opacity(batch));
+        if(material.HasProperty("_BaseMap"))material.SetTexture("_BaseMap",FilmMask());
+        else if(material.HasProperty("_MainTex"))material.SetTexture("_MainTex",FilmMask());
+        vertices.Clear();uv.Clear();indices.Clear();
+        float sy=Mathf.Max(.001f,Mathf.Abs(pan.transform.lossyScale.y));
+        float sxz=Mathf.Abs(pan.transform.lossyScale.x*pan.transform.lossyScale.z);
+        float cap=pan.maxLiquidLevel;
+        float time=Time.time;filmCenter=center;filmPhase=time;filmMobility=mobility;
+        void Add(Vector2 p,float fraction)
+        {
+            vertices.Add(new Vector3(p.x,0f,p.y));
+            // Store radial fraction in V temporarily; renderer uses no
+            // texture for this layer. Geometry depth profile is integrated.
+            uv.Add(new Vector2(0,fraction));
+        }
+        Add(center,0f);
+        for(int ring=1;ring<=FilmRings;ring++)
+        {
+            float f=ring/(float)FilmRings;
+            for(int j=0;j<Segments;j++)
+            {
+                float a=j*Mathf.PI*2f/Segments;
+                // Organic, low-amplitude contact line; never outside the
+                // real region radius or the pan. All rings share a boundary.
+                float shape=FilmShape(a,time);
+                Vector2 p=center+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*(filmRadius*f*shape);
+                if(p.magnitude>.477f)p=p.normalized*.477f;
+                Add(p,f);
+            }
+        }
+        for(int j=0;j<Segments;j++){indices.Add(0);indices.Add(1+(j+1)%Segments);indices.Add(1+j);}
+        for(int ring=1;ring<FilmRings;ring++)for(int j=0;j<Segments;j++)
+        {
+            int a=1+(ring-1)*Segments+j,b=1+(ring-1)*Segments+(j+1)%Segments,c=a+Segments,d=b+Segments;
+            indices.Add(a);indices.Add(b);indices.Add(c);indices.Add(b);indices.Add(d);indices.Add(c);
+        }
+        // Integrate projected area with linear contact-line depth weights;
+        // depth is actual composition volume / area rather than a fixed
+        // 2mm min-height disc. All triangles stay within the physical region.
+        float weightedArea=0;
+        for(int i=0;i<indices.Count;i+=3)
+        {
+            int a=indices[i],b=indices[i+1],c=indices[i+2];
+            Vector3 ab=vertices[b]-vertices[a],ac=vertices[c]-vertices[a];
+            float area=Mathf.Abs(ab.x*ac.z-ab.z*ac.x)*.5f*sxz;
+            weightedArea+=area*(PanLiquidFilmPolicy.Profile(uv[a].y)+PanLiquidFilmPolicy.Profile(uv[b].y)+PanLiquidFilmPolicy.Profile(uv[c].y))/3f;
+        }
+        float depth=PanLiquidFilmPolicy.DepthMeters(PanLiquidFilmPolicy.LitersEquivalent(batch),weightedArea,cap);
+        VisibleFilmDepthMeters=depth;
+        for(int i=0;i<vertices.Count;i++)
+        {
+            Vector3 p=vertices[i];float f=uv[i].y,profile=PanLiquidFilmPolicy.Profile(f);
+            float native=pan.LocalWaterDepth(p.x,p.z)+pan.LocalFatDepth(p.x,p.z);
+            // Tiny normal-producing ripples, not inflated spheres; the
+            // profile fades into the actual local native layer at the edge.
+            float ripple=Mathf.Min(.00018f,depth*.10f)*mobility*profile*Mathf.Sin(f*21f-time*6f);
+            float h=Mathf.Max(.00004f,depth*profile+ripple);
+            p.y=1f+Mathf.Min(cap,native+h)/sy;vertices[i]=p;
+        }
+        mesh.Clear(false);mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(indices,0,false);
+        mesh.RecalculateNormals();mesh.RecalculateBounds();
+    }
+
+    static float FilmShape(float angle,float time)=>.94f+.021f*Mathf.Sin(angle+.7f)+
+        .023f*Mathf.Sin(3*angle+.9f)+.010f*Mathf.Sin(7*angle-1.6f)+.006f*Mathf.Sin(5*angle+time*2.7f);
+
+    static Texture2D FilmMask()
+    {
+        if(filmEdgeMask)return filmEdgeMask;
+        const int n=64;
+        filmEdgeMask=new Texture2D(1,n,TextureFormat.RGBA32,false,true){
+            name="Cooker film contact-line alpha",wrapMode=TextureWrapMode.Clamp,
+            filterMode=FilterMode.Bilinear,hideFlags=HideFlags.HideAndDontSave};
+        var pixels=new Color32[n];
+        for(int i=0;i<n;i++)pixels[i]=new Color32(255,255,255,(byte)Mathf.RoundToInt(255*PanLiquidFilmPolicy.EdgeOpacity(i/(float)(n-1))));
+        filmEdgeMask.SetPixels32(pixels);filmEdgeMask.Apply(false,true);
+        return filmEdgeMask;
+    }
+    void ClearFilmMask()
+    {
+        if(material.HasProperty("_BaseMap"))material.SetTexture("_BaseMap",null);
+        else if(material.HasProperty("_MainTex"))material.SetTexture("_MainTex",null);
+    }
+
+    // Purely cosmetic landing height; acceptance/path tests retain their
+    // original region surface. Sample the same shape/depth profile.
+    public float FilmSurfaceY(Pan pan,Vector2 point)
+    {
+        float native=pan.LocalWaterDepth(point.x,point.y)+pan.LocalFatDepth(point.x,point.y);
+        Vector2 delta=point-filmCenter;
+        float a=Mathf.Atan2(delta.y,delta.x);
+        float radius=filmRadius*FilmShape(a,filmPhase);
+        float f=delta.magnitude/Mathf.Max(.000001f,radius);
+        if(f>=1f)return pan.BottomY+Mathf.Min(pan.maxLiquidLevel,native);
+        float profile=PanLiquidFilmPolicy.Profile(f);
+        float ripple=Mathf.Min(.00018f,VisibleFilmDepthMeters*.10f)*filmMobility*profile*Mathf.Sin(f*21f-filmPhase*6f);
+        return pan.BottomY+Mathf.Min(pan.maxLiquidLevel,native+Mathf.Max(.00004f,VisibleFilmDepthMeters*profile+ripple));
     }
 
     static float Sample(int index,int channel)

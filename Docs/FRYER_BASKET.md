@@ -14,8 +14,15 @@ single/group food placement.
   tips and releases individual real pieces with gravity and angular dynamics
   into the plate's safe footprint. A blocked or inappropriate target retains
   the contents. A repeated press after emptying cannot create more food.
-* Hover fryer center and click LMB to lower. Park it elsewhere on an available
-  worktop by clicking LMB; the basket is not itself a plated ingredient.
+* Hover the basket above the fryer to lift/drain and click LMB at the original
+  fryer center to lower. While lifted, the basket can travel over the plate
+  for tipping, but it never parks on other cookware, counters, boards or
+  plates. Invalid LMB attempts leave the actual basket and all cargo held
+  (red marker); return to the fryer to re-dock. A loose obstruction in the
+  fryer prevents lowering rather than intersecting the food. A loose
+  piece outside the basket also prevents lifting until the player removes
+  it, so there is no reachable single-hold trap. Ordinary single/group
+  food loading and cooking still work in the docked basket.
 * Slender potato batons now use rotational dynamics on normal physical
   releases. Broad slices and steaks preserve their chosen alignment, and the
   deterministic placement entry remains for prevalidated operations.

@@ -37,6 +37,7 @@ public class LiquidPourer : MonoBehaviour
     public bool IsPouring => streamRenderer != null && streamRenderer.enabled;
     public Vector3 MouthPosition => tilt ? tilt.TransformPoint(mouthLocal) : transform.position;
     public Vector3 LastImpact { get; private set; }
+    public Vector3 VisualImpact { get; private set; }
     public float LastAccepted => lastAccepted;
     public Mesh StreamMesh => streamMesh;
 
@@ -241,6 +242,7 @@ public class LiquidPourer : MonoBehaviour
         // the existing pan flow remains unchanged.
         float rate=!receiver.IsPan&&Batch.Only(MixIngredient.Oil)?Mathf.Min(gramsPerSecond,24f):gramsPerSecond;
         float requested=Mathf.Min(Batch.Mass,rate*Time.deltaTime);
+        var style=MixJarStreamVisual.Appearance.From(Batch);
         lastAccepted=VesselTransfer.Pour(Batch,receiver,requested,impact);
         SyncRemaining();
         if (lastAccepted <= 0f)
@@ -249,12 +251,15 @@ public class LiquidPourer : MonoBehaviour
             return;
         }
         LastImpact = impact;
-        // Same endpoint is used by the mesh and the authoritative accepted
-        // mass. A full/blocked/unsupported pan cannot create a ghost stream.
-        if(streamMaterial&&!Batch.Only(NativeIngredient)&&Batch.Mass>.001f&&streamMaterial.HasProperty("_BaseColor"))
-            streamMaterial.SetColor("_BaseColor",VesselTransfer.ColorOf(Batch));
+        // A validated bowl entry crosses its rim and continues downward
+        // inside that same opening. Do not change the accepted XZ, native
+        // pan impact, collision checks or authoritative transfer.
+        VisualImpact=impact;
+        if(receiver.Owner is MixBowl||receiver.Owner is EggBowl||receiver.Owner is Pan&&receiver.Owner.GetComponent<PanMixture>())
+            VisualImpact=new Vector3(impact.x,Mathf.Min(impact.y,receiver.ContentsY(impact)),impact.z);
+        if(streamMaterial)EggVisual.Paint(streamMaterial,style.Color,style.Smooth,style.Alpha);
         if (streamMaterial) BuildStream(origin, velocity, duration, impact,
-                                         Mathf.Sqrt(Mathf.Clamp01(lastAccepted/Mathf.Max(.000001f,gramsPerSecond*Time.deltaTime))));
+                                         Mathf.Sqrt(Mathf.Clamp01(lastAccepted/Mathf.Max(.000001f,rate*Time.deltaTime))),VisualImpact);
         else HideStream();
     }
 
@@ -305,14 +310,16 @@ public class LiquidPourer : MonoBehaviour
         SyncRemaining();return accepted;
     }
 
-    void BuildStream(Vector3 origin,Vector3 velocity,float duration,Vector3 impact,float strength)
+    void BuildStream(Vector3 origin,Vector3 velocity,float duration,Vector3 impact,float strength,Vector3 contentsImpact)
     {
         vertices.Clear(); normals.Clear(); uv.Clear(); indices.Clear();
-        for (int i=0;i<=ArcSteps;i++)
+        bool beyondRim=(contentsImpact-impact).sqrMagnitude>.000001f;
+        int totalSteps=ArcSteps+(beyondRim?2:0);
+        for (int i=0;i<=totalSteps;i++)
         {
-            float f = i/(float)ArcSteps, t = f*duration;
-            Vector3 center = i==ArcSteps ? impact : PourTrajectory.Position(origin,velocity,t);
-            Vector3 tangent = (velocity+Vector3.down*PourTrajectory.Gravity*t).normalized;
+            float f = Mathf.Min(1f,i/(float)ArcSteps), t = f*duration;
+            Vector3 center = i>=ArcSteps ? Vector3.Lerp(impact,contentsImpact,(i-ArcSteps)*.5f) : PourTrajectory.Position(origin,velocity,t);
+            Vector3 tangent = i>ArcSteps?Vector3.down:(velocity+Vector3.down*PourTrajectory.Gravity*t).normalized;
             Vector3 side = Vector3.Cross(tangent, Vector3.forward).normalized;
             if (side.sqrMagnitude < .001f) side = Vector3.Cross(tangent,Vector3.right).normalized;
             Vector3 other = Vector3.Cross(tangent,side).normalized;
@@ -329,7 +336,7 @@ public class LiquidPourer : MonoBehaviour
                 uv.Add(new Vector2(j/(float)RingSides,f));
             }
         }
-        for (int i=0;i<ArcSteps;i++)
+        for (int i=0;i<totalSteps;i++)
         for (int j=0;j<RingSides;j++)
         {
             int k = i*RingSides+j, next = i*RingSides+(j+1)%RingSides;

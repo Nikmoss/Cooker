@@ -24,6 +24,7 @@ public sealed class MixBowl : MonoBehaviour
     public float SurfaceY => body.bounds.max.y-.001f;
     // Render-only impact surface; authority still uses the real collider rim.
     public float ContentsSurfaceY(Vector3 point)=>art?art.SurfaceY(point):SurfaceY;
+    public void ContentsImpact(Vector3 point,float grams){if(art)art.Impact(point,grams,Batch);}
     public bool Upright=>Vector3.Dot(transform.up,Vector3.up)>.9f;
     public bool IsHeld=>body&&!body.enabled;
     void OnEnable()=>All.Add(this);
@@ -72,6 +73,7 @@ public sealed class MixBowl : MonoBehaviour
         model.Crack(EggForm.Beaten);
         Batch.Add(MixIngredient.White,w,model.Temperature);
         Batch.Add(MixIngredient.Yolk,y,model.YolkTemperature);
+        ContentsImpact(egg.transform.position,w+y);
         float waste=model.DiscardedShellGrams;
         Batch.AccountShell(waste*(w+y)/model.EdibleGrams);
         if(other>0)
@@ -252,6 +254,7 @@ public sealed class MixBowl : MonoBehaviour
             }
         }
         MixIngredient flowing=Batch.Dominant;
+        var appearance=MixJarStreamVisual.Appearance.From(Batch);
         float nominal=75f*Time.deltaTime;
         float accepted=VesselTransfer.Pour(Batch,target,nominal,transform.position);
         if(accepted<=0)
@@ -266,7 +269,7 @@ public sealed class MixBowl : MonoBehaviour
             stream=gameObject.AddComponent<MixJarStreamVisual>();streamIngredient=flowing;stream.Configure(flowing);
         }
         Vector3 impact=new Vector3(transform.position.x,target.ContentsY(transform.position),transform.position.z);
-        stream.Show(transform.position,impact,accepted,nominal);
+        stream.Show(transform.position,impact,accepted,nominal,appearance);
         Tell($"Transferring into {target.Name}");
     }
     void Dispense()

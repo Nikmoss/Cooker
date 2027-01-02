@@ -88,6 +88,15 @@ public sealed class PanMixture : MonoBehaviour
             surface+RegionThickness(r));
     }
 
+    public float VisualSurfaceYAt(Vector3 point)
+    {
+        if(!pan)return point.y;
+        Vector2 local=LocalPoint(point);
+        var r=RegionAt(local);
+        if(r!=null&&r.Art&&r.Art.ShowingLiquidFilm)return r.Art.FilmSurfaceY(pan,local);
+        return SurfaceYAt(point);
+    }
+
     float RegionThickness(Region region)
     {
         float radius=Radius(region.Batch.Mass);

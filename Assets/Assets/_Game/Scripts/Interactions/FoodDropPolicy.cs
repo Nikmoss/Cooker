@@ -24,6 +24,10 @@ public static class FoodDropPolicy
         float middle=x+y+z-longest-shortest;
         return shortest>.001f&&longest>=middle*1.8f&&longest>=shortest*2f;
     }
+    // Only the assigned fryer dock accepts a basket. The small snap aperture
+    // is based on the physical radius, never on a generic tabletop support.
+    public static bool BasketDockAllowed(float radius,float offset,bool occupied)
+        =>!occupied&&radius>0f&&!float.IsInfinity(radius)&&offset>=0f&&offset<=radius*.75f;
     public static float SafeLandingRadius(float plateRadius,float halfDiagonal)
         =>Math.Max(0,plateRadius-halfDiagonal-.014f);
     public static bool NeedsRecovery(float elapsed,float y,float floorY)

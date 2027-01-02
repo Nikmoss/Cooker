@@ -14,6 +14,23 @@ public sealed class MixJarStreamVisual : MonoBehaviour
     Material material;
     MixIngredient ingredient;
     bool powder;
+    public struct Appearance
+    {
+        public Color Color;public float Alpha,Smooth,Mobility;public bool Powder;
+        public static Appearance From(MixBatch batch)
+        {
+            BowlLiquidSurface.Appearance(batch,out Color color,out float alpha,out float smooth,out float mobility);
+            return new Appearance{Color=color,Alpha=alpha,Smooth=smooth,Mobility=mobility,
+                Powder=batch.Only(MixIngredient.Flour)||batch.Only(MixIngredient.Sugar)};
+        }
+        public static Appearance From(MixIngredient ingredient)
+        {
+            var a=BowlLiquidSurface.IngredientAppearance(ingredient);
+            return new Appearance{Color=BowlLiquidSurface.StreamColor(ingredient),Alpha=a.x,Smooth=a.y,Mobility=a.z,
+                Powder=ingredient==MixIngredient.Flour||ingredient==MixIngredient.Sugar};
+        }
+    }
+    Appearance style;
     public bool Visible=>streamRenderer&&streamRenderer.enabled;
     public Mesh StreamMesh=>mesh;
     public void Configure(MixIngredient type)
@@ -29,18 +46,21 @@ public sealed class MixJarStreamVisual : MonoBehaviour
         if(type==MixIngredient.Flour)color=new Color(.94f,.90f,.83f);
         if(type==MixIngredient.Sugar)color=new Color(.99f,.98f,.95f);
         material=EggVisual.CreateMaterial(type+" transfer",color,powder?.26f:.71f);
+        style=Appearance.From(type);
         streamRenderer.sharedMaterial=material;
         streamRenderer.shadowCastingMode=ShadowCastingMode.Off;
         streamRenderer.receiveShadows=true;streamRenderer.enabled=false;
     }
     public void Hide(){if(streamRenderer)streamRenderer.enabled=false;}
-    public void Show(Vector3 origin,Vector3 landing,float accepted,float nominal)
+    public void Show(Vector3 origin,Vector3 landing,float accepted,float nominal,Appearance? actual=null)
     {
         if(!streamRenderer||accepted<=0||nominal<=0||origin.y<=landing.y+.005f){Hide();return;}
+        style=actual??Appearance.From(ingredient);powder=style.Powder;
+        EggVisual.Paint(material,style.Color,style.Smooth,style.Alpha);
         float strength=Mathf.Sqrt(Mathf.Clamp01(accepted/nominal));
         vertices.Clear();normals.Clear();indices.Clear();
         if(powder)Powder(origin,landing,strength);
-        else Liquid(origin,landing,strength);
+        else Liquid(origin,landing,strength,accepted/Mathf.Max(.001f,Time.deltaTime));
         mesh.Clear();mesh.SetVertices(vertices);mesh.SetNormals(normals);
         mesh.SetTriangles(indices,0,false);mesh.RecalculateBounds();
         streamRenderer.enabled=vertices.Count>0;
@@ -62,19 +82,24 @@ public sealed class MixJarStreamVisual : MonoBehaviour
             Octahedron(p,r,powder?1.18f:1.55f);
         }
     }
-    void Liquid(Vector3 origin,Vector3 landing,float strength)
+    void Liquid(Vector3 origin,Vector3 landing,float strength,float gramsPerSecond)
     {
         const int rings=11,sides=8;
         Vector3 tangent=(landing-origin).normalized;
         Vector3 side=Vector3.Cross(tangent,Vector3.forward).normalized;
         if(side.sqrMagnitude<.01f)side=Vector3.Cross(tangent,Vector3.right).normalized;
         Vector3 other=Vector3.Cross(tangent,side).normalized;
-        float radius=ingredient==MixIngredient.Acid?.0032f:ingredient==MixIngredient.Yolk?.0055f:.0046f;
+        float height=origin.y-landing.y;
+        float startSpeed=Mathf.Lerp(.12f,.35f,style.Mobility);
+        float duration=(Mathf.Sqrt(startSpeed*startSpeed+19.62f*height)-startSpeed)/9.81f;
+        float radius=Mathf.Clamp(Mathf.Sqrt(gramsPerSecond*.000001f/(Mathf.PI*startSpeed)),.001f,.0055f);
         for(int i=0;i<rings;i++)
         {
             float f=i/(float)(rings-1);
+            float time=f*duration;
             Vector3 p=Vector3.Lerp(origin,landing,f);
-            float r=radius*strength*Mathf.Lerp(1.05f,.58f,f)*
+            p.y=i==rings-1?landing.y:origin.y-startSpeed*time-4.905f*time*time;
+            float r=Mathf.Max(.00055f,radius*Mathf.Sqrt(startSpeed/(startSpeed+9.81f*time)))*
                 (1f+.07f*Mathf.Sin(f*17f-Time.time*14f));
             for(int j=0;j<sides;j++)
             {
@@ -91,13 +116,15 @@ public sealed class MixJarStreamVisual : MonoBehaviour
         }
         // A handful of small trailing beads, still only during a frame
         // in which the source physically transferred accepted mass.
-        for(int i=0;i<5;i++)
+        for(int i=0;i<(style.Mobility>.5f?4:1);i++)
         {
             float f=Mathf.Repeat(i*.41f+Time.time*4f,1f);
             float a=i*2.39996f+Time.time;
-            Vector3 p=Vector3.Lerp(origin,landing,f)+new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*
+            Vector3 p=Vector3.Lerp(origin,landing,f);float time=f*duration;
+            p.y=origin.y-startSpeed*time-4.905f*time*time;
+            p+=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*
                 (.004f*f*strength);
-            Octahedron(p,.0013f*strength,1.45f);
+            Octahedron(p,Mathf.Min(.0013f,radius*.38f)*strength,1.45f);
         }
     }
     void Octahedron(Vector3 center,float radius,float height)
