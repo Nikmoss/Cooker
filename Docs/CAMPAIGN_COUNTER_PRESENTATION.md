@@ -1,0 +1,30 @@
+# Front counter: orders and service results
+
+Issue #8, stacked on draft PR #7 (`2b5a755fefa55f5000133cfade3a03e3da01d3f0`). New presentation only: no Kitchen scene, camera, physics, ingredient, prep/mixer/vessel, recipe book, MainMenu, input, scoring or timing changes. No merge to main.
+
+## Art direction and behavior
+
+The new front counter framing is original to Cooker: deep charcoal and muted green dining-room panels, brass trim, warm wood countertop, large existing waist-up portraits, cream speech bubble, and a high-contrast order/result card. On the existing 1.5-second Arriving phase the guest slides gently into the front presentation. The card displays their actual name, dish and authored request; the counter has an order index, not a fictional score or dish picture. The first owner reveal, when present, is shown in its own area using the immutable prior-ticket dialogue. The view then switches directly back to the existing interactive kitchen, where the compact real order remains visible. No new input or blocking modal.
+
+On an accepted plate submission, Judged uses the same front counter but shows the real immutable `PlateResult.Score` as a large badge, the actual `PlateResult.Reaction` in the speech bubble, and the original full `PlateResult.Feedback` in the clear plate-breakdown card (scroll if required). The existing happy/disappointed portrait variants drive expression. There are no invented tips, stars, category percentages or new feedback strings standing in for the evaluator. Enter advances or shows the original shift summary exactly as before. ESC and Main Menu retain their original hit box and click behavior. Free Cooking uses the original sandbox footer only.
+
+The front view is a separate **screen-space presentation**, not a second or moved 3D camera. It intentionally paints over the kitchen and debug overlay only for Arriving/Judged. During Cooking, the world view, camera, pan controls, grab/cut raycasts, exact order and serving state are unchanged.
+
+## Cooking HUD and F1 overlap
+
+`FoodInfo` is native pixels x=10..610, from y=55 into the food list. Pan HUD occupies native y=10..56. `CustomerLayoutMath.Cooking` reserves right of x=622 and below y=60 for the optional persistent reveal caption, converting these bounds to logical scale. With a reveal it arranges caption, small customer and compact order into separate rear-band columns (no overlay over the reachable countertop). When no reveal is active, the existing portrait/order geometry is kept where safe. The held bottle/container HUD still reserves its original top strip. The narrower order card uses compact text styles. At extremely narrow physical viewport sizes, the optional caption is suppressed instead of covering debug/cooking; full owner dialogue is still visible on front arrival. On 720p, 1080p and the tested 1024x768, the rear reveal remains visible and avoids the debug column whether F1 is on or off. If the full reveal does not fit the compact cooking caption, it displays a shorter sentence with a real prior fact, preferring a mistake; never infers it from the score. The full dossier remains unchanged.
+
+## Verification
+
+```sh
+dotnet run --project Tools/CustomerLayoutHarness/CustomerLayoutHarness.csproj
+```
+
+**750/750 deterministic layout checks passed** with .NET SDK 8.0.428, directly compiling actual `CustomerLayoutMath.cs` and the existing harness/stub in C# 9 with warnings-as-errors, then running on .NET 8. The same normal project command can be used outside the sandbox (normal CLI first-run NuGet mutex is unavailable here). Original 54 checks are retained. The new checks cover 720p, 1080p, 900p, 1024x768, 1440p, ultrawide, 800x600, all original portrait aspects and fallback; stage/card/body/score/footer bounds, large aspect-correct portrait and waist alignment, safe menu, debug/pan/counter separation, held-container strip and no caption without reveal. The layout harness is geometry-only; it does not exercise Unity GUI rendering or input. All three changed C# sources parse with zero C# 9 syntax errors. No native Unity validation claimed.
+
+## Native checklist (exact PR head)
+
+1. Start MainMenu -> Campaign and direct Kitchen. During Alex's 1.5 s Arriving phase check `ShowingFrontCounter=true`, `ShowingResultCard=false`, large real portrait behind warm counter, readable dish/actual request; no score. Existing arrival duration and input should remain exactly as prior PR. At Cooking, assert front=false, full world camera unchanged and compact order/portrait readable; serve normally. Verify actual pointer/cut/grab and pan HUD while cooking.
+2. Serve an actual good plate; assert Judged front and result card true, `VisibleScore == Session.LastResult.Score`, `VisibleDishName`, `VisibleReaction` and `VisibleFeedback` exactly match immutable result. Compare 100/0/100 regression, poor plate unhappy portrait and genuine score/feedback; no fictional tips or category scores. Check the entire breakdown can be read (ESC unlock if scroll needed) and Main Menu hit remains unchanged. Enter advances and front arrival briefly returns.
+3. On Maya arrival after first real recorded mistakes, verify full owner dialogue on the front card including correct prior facts, not generic guessed errors. During Cooking verify compact persistent owner caption shows actual prior fact(s), positioned right of the FoodInfo x=610 native column and below pan rows; toggle F1 on/off and hold bottles/MixJar to check no hidden debug/control text. At 1280x720, 1920x1080 and 1024x768 compare `LastLayout.Note`, `Portrait`, `Bubble`, `CampaignDialogueRect`; no painting into reachable counter. In arriving/judged check `LastFrontLayout` instead (intentionally full-screen). Test empty/no-evidence route produces no invented reveal.
+4. Check Backspace reset, Enter progression/final shift summary, ESC -> Main Menu -> Free Cooking (no customer/front/reveal/score, `Plate.Session == null`), then fresh Campaign. Check normal build/native editor compile, 720p/1080p screenshots, no runtime errors/warnings and no prep input regression. Native engine and subjective visual validation remain the next step.

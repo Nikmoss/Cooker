@@ -124,6 +124,7 @@ public sealed class MixJar : MonoBehaviour
         =>pan?VesselTransfer.Pour(Batch,new VesselReceiver(pan),requested,transform.position):0;
     void OnGUI()
     {
+        if (!ServiceSession.KitchenHudVisible) return;
         bool focused=grab&&grab.InputActive&&!grab.Holding&&Camera.main&&
             Physics.Raycast(Camera.main.ScreenPointToRay(grab.Pointer),out RaycastHit hit,5f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&hit.collider==body;

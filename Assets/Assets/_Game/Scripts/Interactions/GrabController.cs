@@ -637,6 +637,7 @@ public class GrabController : MonoBehaviour
 
     void OnGUI()
     {
+        if (!ServiceSession.KitchenHudVisible) return;
         if (!InputActive) return;
         Color old = GUI.color;
         if (Holding) GUI.color = CanDrop ? new Color(.15f,.95f,.72f) : new Color(1f,.35f,.3f);

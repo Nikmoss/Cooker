@@ -404,6 +404,7 @@ public class LiquidPourer : MonoBehaviour
 
     void OnGUI()
     {
+        if (!ServiceSession.KitchenHudVisible) return;
         if(!IsHeld)return;
         string action=receiver==null?"Move above any open vessel":
             Batch.Mass<=.001f?"Empty":blockedReason??(lastAccepted>0f?$"Pouring into {receiver.Name}":$"Hold SPACE over {receiver.Name}");

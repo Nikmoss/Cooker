@@ -285,6 +285,7 @@ public sealed class MixBowl : MonoBehaviour
     string _CargoLabel()=>grab&&grab.HoldsSingle(GetComponent<Grabbable>())&&grab.VesselCargoCount>0?$"+ {grab.VesselCargoCount} pieces":"";
     void OnGUI()
     {
+        if (!ServiceSession.KitchenHudVisible) return;
         if(!Focused()&&!AimingAtBatter()&&Time.time>=batterNoticeUntil)return;
         string status=Batch.Result==MixResult.Unmixed&&Batch.Candidate!=MixResult.Unmixed?
             $"{Batch.Candidate} {Batch.Progress*100:0}%":VesselTransfer.Describe(Batch);

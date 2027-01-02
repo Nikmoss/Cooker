@@ -14,6 +14,7 @@ public class Plate : MonoBehaviour
     static ServiceSession pendingNext;
     static string pendingScene;
     float arrivalUntil;
+    float arrivalDuration;
     bool enterHeld = true;
     bool transitioning;
     string notice = "";
@@ -33,6 +34,7 @@ public class Plate : MonoBehaviour
 
     void Awake()
     {
+        ServiceSession.PresentedSession = null;
         presentation=new CustomerPresentation();
         // Sandbox owns no pending ticket, no score and no customer portrait.
         if (CookerGameFlow.IsFreeCooking)
@@ -48,10 +50,17 @@ public class Plate : MonoBehaviour
             pendingNext.OrderCount == tickets.Count)
             service = pendingNext;
         else
-            service = new ServiceSession(tickets.Count);
+            service = new ServiceSession(tickets.Count, enableCampaign: true);
+
+        // The carried ServiceSession retains the story on clean-station reloads.
+        var active = ActiveOrder;
+        service.BeginCampaignTicket(active.customerName,
+            string.IsNullOrWhiteSpace(active.dishName) ? active.request : active.dishName);
 
         ClearContinuation();
-        arrivalUntil = Time.unscaledTime + 1.5f;
+        ServiceSession.PresentedSession = service;
+        arrivalDuration = service.CampaignArrival?.IsReveal == true ? 7f : 3f;
+        arrivalUntil = Time.unscaledTime + arrivalDuration;
     }
 
     void Update()
@@ -67,13 +76,17 @@ public class Plate : MonoBehaviour
             return;
         }
         if (service == null) return;
-        if (service.Phase == ServicePhase.Arriving && Time.unscaledTime >= arrivalUntil)
-            service.Arrive();
 
         var keyboard = Keyboard.current;
         bool pressed = keyboard != null && (keyboard.enterKey.isPressed || keyboard.numpadEnterKey.isPressed);
         bool edge = pressed && !enterHeld;
         enterHeld = pressed;
+        if (service.Phase == ServicePhase.Arriving)
+        {
+            if (Time.unscaledTime >= arrivalUntil || (edge && !keyboard.backspaceKey.isPressed))
+                service.Arrive();
+            return; // Accepting an order must never submit a plate in the same frame.
+        }
         if (!edge || (keyboard != null && keyboard.backspaceKey.isPressed)) return;
 
         switch (service.Phase)
@@ -179,7 +192,7 @@ public class Plate : MonoBehaviour
         bool returnToMenu = CookerGameFlow.IsFreeCooking
             ? presentation.DrawFree()
             : service != null && presentation.DrawService(service,ActiveOrder,
-                Mathf.Clamp01(1f-(arrivalUntil-Time.unscaledTime)/1.5f),notice,tickets);
+                Mathf.Clamp01(1f-(arrivalUntil-Time.unscaledTime)/arrivalDuration),notice,tickets);
         if (returnToMenu) GoToMenu();
     }
 
@@ -193,6 +206,8 @@ public class Plate : MonoBehaviour
 
     void OnDestroy()
     {
+        if (ReferenceEquals(ServiceSession.PresentedSession, service))
+            ServiceSession.PresentedSession = null;
         presentation?.Dispose();
     }
 }

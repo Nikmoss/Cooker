@@ -308,6 +308,7 @@ public class Cutter : MonoBehaviour
 
     void OnGUI()
     {
+        if (!ServiceSession.KitchenHudVisible) return;
         if (grab.Holding || !grab.InputActive || !blade || !blade.enabled) return;
         string label = candidates.Count == 0 ? "No valid cut" :
             $"C: cut {candidates.Count} piece{(candidates.Count == 1 ? "" : "s")}{(snapped ? "  ·  MIDPOINT" : "")}";

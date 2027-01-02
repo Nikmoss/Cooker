@@ -153,6 +153,7 @@ public sealed class EggBowl : MonoBehaviour
 
     void OnGUI()
     {
+        if (!ServiceSession.KitchenHudVisible) return;
         if (!body || body.enabled) return;
         GUI.Box(new Rect(10,Screen.height-112,480,53),"");
         GUI.Label(new Rect(18,Screen.height-110,468,22),
