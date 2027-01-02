@@ -10,6 +10,8 @@
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/SeasoningData.cs" Link="Game/SeasoningData.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/Order.cs" Link="Game/Order.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/PlateJudge.cs" Link="Game/PlateJudge.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteModel.cs" Link="Game/TasteModel.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/MixBatch.cs" Link="Game/MixBatch.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/ServiceSession.cs" Link="Game/ServiceSession.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/FatMaskGeometry.cs" Link="Game/FatMaskGeometry.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/LiquidSurfaceField.cs" Link="Game/LiquidSurfaceField.cs" />

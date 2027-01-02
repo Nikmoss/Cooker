@@ -10,14 +10,17 @@ public sealed class PlateResult
     public readonly int Score;
     public readonly bool HasFood;
     public IReadOnlyList<TechniqueEvidence> Evidence { get; }
+    public TasteAssessment Taste { get; }
+    public int RecipeScore { get; }
 
     public PlateResult(string dish, int score, string feedback, bool hasFood,
-        IEnumerable<TechniqueEvidence> evidence = null)
+        IEnumerable<TechniqueEvidence> evidence = null, TasteAssessment taste = null, int? recipeScore = null)
     {
         Dish = dish;
         Score = score;
         Feedback = feedback;
         HasFood = hasFood;
+        Taste = taste; RecipeScore = recipeScore ?? score;
         Evidence = System.Array.AsReadOnly(evidence?.ToArray() ?? System.Array.Empty<TechniqueEvidence>());
     }
 
@@ -29,7 +32,20 @@ public sealed class PlateResult
 // Evaluates a snapshot of the physically plated food only, without modifying it.
 public static class PlateJudge
 {
+    // Integration installs TastePlateSnapshot.Capture here once the native
+    // adapter is ready. Legacy orders never use it. Explicit overload supports
+    // deterministic immutable test snapshots without reconstructing flavor.
+    public static System.Func<IReadOnlyList<FoodState>, IReadOnlyList<TastePortion>> CaptureTasteSnapshot { get; set; }
     public static PlateResult Evaluate(Order order, IReadOnlyList<FoodState> plated)
+    {
+        var capture = CaptureTasteSnapshot;
+        bool shouldCapture = order != null && order.HasTasteBrief && order.items != null &&
+            order.items.Length > 0 && plated != null && plated.Count > 0 && order.TryTasteTargets(out _);
+        return Evaluate(order, plated, shouldCapture && capture != null ? capture(plated) : null);
+    }
+
+    public static PlateResult Evaluate(Order order, IReadOnlyList<FoodState> plated,
+        IReadOnlyList<TastePortion> tasteSnapshot)
     {
         if (order == null || order.items == null || order.items.Length == 0)
             return new PlateResult("No order", 0, "No recipe configured.", false);
@@ -40,11 +56,12 @@ public static class PlateJudge
         var feedback = new StringBuilder();
         var evidence = new List<TechniqueEvidence>();
         float summed = 0;
+        bool requiredFoodFailure = false;
         foreach (var r in order.items)
         {
             var found = plated.Where(f => f != null && f.data == r.ingredient && f.amount > 0).ToList();
             string name = Name(r.ingredient);
-            if (found.Count == 0) { feedback.AppendLine($"{name}: MISSING"); continue; }
+            if (found.Count == 0) { requiredFoodFailure = true; feedback.AppendLine($"{name}: MISSING"); continue; }
 
             float amount = found.Sum(f => f.amount);
             float coverage = r.minAmount > 0 ? Mathf.Clamp01(amount / r.minAmount) : 1f;
@@ -59,6 +76,7 @@ public static class PlateJudge
             int raw = found.Count(f => f.DonenessCore < r.minCore);
             int over = found.Count(f => f.DonenessCore > r.maxCore);
             int burnt = found.Count(Burnt);
+            requiredFoodFailure |= raw > 0 || burnt > 0;
             int pale = found.Count(f => !Burnt(f) && Crust(f, r.bothSides) < r.minCrust);
             int dark = found.Count(f => !Burnt(f) && Crust(f, r.bothSides) > r.maxCrust);
             // Same recipe-specific measurements as the score. Positive facts require
@@ -121,7 +139,9 @@ public static class PlateJudge
 
         float extraMass = 0;
         foreach (var group in plated.Where(f => f != null && f.data != null &&
-            !order.items.Any(r => r.ingredient == f.data)).GroupBy(f => f.data))
+            !order.items.Any(r => r.ingredient == f.data) &&
+            (!order.HasTasteBrief || order.permittedTasteExtras == null ||
+             !order.permittedTasteExtras.Contains(f.data))).GroupBy(f => f.data))
         {
             float mass = group.Sum(f => Mathf.Max(0, f.amount));
             extraMass += mass;
@@ -130,6 +150,33 @@ public static class PlateJudge
         float penalty = Mathf.Min(20f, extraMass * 0.1f);
         if (penalty > 0) feedback.AppendLine($"Extra food penalty: -{penalty:0} pts");
         int score = (int)System.Math.Round(Mathf.Max(0f, summed / order.items.Length - penalty));
+        // An optional taste brief never raises the existing recipe grade. It
+        // is an additional customer requirement, not a way to rescue raw/burnt
+        // or missing requested food. Missing adapter/configuration cannot submit.
+        if (order.HasTasteBrief)
+        {
+            if (!order.TryTasteTargets(out var targets))
+                return new PlateResult(dish, 0, "Invalid customer taste brief.", false);
+            if (tasteSnapshot == null)
+                return new PlateResult(dish, 0, "Taste evaluation not ready; try again.", false);
+            var taste = TasteModel.Assess(tasteSnapshot, targets);
+            if (!taste.HasFood)
+                return new PlateResult(dish, 0, "Put edible food on the plate before tasting.", false);
+            int finalScore = (int)System.Math.Round(score * (.6 + .4 * taste.Score / 100));
+            if (!taste.Passed) finalScore = System.Math.Min(74, finalScore);
+            if (requiredFoodFailure || plated.Any(f => f != null && f.amount > 0 && Burnt(f)))
+                finalScore = System.Math.Min(49, finalScore);
+            var tasteFeedback = new StringBuilder();
+            tasteFeedback.AppendLine($"Taste: {(taste.Passed ? "matched" : "not matched")} ({taste.Score:0}/100)");
+            foreach (var axis in taste.Results)
+            {
+                tasteFeedback.AppendLine($"  {TasteModel.Describe(axis)} — {axis.Intensity:0}/100" +
+                    (axis.Target.MinimumCoverage > 0 ? $", {axis.InRangeMassFraction:P0} of portions in range" : ""));
+            }
+            tasteFeedback.Append(feedback.ToString().TrimEnd());
+            return new PlateResult(dish, finalScore, tasteFeedback.ToString(), true,
+                evidence.OrderByDescending(e => e.IsMistake), taste, score);
+        }
         // Mistakes first so the short reveal cannot hide them behind positive facts.
         return new PlateResult(dish, score, feedback.ToString().TrimEnd(), true,
             evidence.OrderByDescending(e => e.IsMistake));
