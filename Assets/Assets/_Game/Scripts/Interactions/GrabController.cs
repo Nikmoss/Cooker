@@ -21,6 +21,7 @@ public class GrabController : MonoBehaviour
     readonly List<LineRenderer> markers = new();
     Material validMarker, invalidMarker;
     Camera cam;
+    FoodDropPhysics dropPhysics;
     bool canDrop;
     int screenWidth, screenHeight;
 
@@ -55,6 +56,8 @@ public class GrabController : MonoBehaviour
         position = Vector3.zero;
         return false;
     }
+
+    void Awake()=>dropPhysics=gameObject.AddComponent<FoodDropPhysics>();
 
     void Start()
     {
@@ -171,7 +174,7 @@ public class GrabController : MonoBehaviour
         BuildPlan(point);
         MoveHeldAbovePlan(point);
         ShowMarkers();
-        if (click && canDrop && !freeRotate) CommitPlacement();
+        if (click && canDrop && !freeRotate) CommitPlacement(true);
     }
 
     // Same pickup path used by the mouse and the playtest harness.
@@ -194,9 +197,12 @@ public class GrabController : MonoBehaviour
             pickupOffset = item.transform.position - p;
             pickupOffset.y = 0;
         }
+        dropPhysics?.RememberSupport(item.transform);
+        dropPhysics?.Take(item.transform);
         col.enabled = false;
         if (group) Gather(item);
         Physics.SyncTransforms();
+        dropPhysics?.WakeStack();
         return true;
     }
 
@@ -227,6 +233,8 @@ public class GrabController : MonoBehaviour
                 var col = other.GetComponent<Collider>();
                 var rend = other.GetComponent<Renderer>();
                 if (!col || !col.enabled || !rend || !b.Intersects(rend.bounds)) continue;
+                dropPhysics?.RememberSupport(other.transform);
+                dropPhysics?.Take(other.transform);
                 col.enabled = false;
                 followers.Add((other.transform, other.transform.position - leader.transform.position));
                 queue.Enqueue(other);
@@ -402,11 +410,12 @@ public class GrabController : MonoBehaviour
         return true;
     }
 
-    void CommitPlacement()
+    void CommitPlacement(bool physical=false)
     {
         // Commit the exact poses already approved and previewed this frame.
         foreach (var p in placements)
         {
+            if (physical && dropPhysics && dropPhysics.TryDrop(p.t,p.position,p.rotation,lift)) continue;
             p.t.SetPositionAndRotation(p.position, p.rotation);
             p.t.GetComponent<Collider>().enabled = true;
         }

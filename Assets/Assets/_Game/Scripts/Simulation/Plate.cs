@@ -93,6 +93,8 @@ public class Plate : MonoBehaviour
     public bool Serve()
     {
         if (service == null || service.Phase != ServicePhase.Cooking || transitioning) return false;
+        if(FoodState.All.Any(FoodDropPhysics.Moving))
+        { notice="Let the ingredients settle before serving."; return false; }
         Physics.SyncTransforms();
         var plated = FoodState.All.Where(OnPlate).ToList();
         var result = PlateJudge.Evaluate(ActiveOrder, plated);

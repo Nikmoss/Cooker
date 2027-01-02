@@ -171,6 +171,7 @@ public class Cutter : MonoBehaviour
     static bool Eligible(FoodState food)
     {
         if (!food || food.amount <= .001f || !food.data || food.GetComponent<EggState>()) return false;
+        if (FoodDropPhysics.Moving(food)) return false;
         var col = food.GetComponent<Collider>();
         return col && col.enabled && food.GetComponent<Renderer>();
     }
@@ -273,6 +274,9 @@ public class Cutter : MonoBehaviour
         Vector3 pos = t.TransformPoint(local) + t.TransformDirection(dir) * gap;
 
         var copy = Instantiate(src.gameObject, t.parent).GetComponent<FoodState>();
+        // A same-frame completed drop may still have its kinematic body
+        // scheduled for destruction. Never inherit temporary drop ownership.
+        if(copy.TryGetComponent<Rigidbody>(out var temporary))Destroy(temporary);
         foreach (Transform child in copy.transform) Destroy(child.gameObject);
         copy.name = src.name;
         Vector3 s = t.localScale;
