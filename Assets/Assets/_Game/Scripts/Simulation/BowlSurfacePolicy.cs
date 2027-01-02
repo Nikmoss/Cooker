@@ -34,11 +34,11 @@ public static class BowlSurfacePolicy
         MixIngredient.Oil=>1.09f,MixIngredient.Butter=>1.08f,MixIngredient.RenderedFat=>1.09f,
         MixIngredient.Flour=>1.35f,MixIngredient.Crumbs=>1.50f,MixIngredient.Sugar=>.88f,
         MixIngredient.Milk=>.97f,MixIngredient.Salt=>.48f,MixIngredient.Pepper=>1.2f,
-        MixIngredient.Chili=>1.2f,_=>1f};
+        MixIngredient.Chili=>1.2f,MixIngredient.SolubleSolids=>.84f,_=>1f};
     public static float FillFraction(MixBatch batch)
     {
         float volume=0;
-        for(int i=0;i<=(int)MixIngredient.Chili;i++)volume+=batch[(MixIngredient)i]*SpecificVolume((MixIngredient)i);
+        for(int i=0;i<MixBatch.IngredientCount;i++)volume+=batch[(MixIngredient)i]*SpecificVolume((MixIngredient)i);
         // Foam expands, but can't render beyond a real vessel's safe rim.
         if(batch.Result==MixResult.Meringue||batch.Candidate==MixResult.Meringue)volume*=1f+batch.Aeration*.65f;
         return Clamp(volume/batch.MaxCapacity,0f,1f);

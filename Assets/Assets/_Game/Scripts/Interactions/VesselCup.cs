@@ -238,11 +238,13 @@ public sealed class VesselCup:MonoBehaviour
                 GUI.Box(new Rect(p.x-64,Screen.height-p.y,128,22),$"{(IsPlatingSpoon?"SPOON":"SCOOP")} {Batch.Mass:0}g");
             return;
         }
-        float y=Screen.height-(CookerGameFlow.Demo!=null?174:112);
-        GUI.Box(new Rect(10,y,480,53),"");
+        bool flavored=!Batch.ExtraFlavor.IsEmpty;
+        float y=Screen.height-(CookerGameFlow.Demo!=null?174:112)-(flavored?22:0);
+        GUI.Box(new Rect(10,y,480,53+(flavored?22:0)),"");
         GUI.Label(new Rect(18,y+2,468,22),$"{(IsPlatingSpoon?"Spoon":"Scoop")} • {Batch.Mass:0}/{Batch.MaxCapacity:0}g • {VesselTransfer.Describe(Batch)} • {Batch.Temperature:0}°C");
         GUI.Label(new Rect(18,y+24,468,22),Time.time<noticeUntil?notice:
             IsPlatingSpoon?"G collect • SPACE plate • Hold M, sweep over sauce":"Hold G collect • Tap SPACE over plate • P portion");
+        if(flavored)GUI.Label(new Rect(18,y+46,468,22),VesselTransfer.FlavorSummary(Batch));
     }
     void OnDestroy(){fill?.Dispose();if(steel)Destroy(steel);if(bowlMesh)Destroy(bowlMesh);}
 }

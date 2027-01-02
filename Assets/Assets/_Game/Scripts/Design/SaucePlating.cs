@@ -19,13 +19,13 @@ public sealed class SaucePlating : MonoBehaviour
         if(batch.Result==MixResult.Dough||batch.Result==MixResult.Meringue||batch.CookProgress>.75f)return false;
         float wet=batch[MixIngredient.Water]+batch[MixIngredient.Acid]+batch[MixIngredient.Milk]+batch[MixIngredient.Oil]+
             batch[MixIngredient.Butter]+batch[MixIngredient.RenderedFat]+batch[MixIngredient.White]+batch[MixIngredient.Yolk];
-        return wet>=batch.Mass*.28f;
+        return wet>=batch.Mass*(batch.HasSolubleSolids?.12f:.28f);
     }
     public static Style DefaultStyle(MixBatch batch)
     {
         if(batch.Result==MixResult.Mayonnaise||batch.Result==MixResult.Hollandaise||batch.Result==MixResult.Custard||
             batch.Result==MixResult.Batter||batch.Thickening>.25f||batch.CookProgress>.18f||
-            batch[MixIngredient.Sugar]+batch[MixIngredient.Flour]>batch.Mass*.22f)return Style.Dollop;
+            batch.SauceViscosity>.45f||batch[MixIngredient.Sugar]+batch[MixIngredient.Flour]>batch.Mass*.22f)return Style.Dollop;
         return Style.Puddle;
     }
     // The closed normalized meshes integrate to these dimensionless
@@ -80,14 +80,24 @@ public sealed class SaucePlating : MonoBehaviour
             color.a=Mathf.Lerp(1f,.45f,Mathf.InverseLerp(.30f,1f,clear));
             // Water is nearly colorless; lemon and oil retain their real hue
             // but are shallow translucent films rather than opaque blobs.
-            if(water>.75f){color=Color.Lerp(color,new Color(.89f,.96f,.98f,color.a),water*.75f);color.a=Mathf.Lerp(color.a,.23f,water);}
+            float fond=batch.ExtraFlavor.FondTint(mass);
+            if(water>.75f&&!batch.HasSolubleSolids)
+            {
+                if(fond>0)color.a=Mathf.Max(color.a,.30f+.24f*fond);
+                else {color=Color.Lerp(color,new Color(.89f,.96f,.98f,color.a),water*.75f);color.a=Mathf.Lerp(color.a,.23f,water);}
+            }
             else if(lemon>.75f)color.a=Mathf.Lerp(color.a,.43f,lemon);
             else if(oil>.75f)color.a=Mathf.Lerp(color.a,.48f,oil);
+            if(batch.HasSolubleSolids)color.a=Mathf.Max(color.a,.38f+.58f*batch.SauceViscosity);
         }
         food.data.raw=color;food.data.mid=color;
         Color cooked=food.data.cooked;cooked.a=color.a;food.data.cooked=cooked;
-        Color browned=food.data.browned;browned.a=color.a;food.data.browned=browned;
-        EggVisual.Paint(food.GetComponent<Renderer>().sharedMaterial,color,thin?.83f:.57f,color.a);
+        Color browned=batch.HasSolubleSolids?Color.Lerp(color,new Color(.075f,.038f,.018f),.7f):food.data.browned;
+        browned.a=color.a;food.data.browned=browned;
+        float smooth=thin?.83f:.57f;
+        if(batch.HasSolubleSolids)smooth=Mathf.Lerp(Mathf.Lerp(.65f,.43f,batch.SauceViscosity),.20f,Mathf.Clamp01((batch.CookBrowning-1f)/.38f));
+        else if(batch.ExtraFlavor.FondTint(batch.Mass)>0)smooth=Mathf.Min(smooth,.65f);
+        EggVisual.Paint(food.GetComponent<Renderer>().sharedMaterial,color,smooth,color.a);
     }
     void SetShape(Style shape)
     {
@@ -337,8 +347,13 @@ public sealed class SaucePlating : MonoBehaviour
         // Extras on a portion have their own physical ledgers. Do not silently
         // discard or duplicate them through this clean-sauce withdrawal path.
         if(food.TasteSeasoning.TotalMass>.0001f||food.GetComponent<BreadingCoating>()||food.GetComponent<SurfaceMixtureCoating>())return 0;
+        float previous=batch.Mass;
         float accepted=batch.TransferTo(target,Mathf.Min(requested,target.Room));
         if(accepted<=0)return 0;
+        // If a real portion acquired extra infused face flavor while held
+        // in a pan, reclaim that same fraction as part of the spoonful.
+        if(food.TryGetComponent(out FoodInfusion infusion))
+            infusion.TakeFractionTo(target.ExtraFlavor,batch.Mass<=.001f?1f:Mathf.Clamp01(accepted/previous));
         if(batch.Mass<=.001f){food.gameObject.SetActive(false);Destroy(food.gameObject);return accepted;}
         food.amount=batch.Mass;
         Vector3 size=StrokeSize(batch,art.Shape,art.StrokeStrength),position=food.transform.position;

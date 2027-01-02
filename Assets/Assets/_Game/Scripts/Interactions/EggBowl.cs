@@ -77,7 +77,7 @@ public sealed class EggBowl : MonoBehaviour
 
     public EggCookingModel TakeForCoating(float requestedGrams)
     {
-        if(!Beaten||requestedGrams<=.001f)return null;
+        if(!Beaten||!Batch.ExtraFlavor.IsEmpty||requestedGrams<=.001f)return null;
         var part=Batch.Take(requestedGrams);
         if(part==null)return null;
         Batch.AccountShell(part.ShellWaste); // shell is discarded, never an edible coating
@@ -88,7 +88,7 @@ public sealed class EggBowl : MonoBehaviour
     {
         // Original omelette/scramble remains a real EggState. Other
         // compositions and other vessels use the common pan batch.
-        if (!Beaten || WhiteGrams<=.001f||YolkGrams<=.001f||
+        if (!Beaten || !Batch.ExtraFlavor.IsEmpty || WhiteGrams<=.001f||YolkGrams<=.001f||
             !EggSupply.TryFindBeatenPan(transform.position,TotalGrams,out Pan pan,
                                                   out Vector3 center,out Vector3 size)) return false;
         var model=EggCookingModel.NewBeaten(WhiteGrams,YolkGrams,DiscardedShellGrams,Temperature);
@@ -124,7 +124,7 @@ public sealed class EggBowl : MonoBehaviour
             }
             if(target!=null&&Batch.Mass>.001f)
             {
-                if(edge&&target.Owner is BreadingTray tray&&tray.Stage==BreadingStage.Wash&&Beaten&&tray.CanUseNativeInventory)
+                if(edge&&target.Owner is BreadingTray tray&&tray.Stage==BreadingStage.Wash&&Beaten&&Batch.ExtraFlavor.IsEmpty&&tray.CanUseNativeInventory)
                     accepted=tray.FillFromBowl(this);
                 else if(target.Owner is Pan&&Beaten&&WhiteGrams>.001f&&YolkGrams>.001f&&edge&&TryPourIntoSkillet())
                     Tell("Beaten egg in skillet");

@@ -2,12 +2,14 @@ using System;
 
 // Mass-owning gameplay model. Times are compressed kitchen play, not a
 // real-world cooking/safety guide. Each input and extraction is in grams.
-public enum MixIngredient { Flour, Sugar, Milk, Acid, Water, Oil, Butter, White, Yolk, RenderedFat, Crumbs, Salt, Pepper, Chili }
+public enum MixIngredient { Flour, Sugar, Milk, Acid, Water, Oil, Butter, White, Yolk, RenderedFat, Crumbs, Salt, Pepper, Chili, SolubleSolids }
 public enum MixResult { Empty, Unmixed, Meringue, Dough, Mayonnaise, Hollandaise, Custard, BeatenEgg, Split, Curdled, Batter }
 public sealed class MixBatch
 {
     // Append-only ingredient IDs; all transfer/portion loops use this length.
-    readonly float[] grams = new float[(int)MixIngredient.Chili+1];
+    public const int IngredientCount=(int)MixIngredient.SolubleSolids+1;
+    readonly float[] grams = new float[IngredientCount];
+    public FlavorLedger ExtraFlavor{get;}=new FlavorLedger();
     const float Eps=.001f;
     public const float Capacity=360f;
     public float MaxCapacity {get;}
@@ -42,7 +44,7 @@ public sealed class MixBatch
         MixIngredient.White=>3.65f,MixIngredient.Yolk=>3.0f,
         MixIngredient.Oil=>1.95f,MixIngredient.RenderedFat=>2.05f,MixIngredient.Butter=>2.45f,
         MixIngredient.Flour=>1.55f,MixIngredient.Sugar=>1.25f,MixIngredient.Salt=>.86f,
-        MixIngredient.Crumbs=>1.75f,_=>1.55f};
+        MixIngredient.Crumbs=>1.75f,MixIngredient.SolubleSolids=>1.8f,_=>1.55f};
     public float HeatCapacity
     {
         get {float sum=0;for(int i=0;i<grams.Length;i++)sum+=grams[i]*SpecificHeat((MixIngredient)i);return sum;}
@@ -99,7 +101,7 @@ public sealed class MixBatch
             float w=this[MixIngredient.White],y=this[MixIngredient.Yolk],f=this[MixIngredient.Flour],
                 s=this[MixIngredient.Sugar],m=this[MixIngredient.Milk],a=this[MixIngredient.Acid],
                 h=this[MixIngredient.Water],o=this[MixIngredient.Oil],b=this[MixIngredient.Butter];
-            float other=this[MixIngredient.RenderedFat]+this[MixIngredient.Crumbs];
+            float other=this[MixIngredient.RenderedFat]+this[MixIngredient.Crumbs]+this[MixIngredient.SolubleSolids];
             if(other<.001f&&f>=1 && (h+.87f*m+.87f*w)/f>=.48f &&
                 (h+.87f*m+.87f*w)/f<=.86f && (o+b)/f<=.35f && s/f<=.35f && a/f<=.15f)
                 return MixResult.Dough;
@@ -201,7 +203,7 @@ public sealed class MixBatch
         // while oil is being added to a whole egg. Do not wait until the
         // final ratio is reached, and do not broaden the warm butter path.
         bool wholeEggOil=!butter&&o>Eps&&WholeEggMayoBase(w,y,f,s,this[MixIngredient.Milk],
-            a,this[MixIngredient.Water],b,this[MixIngredient.RenderedFat]+this[MixIngredient.Crumbs]);
+            a,this[MixIngredient.Water],b,this[MixIngredient.RenderedFat]+this[MixIngredient.Crumbs]+this[MixIngredient.SolubleSolids]);
         if((emulsionBase||wholeEggOil) && b+o>Eps)
         {
             bool correctTemp=butter?Temperature>=38&&Temperature<=73:Temperature<38;
@@ -249,6 +251,28 @@ public sealed class MixBatch
         if(Finite(browning))CookBrowning=Math.Max(CookBrowning,Clamp(browning,0f,1.6f));
     }
 
+    // A generic dissolved solid carrier (stock, future reductions, extracts)
+    // remains as actual mass when water evaporates. Concentration determines
+    // viscosity without an ingredient-specific recipe/state whitelist.
+    public bool HasSolubleSolids=>this[MixIngredient.SolubleSolids]>Eps;
+    public float SolubleConcentration=>Mass>Eps?this[MixIngredient.SolubleSolids]/Mass:0f;
+    public float SauceViscosity=>HasSolubleSolids?Unit((SolubleConcentration-.045f)/.26f):0f;
+    public float ReductionWaterRequest(float dt,float contactTemperature)
+    {
+        if(!HasSolubleSolids||!Finite(dt)||!Finite(contactTemperature)||dt<=0||Temperature<88f||contactTemperature<92f)return 0;
+        float boiling=Unit((Temperature-88f)/12f);
+        float heat=.75f+2.35f*Unit((contactTemperature-90f)/80f);
+        return Math.Min(this[MixIngredient.Water],heat*boiling*dt);
+    }
+    // Caller has already paid actual latent heat from the hot contact.
+    // Never evaporate flavor or dissolved solids alongside the water.
+    public float EvaporateSauceWater(float accepted)
+    {
+        if(!HasSolubleSolids||!Finite(accepted)||accepted<=0)return 0f;
+        float loss=Math.Min(this[MixIngredient.Water],accepted);
+        grams[(int)MixIngredient.Water]-=loss;EvaporatedWater+=loss;return loss;
+    }
+
     // Pan/other hot vessel integration. Use actual contact temperature and
     // composition, not recipe result. This is compressed gameplay chemistry.
     public void AdvanceCooking(float dt,float surroundings,float agitation,bool heated)
@@ -274,7 +298,7 @@ public sealed class MixBatch
         // Only free water evaporates from this compositional ledger. Milk,
         // egg and butter remain mass-bearing ingredients with their identity.
         float water=this[MixIngredient.Water];
-        if(water>Eps&&Temperature>88f)
+        if(!HasSolubleSolids&&water>Eps&&Temperature>88f)
         {
             float loss=Math.Min(water,.45f*Unit((Temperature-88f)/22f)*dt);
             grams[(int)MixIngredient.Water]-=loss;EvaporatedWater+=loss;
@@ -283,6 +307,15 @@ public sealed class MixBatch
         float brown=Unit((surroundings-125f)/70f)*Unit((Temperature-85f)/45f)*(1-.65f*wet);
         if(protein+starch+sugar>Eps)
             CookBrowning=Math.Min(1.6f,CookBrowning+.024f*brown*dt/(1+.5f*Math.Max(0,agitation)));
+    }
+    // Run after the actual contact heater has accounted for sensible and
+    // latent exchange, so stock cannot scorch from an unattained target.
+    public void AdvanceSauceScorch(float dt,float surroundings,float agitation)
+    {
+        if(!HasSolubleSolids||!Finite(dt)||!Finite(surroundings)||!Finite(agitation)||dt<=0)return;
+        float dry=Unit((SolubleConcentration-.22f)/.42f);
+        float scorch=Unit((surroundings-115f)/65f)*Unit((Temperature-88f)/32f)*dry;
+        CookBrowning=Math.Min(1.6f,CookBrowning+.11f*scorch*dt/(1f+.65f*Math.Max(0,agitation)));
     }
 
     // Preview a proportional independent payload, preserving work, heat,
@@ -298,6 +331,7 @@ public sealed class MixBatch
             CookProgress=CookProgress,CookBrowning=CookBrowning
         };
         for(int i=0;i<grams.Length;i++)portion.grams[i]=grams[i]*fraction;
+        if(!ExtraFlavor.IsEmpty)portion.ExtraFlavor.Receive(ExtraFlavor.Preview(Mass*(1-fraction)<=Eps?1f:fraction));
         return portion;
     }
 
@@ -323,6 +357,7 @@ public sealed class MixBatch
         Split|=portion.Split;Curdled|=portion.Curdled;
         LooseFat+=portion.LooseFat;ShellWaste+=portion.ShellWaste;
         for(int i=0;i<grams.Length;i++)grams[i]+=portion.grams[i];
+        ExtraFlavor.Receive(portion.ExtraFlavor);
         return accepted;
     }
 
@@ -338,10 +373,15 @@ public sealed class MixBatch
     {
         var portion=Preview(requested);
         if(portion==null)return null;
+        float fraction=Unit(portion.Mass/Mass);
+        if(!ExtraFlavor.IsEmpty)ExtraFlavor.Take(Mass-portion.Mass<=Eps?1f:fraction);
         for(int i=0;i<grams.Length;i++)grams[i]=Math.Max(0f,grams[i]-portion.grams[i]);
         LooseFat=Math.Max(0f,LooseFat-portion.LooseFat);ShellWaste=Math.Max(0f,ShellWaste-portion.ShellWaste);
         if(Mass<=Eps)
         {
+            // Preview includes the complete flavor when the legacy
+            // mass epsilon clears the last tiny residual carrier.
+            ExtraFlavor.Clear();
             Array.Clear(grams,0,grams.Length);Temperature=20;EggMixing=Aeration=Kneading=BatterMixing=Emulsion=Thickening=Damage=LooseFat=ShellWaste=CookProgress=CookBrowning=0;
             Split=Curdled=false;
         }

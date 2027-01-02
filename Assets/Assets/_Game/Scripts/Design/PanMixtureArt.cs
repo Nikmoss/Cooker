@@ -52,6 +52,7 @@ public sealed class PanMixtureArt : MonoBehaviour
             case MixIngredient.Salt:return new Color(.97f,.97f,.96f);
             case MixIngredient.Pepper:return new Color(.24f,.21f,.17f);
             case MixIngredient.Chili:return cooked?new Color(.58f,.13f,.043f):new Color(.82f,.15f,.055f);
+            case MixIngredient.SolubleSolids:return new Color(.43f,.235f,.095f);
             default:return Color.white;
         }
     }
@@ -60,7 +61,7 @@ public sealed class PanMixtureArt : MonoBehaviour
     {
         Color result=Color.white;
         float accumulated=0;
-        for(int i=0;i<=(int)MixIngredient.Chili;i++)
+        for(int i=0;i<MixBatch.IngredientCount;i++)
         {
             MixIngredient component=(MixIngredient)i;
             float mass=batch[component];
@@ -69,6 +70,7 @@ public sealed class PanMixtureArt : MonoBehaviour
             result=accumulated<=0?color:Color.Lerp(result,color,mass/(accumulated+mass));
             accumulated+=mass;
         }
+        if(batch.HasSolubleSolids)result=Color.Lerp(result,new Color(.43f,.235f,.095f),Mathf.Clamp01(batch.SolubleConcentration*8f));
         return result;
     }
 
@@ -99,6 +101,17 @@ public sealed class PanMixtureArt : MonoBehaviour
         }
         ShowingLiquidFilm=false;filmRadius=0;VisibleFilmDepthMeters=0;
         ClearFilmMask();
+        // Viscous reductions need a soft, broad dielectric highlight and
+        // rounded, nearly flat top rather than the legacy raised-center fan.
+        if(batch.HasSolubleSolids)
+        {
+            color=VesselTransfer.ColorOf(batch);
+            float smooth=Mathf.Lerp(Mathf.Lerp(.64f,.40f,batch.SauceViscosity),.18f,
+                Mathf.Clamp01((batch.CookBrowning-1f)/.38f));
+            EggVisual.Paint(material,color,smooth,alpha);
+            RefreshThickSauce(pan,center,radius,thickness);
+            return;
+        }
         EggVisual.Paint(material,color,Mathf.Lerp(.71f,.27f,set),alpha);
         vertices.Clear();uv.Clear();indices.Clear();
         float sy=Mathf.Max(.001f,Mathf.Abs(pan.transform.lossyScale.y));
@@ -145,6 +158,66 @@ public sealed class PanMixtureArt : MonoBehaviour
         mesh.RecalculateNormals();mesh.RecalculateBounds();
     }
 
+    void RefreshThickSauce(Pan pan,Vector2 center,float radius,float thickness)
+    {
+        const int rings=12;
+        vertices.Clear();uv.Clear();indices.Clear();
+        float sy=Mathf.Max(.001f,Mathf.Abs(pan.transform.lossyScale.y));
+        // Sauce mechanically levels rather than following every sharp local
+        // wave of the thin native phase. Retain the real region's height.
+        float baseDepth=pan.LocalWaterDepth(center.x,center.y)+pan.LocalFatDepth(center.x,center.y);
+        float cap=pan.maxLiquidLevel;
+        float top=Mathf.Min(cap,baseDepth+thickness);
+        float edgeDepth=Mathf.Min(thickness*.44f,.003f);
+        void Add(Vector2 p,float f)
+        {
+            float edge=Mathf.Max(0f,(f-.76f)/.24f);
+            float h=Mathf.Max(0,top-edgeDepth*edge*edge);
+            vertices.Add(new Vector3(p.x,1f+h/sy,p.y));
+            uv.Add(new Vector2(p.x+.5f,p.y+.5f));
+        }
+        Add(center,0f);
+        for(int ring=1;ring<=rings;ring++)
+        {
+            float f=ring/(float)rings;
+            for(int j=0;j<Segments;j++)
+            {
+                float a=j*Mathf.PI*2f/Segments;
+                float r=radius*f*(.97f+.020f*Mathf.Sin(3*a+.9f)+.010f*Mathf.Sin(7*a-1.6f));
+                Vector2 p=center+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*r;
+                if(p.magnitude>.477f)p=p.normalized*.477f;
+                Add(p,f);
+            }
+        }
+        for(int j=0;j<Segments;j++){indices.Add(0);indices.Add(1+(j+1)%Segments);indices.Add(1+j);}
+        for(int ring=1;ring<rings;ring++)for(int j=0;j<Segments;j++)
+        {
+            int a=1+(ring-1)*Segments+j,b=1+(ring-1)*Segments+(j+1)%Segments,c=a+Segments,d=b+Segments;
+            indices.Add(a);indices.Add(b);indices.Add(c);indices.Add(b);indices.Add(d);indices.Add(c);
+        }
+        // Separate tapered collar so side normals cannot pull the top
+        // normals into an artificial radial highlight.
+        int rim=1+(rings-1)*Segments,side=vertices.Count;
+        for(int j=0;j<Segments;j++)
+        {
+            var p=vertices[rim+j];vertices.Add(p);uv.Add(uv[rim+j]);
+        }
+        for(int j=0;j<Segments;j++)
+        {
+            var p=vertices[rim+j];
+            float floor=pan.LocalWaterDepth(p.x,p.z)+pan.LocalFatDepth(p.x,p.z);
+            p.y=Mathf.Min(p.y,1f+Mathf.Min(cap,floor)/sy);
+            vertices.Add(p);uv.Add(uv[rim+j]);
+        }
+        for(int j=0;j<Segments;j++)
+        {
+            int a=side+j,b=side+(j+1)%Segments,c=a+Segments,d=b+Segments;
+            indices.Add(a);indices.Add(b);indices.Add(c);indices.Add(b);indices.Add(d);indices.Add(c);
+        }
+        mesh.Clear(false);mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(indices,0,false);
+        mesh.RecalculateNormals();mesh.RecalculateBounds();
+    }
+
     void RefreshFilm(Pan pan,MixBatch batch,Vector2 center,float authorityRadius)
     {
         float now=Time.unscaledTime;
@@ -156,7 +229,7 @@ public sealed class PanMixtureArt : MonoBehaviour
         // juice. Pale neutral straw, clear gray water, warm oil; the dark
         // skillet remains readable through the liquid.
         Color color=Color.black;
-        for(int i=0;i<=(int)MixIngredient.Chili;i++)
+        for(int i=0;i<MixBatch.IngredientCount;i++)
         {
             MixIngredient ingredient=(MixIngredient)i;
             Color tint=ingredient switch {
@@ -168,15 +241,21 @@ public sealed class PanMixtureArt : MonoBehaviour
             color+=tint*(batch[ingredient]/batch.Mass);
         }
         BowlLiquidSurface.Appearance(batch,out _,out _,out float smooth,out _);
+        if(batch.HasSolubleSolids)color=Color.Lerp(color,new Color(.43f,.235f,.095f),Mathf.Clamp01(batch.SolubleConcentration*8f));
         if(batch.CookBrowning>.01f)color=Color.Lerp(color,new Color(.43f,.23f,.075f),Mathf.Clamp01(batch.CookBrowning*.75f));
-        EggVisual.Paint(material,color,Mathf.Lerp(smooth,.98f,mobility),PanLiquidFilmPolicy.Opacity(batch));
+        float fond=batch.ExtraFlavor.FondTint(batch.Mass);
+        bool savory=batch.HasSolubleSolids||fond>0;
+        if(savory)color=VesselTransfer.ColorOf(batch);
+        float opacity=PanLiquidFilmPolicy.Opacity(batch);
+        if(fond>0)opacity=Mathf.Max(opacity,.20f+.26f*fond);
+        EggVisual.Paint(material,color,savory?smooth:Mathf.Lerp(smooth,.98f,mobility),opacity);
         if(material.HasProperty("_BaseMap"))material.SetTexture("_BaseMap",FilmMask());
         else if(material.HasProperty("_MainTex"))material.SetTexture("_MainTex",FilmMask());
         vertices.Clear();uv.Clear();indices.Clear();
         float sy=Mathf.Max(.001f,Mathf.Abs(pan.transform.lossyScale.y));
         float sxz=Mathf.Abs(pan.transform.lossyScale.x*pan.transform.lossyScale.z);
         float cap=pan.maxLiquidLevel;
-        float time=Time.time;filmCenter=center;filmPhase=time;filmMobility=mobility;
+        float time=Time.time;filmCenter=center;filmPhase=time;filmMobility=savory?mobility*.14f:mobility;
         void Add(Vector2 p,float fraction)
         {
             vertices.Add(new Vector3(p.x,0f,p.y));
@@ -225,6 +304,7 @@ public sealed class PanMixtureArt : MonoBehaviour
             // Tiny normal-producing ripples, not inflated spheres; the
             // profile fades into the actual local native layer at the edge.
             float ripple=Mathf.Min(.00018f,depth*.10f)*mobility*profile*Mathf.Sin(f*21f-time*6f);
+            if(savory)ripple*=.14f;
             float h=Mathf.Max(.00004f,depth*profile+ripple);
             p.y=1f+Mathf.Min(cap,native+h)/sy;vertices[i]=p;
         }

@@ -74,7 +74,7 @@ public sealed class BowlLiquidSurface
     {
         color=Color.black;alpha=0;smooth=0;mobility=0;
         float mass=batch.Mass;
-        for(int i=0;i<=(int)MixIngredient.Chili;i++)
+        for(int i=0;i<MixBatch.IngredientCount;i++)
         {
             var ingredient=(MixIngredient)i;float f=batch[ingredient]/Mathf.Max(.001f,mass);
             color+=FluidColor(ingredient)*f;
@@ -91,6 +91,12 @@ public sealed class BowlLiquidSurface
             mobility=Mathf.Lerp(mobility,result==MixResult.BeatenEgg?.65f:result==MixResult.Dough?.025f:.18f,work);
         }
         if(batch.CookProgress>.001f){color=Color.Lerp(color,VesselTransfer.ColorOf(batch),Mathf.Clamp01(batch.CookProgress+batch.CookBrowning));mobility*=1f-.9f*batch.CookProgress;}
+        if(batch.HasSolubleSolids)
+        {color=VesselTransfer.ColorOf(batch);alpha=Mathf.Max(alpha,.38f+.58f*batch.SauceViscosity);
+         smooth=Mathf.Lerp(.66f,.43f,batch.SauceViscosity);mobility*=1f-.9f*batch.SauceViscosity;
+         smooth=Mathf.Lerp(smooth,.20f,Mathf.Clamp01((batch.CookBrowning-1f)/.38f));}
+        else if(batch.ExtraFlavor.FondTint(mass)>0)
+        {color=VesselTransfer.ColorOf(batch);alpha=Mathf.Max(alpha,.28f+.24f*batch.ExtraFlavor.FondTint(mass));smooth=Mathf.Min(smooth,.72f);}
         color.a=1;
     }
     public static Vector3 IngredientAppearance(MixIngredient i)=>i switch {
@@ -98,6 +104,7 @@ public sealed class BowlLiquidSurface
         MixIngredient.Oil=>new Vector3(.58f,.96f,.75f),MixIngredient.RenderedFat=>new Vector3(.66f,.92f,.63f),
         MixIngredient.White=>new Vector3(.53f,.84f,.67f),MixIngredient.Milk=>new Vector3(.97f,.72f,.91f),
         MixIngredient.Yolk=>new Vector3(.98f,.80f,.37f),MixIngredient.Butter=>new Vector3(.98f,.62f,.35f),
+        MixIngredient.SolubleSolids=>new Vector3(.86f,.55f,.06f),
         _=>new Vector3(1f,.30f,.08f)};
     public static Color StreamColor(MixIngredient i)=>FluidColor(i);
     public void Refresh(MixBatch batch,float agitation)

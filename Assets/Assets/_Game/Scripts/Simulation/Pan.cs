@@ -9,11 +9,12 @@ public enum HeatIntensity { Low, Medium, High }
 public readonly struct NativePanPortion
 {
     public readonly float Water,Oil,Butter,RenderedFat,Temperature;
+    public readonly FlavorLedger Flavor;
     public float Mass=>Water+Oil+Butter+RenderedFat;
-    public NativePanPortion(float water,float oil,float butter,float rendered,float temperature)
-    {Water=water;Oil=oil;Butter=butter;RenderedFat=rendered;Temperature=temperature;}
+    public NativePanPortion(float water,float oil,float butter,float rendered,float temperature,FlavorLedger flavor=null)
+    {Water=water;Oil=oil;Butter=butter;RenderedFat=rendered;Temperature=temperature;Flavor=flavor;}
     public NativePanPortion Scaled(float fraction)=>new NativePanPortion(
-        Water*fraction,Oil*fraction,Butter*fraction,RenderedFat*fraction,Temperature);
+        Water*fraction,Oil*fraction,Butter*fraction,RenderedFat*fraction,Temperature,Flavor?.Preview(fraction));
 }
 
 public class Pan : MonoBehaviour
@@ -54,9 +55,49 @@ public class Pan : MonoBehaviour
     [Min(0f)] public float hotFatEvaporationRate = 7f;
 
     private Transform waterVisual, fatVisual;
-    private MaterialPropertyBlock fatProperties;
+    private MaterialPropertyBlock fatProperties,waterProperties;
     private bool initialized;
     readonly NativeLiquidThermalState thermal=new();
+    FlavorLedger waterFlavor,fatFlavor;
+    PanFlavorState flavorState;
+    Vector3 lastWaterFlavorPoint,lastFatFlavorPoint;
+    public PanFlavorState FlavorState=>flavorState??=new PanFlavorState(this);
+    public FlavorLedger NativeFlavor(bool fat)=>fat?(fatFlavor??=new FlavorLedger()):(waterFlavor??=new FlavorLedger());
+    public string NativeFlavorDescription(bool fat)
+    {
+        var ledger=fat?fatFlavor:waterFlavor;
+        if(ledger==null||ledger.IsEmpty)return "";
+        return $"{(fat?"Fat":"Water")}: {ledger.Describe(2)} ({FlavorLedger.Units(ledger.Total):0.0}u)";
+    }
+    public bool AcceptNativeFlavor(bool fat,FlavorLedger offered,Vector3? impact=null)
+    {
+        EnsureMixture();
+        if(offered==null||offered.IsEmpty||(fat?FatAmount:waterAmount)<=.000001f)return false;
+        NativeFlavor(fat).Receive(offered);
+        if(fat)lastFatFlavorPoint=impact??impactPosition;else lastWaterFlavorPoint=impact??impactPosition;
+        DepositDryNativeResidue(fat);return true;
+    }
+    FlavorLedger PreviewNativeFlavor(bool fat,float fraction)
+    {
+        var ledger=fat?fatFlavor:waterFlavor;
+        return ledger!=null&&!ledger.IsEmpty?ledger.Preview(Mathf.Clamp01(fraction)):null;
+    }
+    FlavorLedger ExtractNativeFlavor(bool fat,float fraction)
+    {
+        var ledger=fat?fatFlavor:waterFlavor;
+        return ledger!=null&&!ledger.IsEmpty?ledger.Take(Mathf.Clamp01(fraction)):null;
+    }
+    void DepositDryNativeResidue(bool fat)
+    {
+        var ledger=fat?fatFlavor:waterFlavor;
+        if(ledger==null||ledger.IsEmpty||(fat?FatAmount:waterAmount)>.001f)return;
+        Vector3 point=fat?lastFatFlavorPoint:lastWaterFlavorPoint;
+        Vector3 local=transform.InverseTransformPoint(point);
+        if(local.x*local.x+local.z*local.z>=.48f*.48f)point=transform.position;
+        // Last drop/residue is still actual retained flavor, never silently
+        // discarded. Future local aqueous deglaze provides finite carrier.
+        if(FlavorState.DepositFond(point,ledger))ledger.Clear();
+    }
     public float WaterTemperature { get {EnsureMixture();return thermal.Water;} }
     public float FatTemperature { get {EnsureMixture();return thermal.Fat;} }
     public float MixtureHeatCapacity {get;set;}
@@ -93,6 +134,23 @@ public class Pan : MonoBehaviour
         float actual=Mathf.Clamp(bounded,(temperature-240f)*PanHeatCapacity,(temperature+5f)*PanHeatCapacity);
         temperature-=actual/PanHeatCapacity;return actual;
     }
+    public float AccountMixtureEvaporationHeat(Vector3 point,float requestedGrams)
+    {
+        if(requestedGrams<=0||float.IsNaN(requestedGrams)||float.IsInfinity(requestedGrams)||!CanReceivePour(point))return 0;
+        bool native=TryLiquidTemperatureAt(point,out float sourceTemperature,out LiquidData phase);
+        float capacity=native?(phase==waterLiquid?WaterHeatCapacity:FatHeatCapacity):PanHeatCapacity;
+        // Actual finite sensible heat above warm-simmer threshold buys
+        // latent heat at 2256 J/g; an unheated/cold source cannot reduce.
+        const float latent=2256f;
+        float joules=Mathf.Min(requestedGrams*latent,Mathf.Max(0,sourceTemperature-85f)*capacity);
+        if(joules<=0)return 0;
+        if(native)joules=thermal.TakeHeat(phase==waterLiquid,capacity,joules,
+            phase==waterLiquid?WaterMaximumTemperature:FatMaximumTemperature);
+        else temperature-=joules/PanHeatCapacity;
+        float paid=joules/latent;
+        if(paid>0)StimulateReaction(point,paid*.045f);
+        return paid;
+    }
     private bool heatKeyWasDown;
     private float reactionIntensity, evaporatedWater;
     // Actual exudate from opt-in solid profiles, not water poured by the
@@ -100,6 +158,7 @@ public class Pan : MonoBehaviour
     // a stockpot; its water phase is still capped and paid by latent heat.
     float profiledExudedWater;
     public float ProfileExudedWater=>profiledExudedWater;
+    public bool ShowingTraceExudate=>ShallowProfileWater;
     bool ShallowProfileWater=>HasWater&&WaterDepth<.003f&&profiledExudedWater>=waterAmount-.001f;
     bool ShallowProfileExudate=>ShallowProfileWater&&!HasFat;
     // A trace of self-released water cannot support a solid above metal. The
@@ -195,6 +254,7 @@ public class Pan : MonoBehaviour
         fatField.SetUniform(FatDepth);
         reactionPosition = transform.position;
         impactPosition = transform.position;
+        lastWaterFlavorPoint=lastFatFlavorPoint=transform.position;
     }
 
     static float DepthPerGram(LiquidData data) =>
@@ -311,6 +371,7 @@ public class Pan : MonoBehaviour
         fatField.MatchMean(FatDepth);
         waterField.Advance(dt,13f);
         fatField.Advance(dt,Mathf.Lerp(5f,12f,Mathf.InverseLerp(30f,130f,FatTemperature)));
+        if(CookerGameFlow.IsFreeCooking&&flavorState!=null)flavorState.DissolveNativeWater(dt);
         impactCooldown=Mathf.Max(0f,impactCooldown-dt);
         impactAge+=dt;
         impactIntensity*=Mathf.Exp(-2.2f*dt);
@@ -340,12 +401,74 @@ public class Pan : MonoBehaviour
             }
             if (Contains(food) && food.TryBeginCooking())
             {
+                bool sauce=CookerGameFlow.IsFreeCooking;
+                int side=sauce?food.DownSide():0;
+                float before=sauce?food.browning[side]:0;
+                LiquidData contact=sauce?LiquidAtSide(food,side):null;
                 foreach (var rule in rules)
                     rule.Apply(food, this, dt);
+                if(sauce&&food&&food.data&&food.amount>.001f)
+                {
+                    if(food.browning[side]>before+.000001f)FlavorState.ObserveCookedContact(food,side,before,contact,dt);
+                    ReleaseProfileAroma(food,side,dt);
+                    TransferBasteFlavor(food,side,dt);
+                }
             }
         }
         wetLastFrame.Clear();
         foreach(var food in wetThisFrame)wetLastFrame.Add(food);
+    }
+
+    void ReleaseProfileAroma(FoodState food,int side,float dt)
+    {
+        var profile=food.PhysicalProfile;
+        if(profile==null||!food.edible||profile.aromaticReleaseRate<=0||food.AvailableAromaticFlavorBasisGrams<=0||!Touches(food,side))return;
+        Vector3 point=food.transform.TransformPoint(FoodState.Sides[side]*.5f);
+        point.y=Mathf.Max(point.y,Bottom+.001f);
+        var mixture=GetComponent<PanMixture>();
+        // Honor the actual contacted lower water/fat face first; only use
+        // a reachable adjacent film when that face directly touches metal.
+        LiquidData nativePhase=LiquidAtSide(food,side);
+        float carrierTemp=temperature;
+        bool native=nativePhase!=null;
+        if(native)carrierTemp=LiquidTemperature(nativePhase);
+        else native=TryLiquidTemperatureAt(point,out carrierTemp,out nativePhase);
+        if(mixture&&mixture.TryTemperatureAt(point,out float mixedTemp))carrierTemp=mixedTemp;
+        float heat=Mathf.InverseLerp(profile.aromaticReleaseStartTemperature,profile.aromaticReleaseStartTemperature+40f,
+            Mathf.Min(food.surfaceTemp[side],carrierTemp));
+        float basis=Mathf.Min(food.AvailableAromaticFlavorBasisGrams,
+            food.InitialFlavorBasisGrams*profile.aromaticReleaseRate*heat*dt);
+        if(basis<=.000001f)return;
+        TasteLoad load=food.data.taste.Load.Scale(basis);
+        // Prefer actual reachable compositional sauce. It alone determines
+        // whether its region is a real wet carrier. A dry/remote/full patch
+        // cannot gain flavor from a nearby ingredient.
+        bool accepted=mixture&&mixture.TryAcceptFlavor(point,profile.stableId,load,basis);
+        if(!accepted&&native)
+        {
+            bool fat=nativePhase!=waterLiquid;
+            if((fat?FatAmount:waterAmount)>.001f)
+            {
+                NativeFlavor(fat).Add(profile.stableId,load,basis);
+                if(fat)lastFatFlavorPoint=point;else lastWaterFlavorPoint=point;
+                accepted=true;
+            }
+        }
+        if(accepted)food.RemoveAromaticFlavorBasis(basis);
+    }
+
+    void TransferBasteFlavor(FoodState food,int down,float dt)
+    {
+        if(fatFlavor==null||fatFlavor.IsEmpty||!IsBastingFood(food)||!food.edible||FatAmount<=.001f||!Contains(food))return;
+        // Active butter baste circulates a finite equivalent amount of the
+        // real fat phase. Only its dissolved flavor load retained by the
+        // food transfers; the circulating oil/butter grams remain in the
+        // pan (existing basting path does not conjure extra edible mass).
+        float fraction=Mathf.Clamp01(1.5f*dt/FatAmount);
+        if(fraction<=0)return;
+        FlavorLedger offered=fatFlavor.Preview(fraction);
+        if(!offered.IsEmpty&&FoodInfusion.Receive(food,down^1,offered))
+            fatFlavor.Take(fraction);
     }
 
     // Both poured and melted liquids use the same mass and capacity contract.
@@ -439,10 +562,11 @@ public class Pan : MonoBehaviour
         float localDepth=field.AvailableDepth(local.x,local.z,ScoopRadius);
         float mass=Mathf.Min(requested,Mathf.Min(total,total*localDepth/depth));
         if(mass<=.000001f)return default;
-        if(!fat)return new NativePanPortion(mass,0,0,0,LiquidTemperature(waterLiquid));
         float ratio=mass/total;
+        FlavorLedger flavor=PreviewNativeFlavor(fat,ratio);
+        if(!fat)return new NativePanPortion(mass,0,0,0,LiquidTemperature(waterLiquid),flavor);
         return new NativePanPortion(0,oilAmount*ratio,butterAmount*ratio,
-            renderedFatAmount*ratio,LiquidTemperature(DominantFat));
+            renderedFatAmount*ratio,LiquidTemperature(DominantFat),flavor);
     }
 
     public NativePanPortion PreviewNativeLiquid(float requested,Vector3 point)
@@ -462,12 +586,15 @@ public class Pan : MonoBehaviour
         float actual=field.Withdraw(volume,local.x,local.z,ScoopRadius);
         if(actual<=0f)return default;
         var portion=preview.Scaled(Mathf.Clamp01(actual/Mathf.Max(.000000001f,volume)));
+        var flavor=ExtractNativeFlavor(fat,portion.Mass/total);
+        portion=new NativePanPortion(portion.Water,portion.Oil,portion.Butter,portion.RenderedFat,portion.Temperature,flavor);
         float previousWater=waterAmount;
         waterAmount-=portion.Water;oilAmount-=portion.Oil;
         DebitProfileExudate(portion.Water,previousWater);
         butterAmount-=portion.Butter;renderedFatAmount-=portion.RenderedFat;
         RefreshMixture();
         thermal.ClearEmpty(waterAmount,FatHeatCapacity);
+        DepositDryNativeResidue(fat);
         waterField.MatchMean(WaterDepth);
         fatField.MatchMean(FatDepth);
         RefreshVisuals();
@@ -557,6 +684,7 @@ public class Pan : MonoBehaviour
         DebitProfileExudate(evaporated,previousWater);
         evaporatedWater += evaporated;
         thermal.ClearEmpty(waterAmount,FatHeatCapacity);
+        DepositDryNativeResidue(false);
         if (steam > 0f)
             StimulateReaction(reactionIntensity > 0.02f ? reactionPosition : transform.position,
                 evaporated * 0.035f);
@@ -567,6 +695,28 @@ public class Pan : MonoBehaviour
     {
         UpdateLayer(ref waterVisual, "Water layer", WaterDepth, 0f, waterLiquid);
         UpdateLayer(ref fatVisual, "Fat layer", FatDepth, WaterDepth, DominantFat);
+        if(waterVisual)
+        {
+            Renderer waterRenderer=waterVisual.GetComponent<Renderer>();
+            float fondTint=waterFlavor?.FondTint(waterAmount)??0;
+            if(ShowingTraceExudate||fondTint>0)
+            {
+                waterProperties??=new MaterialPropertyBlock();
+                // Real tiny self-exuded film, not an opaque gray puddle.
+                // Coverage and height still come from the conserved field.
+                float alpha=Mathf.Lerp(.065f,.20f,Mathf.InverseLerp(.00005f,.003f,WaterDepth));
+                Color tint=new Color(.78f,.81f,.80f,alpha);
+                if(fondTint>0)
+                {
+                    if(!ShowingTraceExudate)alpha=Mathf.Max(.22f,alpha);
+                    tint=Color.Lerp(tint,new Color(.48f,.27f,.11f,alpha+.22f*fondTint),fondTint);
+                }
+                waterProperties.SetColor("_BaseColor",tint);
+                waterProperties.SetFloat("_Smoothness",fondTint>0?.68f:.94f);
+                waterRenderer.SetPropertyBlock(waterProperties);
+            }
+            else waterRenderer.SetPropertyBlock(null);
+        }
         if (!fatVisual) return;
         Renderer renderer = fatVisual.GetComponent<Renderer>();
         // A single visible fat phase blends all its conserved constituents.
@@ -591,6 +741,17 @@ public class Pan : MonoBehaviour
             // more saturated. Specular is alpha-weighted on the materials.
             blended.a*=Mathf.Lerp(.58f,1f,Mathf.InverseLerp(.002f,.025f,FatDepth));
             fatProperties.SetColor("_BaseColor", blended);
+            // Only a fond-bearing pan gets the less reflective beef-fat
+            // layer; untouched legacy cooking retains its existing values.
+            if(flavorState!=null&&flavorState.FondCount>0&&renderedFatAmount>0)
+            {
+                float renderedShare=renderedFatAmount/Mathf.Max(.001f,coloredMass);
+                blended.a*=Mathf.Lerp(1f,.77f,renderedShare);
+                fatProperties.SetColor("_BaseColor",blended);
+                fatProperties.SetFloat("_Smoothness",Mathf.Lerp(.80f,.58f,renderedShare));
+            }
+            else if(renderer.sharedMaterial&&renderer.sharedMaterial.HasProperty("_Smoothness"))
+                fatProperties.SetFloat("_Smoothness",renderer.sharedMaterial.GetFloat("_Smoothness"));
             renderer.SetPropertyBlock(fatProperties);
         }
         else renderer.SetPropertyBlock(null);
@@ -713,5 +874,13 @@ public class Pan : MonoBehaviour
         if (contents.Length == 0) contents = "Dry";
         if (reactionIntensity > 0.25f) contents += " | ! SPLASH";
         GUI.Label(new Rect(x, 32, 250, 24), contents);
+        if(CookerGameFlow.IsFreeCooking)
+        {
+            int y=54;
+            string fatNote=NativeFlavorDescription(true),waterNote=NativeFlavorDescription(false);
+            if(!string.IsNullOrEmpty(fatNote)){GUI.Label(new Rect(x,y,250,22),fatNote);y+=21;}
+            if(!string.IsNullOrEmpty(waterNote)){GUI.Label(new Rect(x,y,250,22),waterNote);y+=21;}
+            if(flavorState!=null&&flavorState.FondCount>0)GUI.Label(new Rect(x,y,250,22),flavorState.DescribeFond());
+        }
     }
 }

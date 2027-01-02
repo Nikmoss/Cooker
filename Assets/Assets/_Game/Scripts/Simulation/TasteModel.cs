@@ -234,7 +234,7 @@ public static class TasteMix
             case MixIngredient.Sugar: return new TasteLoad(sweet: 12.5);
             case MixIngredient.Milk: return new TasteLoad(sweet: .32, umami: .10, richness: .38);
             case MixIngredient.Acid: return new TasteLoad(sour: 8.5);
-            case MixIngredient.Water: return default;
+            case MixIngredient.Water: case MixIngredient.SolubleSolids: return default;
             case MixIngredient.Oil: return new TasteLoad(richness: 6);
             case MixIngredient.Butter: return new TasteLoad(umami: .25, richness: 6.5);
             case MixIngredient.White: return new TasteLoad(umami: .16);
@@ -260,9 +260,10 @@ public static class TasteMix
             float grams = batch[ingredient];
             if (grams > 0) load += coefficients(ingredient).Scale(grams);
         }
+        load+=batch.ExtraFlavor.Total;
         double browning = batch.CookBrowning;
         double savoryPotential = Math.Min(1, (batch[MixIngredient.White] + batch[MixIngredient.Yolk] +
-            batch[MixIngredient.Flour] + batch[MixIngredient.Milk] + batch[MixIngredient.Crumbs]) / batch.Mass);
+            batch[MixIngredient.Flour] + batch[MixIngredient.Milk] + batch[MixIngredient.Crumbs]+batch[MixIngredient.SolubleSolids]) / batch.Mass);
         load += TasteLoad.Cooking(batch.Mass, Math.Min(1, browning), Math.Max(0, (browning - 1) / .6), savoryPotential);
         return new TastePortion(batch.Mass, load);
     }

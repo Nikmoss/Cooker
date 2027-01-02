@@ -32,3 +32,8 @@ MonoBehaviour:
     count: 1
     firstSlot: {x: 0, y: 0.49}
     spacing: {x: 0.28, y: 0}
+  blends:
+  - blend: {fileID: 11400000, guid: 4b90eb521a38431cbe8f701d48f81de6, type: 2}
+    count: 1
+    firstSlot: {x: 0.17, y: 0.49}
+    spacing: {x: 0.16, y: 0}

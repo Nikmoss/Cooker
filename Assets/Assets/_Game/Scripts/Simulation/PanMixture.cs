@@ -108,6 +108,21 @@ public sealed class PanMixture : MonoBehaviour
         temperature=region.Batch.Temperature;return true;
     }
 
+    static float AqueousCarrier(MixBatch batch)=>batch[MixIngredient.Water]+batch[MixIngredient.Acid]+batch[MixIngredient.Milk];
+    static float WetCarrier(MixBatch batch)=>AqueousCarrier(batch)+batch[MixIngredient.Oil]+batch[MixIngredient.RenderedFat]+
+        batch[MixIngredient.Butter]+batch[MixIngredient.White]+batch[MixIngredient.Yolk];
+    public bool HasAqueousCarrierAt(Vector3 center)
+    {
+        var region=RegionAt(LocalPoint(center));return region!=null&&AqueousCarrier(region.Batch)>.001f;
+    }
+    public bool TryAcceptFlavor(Vector3 contact,string id,TasteLoad load,double basis=0)
+    {
+        var region=RegionAt(LocalPoint(contact));
+        if(region==null||WetCarrier(region.Batch)<=Eps||region.Batch.Mass<=Eps)return false;
+        if(string.IsNullOrWhiteSpace(id)||(FlavorLedger.Units(load)<=0&&basis<=0))return false;
+        region.Batch.ExtraFlavor.Add(id,load,basis);return true;
+    }
+
     float RegionThickness(Region region)
     {
         float radius=Radius(region.Batch.Mass);
@@ -131,9 +146,12 @@ public sealed class PanMixture : MonoBehaviour
         }
         pan.MixtureHeatCapacity=heatCapacity;
         string label=regions.Count==1?
-            (regions[0].Batch.Only(MixIngredient.White)?"White":
+            (regions[0].Batch.HasSolubleSolids?(regions[0].Batch.SauceViscosity>.5f?"Reduction":"Sauce"):
+             regions[0].Batch.Only(MixIngredient.White)?"White":
              regions[0].Batch.Only(MixIngredient.Yolk)?"Yolk":"Mix"):"Mix";
-        pan.MixtureSummary=$"{label} {mass:0}g {temp/Mathf.Max(Eps,mass):0}° {100*progress/Mathf.Max(Eps,mass):0}% ";
+        pan.MixtureSummary=regions.Count==1&&regions[0].Batch.HasSolubleSolids?
+            $"{label} {mass:0}g {temp/Mathf.Max(Eps,mass):0}° {100*regions[0].Batch.SolubleConcentration:0}% solids ":
+            $"{label} {mass:0}g {temp/Mathf.Max(Eps,mass):0}° {100*progress/Mathf.Max(Eps,mass):0}% ";
     }
 
     LiquidData FindRenderedFat()
@@ -167,12 +185,19 @@ public sealed class PanMixture : MonoBehaviour
                 return true;
             pan.renderedFatLiquid=native;
             accepted=pan.AddLiquid(native,portion.Mass,portion.Temperature,impact);
+            if(accepted>0&&!portion.ExtraFlavor.IsEmpty)
+                pan.AcceptNativeFlavor(true,portion.ExtraFlavor.Preview(accepted/portion.Mass),impact);
             return true;
         }
         else return false;
         // These types still enter native phases (including a zero acceptance
         // when full). A full native pan must not secretly accept a second layer.
-        if(native)accepted=pan.AddLiquid(native,portion.Mass,portion.Temperature,impact);
+        if(native)
+        {
+            accepted=pan.AddLiquid(native,portion.Mass,portion.Temperature,impact);
+            if(accepted>0&&!portion.ExtraFlavor.IsEmpty)
+                pan.AcceptNativeFlavor(native!=pan.waterLiquid,portion.ExtraFlavor.Preview(accepted/portion.Mass),impact);
+        }
         return true;
     }
 
@@ -238,6 +263,7 @@ public sealed class PanMixture : MonoBehaviour
         result.Add(MixIngredient.Oil,portion.Oil,portion.Temperature);
         result.Add(MixIngredient.Butter,portion.Butter,portion.Temperature);
         result.Add(MixIngredient.RenderedFat,portion.RenderedFat,portion.Temperature);
+        result.ExtraFlavor.Receive(portion.Flavor);
         return result;
     }
 
@@ -358,6 +384,18 @@ public sealed class PanMixture : MonoBehaviour
                 if(Mathf.Abs(actual-requestedHeat)>.001f)
                     r.Batch.RecordCookedState(beforeTemp+actual/capacity,r.Batch.CookProgress,r.Batch.CookBrowning);
             }
+            // Stock and any dissolved-solid liquid reduce only with latent
+            // heat actually available after sensible heat exchange.
+            float reduction=r.Batch.ReductionWaterRequest(dt,pan.ContactTemperatureAt(heatPoint));
+            if(reduction>0f)r.Batch.EvaporateSauceWater(pan.AccountMixtureEvaporationHeat(heatPoint,reduction));
+            r.Batch.AdvanceSauceScorch(dt,pan.ContactTemperatureAt(heatPoint),stir?1.4f:0f);
+            // Deglaze only reachable real aqueous regions; no dry powder
+            // or off-pan region receives fond. Stirring improves dissolution.
+            if(AqueousCarrier(r.Batch)>Eps&&r.Batch.Temperature>=45f)
+            {
+                float rate=stir?1.8f:.42f;
+                pan.FlavorState.Dissolve(heatPoint,Radius(r.Batch.Mass),1f-Mathf.Exp(-rate*dt),r.Batch.ExtraFlavor);
+            }
             if(r.Batch.Only(MixIngredient.Butter)&&r.Batch.Temperature>=30f&&pan.butterLiquid)
             {
                 // Transfer a gradual melted aliquot into native butter
@@ -366,11 +404,22 @@ public sealed class PanMixture : MonoBehaviour
                 pan.MixtureReservedDepth=Mathf.Max(0f,TotalMass*EquivalentDepthPerGram-request*EquivalentDepthPerGram);
                 float melted=pan.AddLiquid(pan.butterLiquid,request,r.Batch.Temperature,
                     WorldPoint(r.Center,pan.BottomY+.005f),false);
-                if(melted>0)r.Batch.Take(melted);
+                if(melted>0)
+                {
+                    var part=r.Batch.Take(melted);
+                    if(part!=null&&!part.ExtraFlavor.IsEmpty)
+                        pan.AcceptNativeFlavor(true,part.ExtraFlavor,WorldPoint(r.Center,pan.BottomY+.005f));
+                }
                 pan.MixtureReservedDepth=TotalMass*EquivalentDepthPerGram;
             }
             evaporated+=Mathf.Max(0f,r.Batch.EvaporatedWater-oldEvaporated);
-            if(r.Batch.Mass<=Eps){RemoveAt(i);continue;}
+            if(r.Batch.Mass<=Eps)
+            {
+                // A flavor-bearing water-only region can run dry; its
+                // retained extensive load remains as dissolvable residue.
+                if(!r.Batch.ExtraFlavor.IsEmpty&&pan.FlavorState.DepositFond(heatPoint,r.Batch.ExtraFlavor))r.Batch.ExtraFlavor.Clear();
+                RemoveAt(i);continue;
+            }
             r.Center=ClampCenter(r.Center,Radius(r.Batch.Mass));
             RefreshArt(r,false);
         }

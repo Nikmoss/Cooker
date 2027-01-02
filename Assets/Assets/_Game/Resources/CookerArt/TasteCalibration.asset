@@ -41,3 +41,5 @@ MonoBehaviour:
     coefficients: {sweet: 0, sour: 0, salty: 0, bitter: 9, umami: 0, chiliHeat: 0, richness: 0}
   - ingredient: 13
     coefficients: {sweet: 0, sour: 0, salty: 0, bitter: 0, umami: 0, chiliHeat: 320, richness: 0}
+  - ingredient: 14
+    coefficients: {sweet: 0, sour: 0, salty: 0, bitter: 0, umami: 0, chiliHeat: 0, richness: 0}

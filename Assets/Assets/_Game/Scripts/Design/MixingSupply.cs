@@ -18,6 +18,13 @@ public static class MixingSupply
         root.AddComponent<Grabbable>();
         var jar=root.AddComponent<MixJar>();jar.Configure(ingredient,grams,temperature);return jar;
     }
+    public static MixJar SpawnBlendJar(Vector3 center,LiquidBlendProfile profile)
+    {
+        if(!profile)return null;
+        var root=Root(profile.displayName,center,JarSize);root.AddComponent<Grabbable>();
+        var jar=root.AddComponent<MixJar>();if(jar.ConfigureBlend(profile))return jar;
+        root.SetActive(false);Object.Destroy(root);return null;
+    }
     public static StandMixer SpawnMixer(Vector3 center)
     {
         var root=Root("Stand mixer",center,MixerSize);
@@ -77,6 +84,7 @@ public static class MixingSupply
             case MixIngredient.Salt:return new Color(.98f,.97f,.92f);
             case MixIngredient.Pepper:return new Color(.20f,.17f,.12f);
             case MixIngredient.Chili:return new Color(.82f,.16f,.055f);
+            case MixIngredient.SolubleSolids:return new Color(.43f,.235f,.095f);
             default:return new Color(1f,.50f,.05f);
         }
     }

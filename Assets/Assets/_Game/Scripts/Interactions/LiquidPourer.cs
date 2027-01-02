@@ -75,7 +75,7 @@ public class LiquidPourer : MonoBehaviour
         {
             // Keep the original public authored/fixture amount compatible,
             // without replacing a genuinely mixed batch on runtime transfer.
-            if(Mathf.Abs(remainingGrams-lastSyncedGrams)<.001f||
+            if(Mathf.Abs(remainingGrams-lastSyncedGrams)<.001f||!batch.ExtraFlavor.IsEmpty||
                 (batch.Mass>.001f&&!batch.Only(NativeIngredient)))return;
         }
         batch=new MixBatch(Mathf.Max(500f,remainingGrams));
