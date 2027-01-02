@@ -82,17 +82,24 @@ normal('PotatoNormal',.56*flesh+.28*starch+.10*fine-.16*pinholes,1.55)
 
 # Russet peel: natural warm mottling, shallow eyes and a corky rough surface.
 russet=normalize(.58*field(15)+.25*field(5)+.17*field(32))
-freckles=grains(.8,.85,.045)
+# Retain the RNG sequence for the subsequent existing fry/ceramic maps
+# while authoring a less exaggerated cork texture with visible russet eyes.
+old_freckles=grains(.8,.85,.045)
 small=field(.9); scurf=warp(field(2.6,.9),9)
-# sparse soft eyes, positioned with wrapped distance for true tiling
-eyes=np.zeros((N,N))
-for _ in range(13):
+eyes=np.zeros((N,N));halo=np.zeros((N,N))
+for i in range(13):
     px,py=rng.uniform(0,N,2)
     dx=np.minimum(abs(xx-px),N-abs(xx-px));dy=np.minimum(abs(yy-py),N-abs(yy-py))
-    eyes=np.maximum(eyes,np.exp(-((dx/rng.uniform(2,5))**2+(dy/rng.uniform(1.5,3))**2)))
-skinshade=np.clip(.55+.27*russet+.11*scurf+.06*small-.24*freckles-.23*eyes,0,1)
-write('PotatoSkinMap',np.stack((skinshade,skinshade*(.88+.08*russet),skinshade*(.73+.11*russet)),axis=-1))
-normal('PotatoSkinNormal',.36*russet+.32*scurf+.19*small-.18*freckles-.32*eyes,3.3)
+    rx,ry=rng.uniform(2,5),rng.uniform(1.5,3)
+    if i<8:
+        scar=(dx/(rx*2.15))**2+(dy/(ry*1.65))**2
+        core=np.exp(-scar*2.5)
+        eyes=np.maximum(eyes,core)
+        halo=np.maximum(halo,np.exp(-scar*.78)-core)
+freckles=np.clip((old_freckles-.35)*1.5,0,1)
+skinshade=np.clip(.52+.28*russet+.08*scurf+.035*small-.18*freckles-.48*eyes+.045*halo,0,1)
+write('PotatoSkinMap',np.stack((skinshade,skinshade*(.91+.06*russet),skinshade*(.81+.10*russet)),axis=-1))
+normal('PotatoSkinNormal',.40*russet+.20*scurf+.075*small-.14*freckles-.52*eyes,2.1)
 
 # Fried starch: uneven amber patches, porous crisp shell and blistered edges.
 gold=normalize(.48*field(9)+.32*field(3.2)+.20*field(19))

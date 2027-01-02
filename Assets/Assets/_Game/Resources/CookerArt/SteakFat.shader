@@ -235,8 +235,8 @@ Shader "Cooker/SteakFatLit"
                 if (potato>.5)
                 {
                     half3 peel=SAMPLE_TEXTURE2D(_SkinMap,sampler_SkinMap,i.uv).rgb;
-                    half3 skinN=UnpackNormalScale(SAMPLE_TEXTURE2D(_SkinNormal,sampler_SkinNormal,i.uv),.85);
-                    color=lerp(color,_SkinColor.rgb*lerp(half3(.57,.57,.57),half3(1.35,1.35,1.35),peel),skin);
+                    half3 skinN=UnpackNormalScale(SAMPLE_TEXTURE2D(_SkinNormal,sampler_SkinNormal,i.uv),.34);
+                    color=lerp(color,_SkinColor.rgb*lerp(half3(.49,.49,.49),half3(1.47,1.47,1.47),peel),skin);
                     normalTS=normalize(lerp(normalTS,skinN,skin));
                 }
                 else

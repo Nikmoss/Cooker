@@ -87,7 +87,7 @@ public class FoodVisual : MonoBehaviour
                 globalChanged |= Mathf.Abs(previousBand[i]-food.GrayBandDepth(i))>.00012f ||
                                  Mathf.Abs(previousBrowning[i]-food.browning[i])>.015f;
 
-        Color raw=meat?MeatInterior(20):d.canMelt?d.raw:new Color(.95f,.89f,.72f);
+        Color raw=meat?MeatInterior(20):d.canMelt?d.raw:new Color(.97f,.92f,.78f);
         Color cooked=meat?new Color(.56f,.40f,.32f):d.canMelt?d.cooked:new Color(.96f,.86f,.57f);
         Color inner=meat?MeatInterior(core):Color.Lerp(raw,cooked,Mathf.InverseLerp(40,95,core));
 
@@ -140,8 +140,8 @@ public class FoodVisual : MonoBehaviour
                 block.SetVector("_CrustA",crustA);
                 block.SetVector("_CrustB",crustB);
                 block.SetVector("_Dimensions",new Vector4(dimensions.x,dimensions.y,dimensions.z,0));
-                block.SetColor("_SkinColor",Color.Lerp(new Color(.78f,.57f,.34f),
-                    new Color(.55f,.34f,.15f),Mathf.InverseLerp(50,130,peak)));
+                block.SetColor("_SkinColor",Color.Lerp(new Color(.66f,.49f,.335f),
+                    new Color(.51f,.35f,.21f),Mathf.InverseLerp(50,130,peak)));
                 block.SetColor("_FatColor",fatColor);
                 block.SetFloat("_FatSmoothness",fatSmoothness);
                 block.SetFloat("_FatRemaining",remainingFat);
@@ -203,12 +203,12 @@ static class FoodArtMesh
             float y4=Fourth(y);
             return outline*outline+y4*y4*y4;
         }
-        x=(x-.042f*Mathf.Sin(3f*z+.5f)) / (.91f+.033f*Mathf.Cos(3f*z));
+        x=(x-.042f*Mathf.Sin(3f*z+.5f)) / (.875f+.042f*Mathf.Cos(3f*z));
         z/= .986f;
-        y=(y-.028f*Mathf.Sin(4.6f*x+3f*z))/.975f;
+        y=(y-.028f*Mathf.Sin(4.6f*x+3f*z))/.955f;
         float ellipsoid=Square(x)+Square(y)+Square(z);
         float box=Fourth(x)+Fourth(y)+Fourth(z);
-        float lumps=.025f*Mathf.Sin(9f*x+4f*z)*Mathf.Sin(7f*y-3f*z);
+        float lumps=.041f*Mathf.Sin(9f*x+4f*z)*Mathf.Sin(7f*y-3f*z);
         return .34f*ellipsoid+.66f*box+lumps;
     }
 
