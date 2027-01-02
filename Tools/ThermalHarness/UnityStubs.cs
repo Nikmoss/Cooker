@@ -83,4 +83,4 @@ namespace UnityEngine.InputSystem{
 }
 
 // Presentation-only smooth liquid geometry is exercised in actual Unity.
-public static class PanLiquidArt { public static void Apply(UnityEngine.GameObject visual) {} public static void Setup(Pan pan) {} public static void UpdateLayer(UnityEngine.GameObject visual,Pan pan,bool fat) {} }
+public static class PanLiquidArt { public static void Apply(UnityEngine.GameObject visual) {} public static void Setup(object pan) {} public static void UpdateLayer(UnityEngine.GameObject visual,object pan,bool fat) {} }

@@ -680,7 +680,38 @@ static class Program {
         Check(pan.LiquidImpactSequence==2,"removed and returned food creates a fresh splash");
     }
 
+    static void NewMeatRecipe(string name,IngredientData data,float grams,Vector3 size,float target,float step)
+    {
+        Init(step);FoodState.All.Clear();
+        steak=Food(data,grams,size,-.03f);
+        pan.AddLiquid(oilL,25,20,new(0,.1f,0));pan.temperature=180;
+        while(t<150&&steak.browning[1]<.50f)Tick(false);
+        Flip();
+        while(t<250&&steak.browning[0]<.50f)Tick(false);
+        AddButter();
+        float nextFlip=t+8;
+        while(t<400&&steak.core<target)
+        {
+            Tick(true);
+            if(t>=nextFlip){Flip();nextFlip=t+8;}
+        }
+        Console.WriteLine($"NEW MEAT {name} t={t:F1}s | core={steak.core:F2} | crust={steak.browning[0]:F2}/{steak.browning[1]:F2}");
+        Check(steak.core>=target && steak.core<target+1 && steak.browning[0]>=.45f &&
+            steak.browning[1]>=.45f && steak.browning.Max()<1.45f,
+            name+" can reach intended game doneness with shallow sear and active butter finishing without burning");
+        Check(!steak.HasRenderableFat && pan.renderedFatAmount==0f,name+" does not produce beef fat");
+    }
+
+    static void NewSupplyTests(float step)
+    {
+        // Composition mirrors the scene-authored data, but uses the actual
+        // production cooking rules, no dedicated recipe shortcut.
+        NewMeatRecipe("Chicken",new IngredientData{water=.74f,fat=.04f,protein=.22f,starch=0,sugar=0,midTemp=54,doneTemp=74},220,new(.23f,.065f,.14f),74f,step);
+        NewMeatRecipe("Salmon",new IngredientData{water=.66f,fat=.13f,protein=.21f,starch=0,sugar=0,midTemp=46,doneTemp=63},180,new(.22f,.05f,.14f),63f,step);
+    }
+
     static void Main(string[] args){
+        if(args.Length>0&&args[0]=="supplies"){NewSupplyTests(1f/60);return;}
         if(args.Length>0&&args[0]=="fluid"){FluidFieldTests(1f/60);return;}
         if(args.Length>0&&args[0]=="gray-band"){GrayBandTests(1f/60);return;}
         if(args.Length>0&&args[0]=="rest-trace"){RestTrace();return;}
@@ -711,6 +742,7 @@ static class Program {
             FatEdgeRecipe(step);
             GrayBandTests(step);
             FluidFieldTests(step);
+            NewSupplyTests(step);
         }
     }
 }

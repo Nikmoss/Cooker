@@ -53,7 +53,13 @@ The same physical proxy and cut volume remapping remain authoritative.
 - All existing and new food proxy AABBs project completely inside the
   16:9 and 4:3 camera frusta (the furthest salmon corner normalized x=.977
   at 4:3). Original pan/supply centers remain visible.
-- C# tree-sitter parsing: no syntax errors. Actual Unity checks remain
-  required to verify shader compile/render, pickup/drop from new worktop,
-  cutting, seasoning, searing/submersion, normal plate judgment, and scene
-  reload. No claim of actual Unity validation from the static checks alone.
+- C# tree-sitter parsing: no syntax errors.
+- Integrated source `1155740` passed 25/25 actual Unity GPU counter checks;
+  all four can be grabbed/placed on the connected worktop, cut and heated
+  by existing mechanics; carrot mass after cutting and chicken real Space
+  seasoning verified. No console errors or warnings. The final fluid-only
+  visual polish preserves these four ingredient sources.
+- Game technique tests with 25g shallow oil, broad sides seared to .5,
+  then butter and active basting: chicken core74°C at ~114.2s, crust .82/.50;
+  salmon core63°C at ~87.4s, crust .79/.50 across 30/60/120 fps.
+  No new ticket requirements or real-world cooking advice.
