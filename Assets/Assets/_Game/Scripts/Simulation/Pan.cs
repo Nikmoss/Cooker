@@ -231,6 +231,9 @@ public class Pan : MonoBehaviour
             (source != butterLiquid && source != oilLiquid && source != waterLiquid && source != renderedFatLiquid)) return 0f;
 
         float freeDepth = Mathf.Max(0f, maxLiquidLevel - level);
+        // Treat floating-point surface-depth residue as full, not as room
+        // for an invisible trace of fat to leave the solid ingredient.
+        if (freeDepth <= 0.0000001f) return 0f;
         float accepted = Mathf.Min(grams, freeDepth / DepthPerGram(source));
         if (accepted <= 0.000001f) return 0f;
 

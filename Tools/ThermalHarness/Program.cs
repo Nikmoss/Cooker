@@ -479,6 +479,35 @@ static class Program {
         Check(Math.Abs(energy()-before)<.025f&&insulated.core>58,"shell/core conduction conserves thermal energy without ambient losses");
     }
 
+    static void FatEdgeRecipe(float step)
+    {
+        Init(step);
+        // A deliberate fat-cap pre-sear should still leave headroom for
+        // browning both broad faces and a butter-basted finish.
+        steak.transform.quarterTurnsX=1;
+        steak.transform.position=new(-.03f,.09f+steak.transform.worldSize.y*.5f,0);
+        while(t<30)Tick(false);
+        float prepFat=pan.renderedFatAmount;
+        steak.transform.quarterTurnsX=0;
+        steak.transform.position=new(-.03f,.09f+steak.transform.worldSize.y*.5f,0);
+        while(t<300&&steak.browning[1]<.6f&&steak.core<75)Tick(false);
+        Flip();
+        while(t<450&&steak.browning[0]<.6f&&steak.core<75)Tick(false);
+        float beforeBaste=steak.core;
+        Check(prepFat>1f&&beforeBaste<58&&steak.browning[0]>=.6f&&steak.browning[1]>=.6f,
+            "fat-cap pre-sear leaves room for two broad sears and butter finishing");
+        AddButter();float nextFlip=t+10;
+        while(t<600&&steak.core<58)
+        {
+            Tick(true);if(t>=nextFlip){Flip();nextFlip=t+10;}
+        }
+        Check(steak.core>=58&&steak.core<=68&&steak.browning[0]<=1.3f&&steak.browning[1]<=1.3f&&steak.browning.Max()<=1.5f,
+            "fat-cap-first recipe still achieves a valid steak");
+        Check(steak.amount>=280&&Math.Abs(steak.amount+pan.renderedFatAmount-350)<.1f,
+            "fat-cap-first steak retains order quantity and mass");
+        Console.WriteLine($"FAT-CAP-FIRST {t:F1}s | prep {prepFat:F2}g, total rendered {pan.renderedFatAmount:F2}g, before baste core {beforeBaste:F1}, final core {steak.core:F2}, crust {steak.browning[0]:F2}/{steak.browning[1]:F2}");
+    }
+
     static void FatRendering(float step)
     {
         Init(step);
@@ -531,9 +560,17 @@ static class Program {
         Init(step);pan=NewPan(oilL,.22f,180);
         float fullAmount=steak.amount;
         while(t<45)Tick(false);
-        Check(pan.renderedFatAmount<.001f&&Math.Abs(steak.amount-fullAmount)<.001f,
+        Check(pan.renderedFatAmount==0f&&Math.Abs(steak.amount-fullAmount)<.001f,
             "full vessel does not silently consume solid fat");
         Check(Math.Abs(pan.oilAmount-2200)<.1f,"full fryer retains authored oil");
+        Init(step);FoodState.All.Clear();
+        pan=NewPan(oilL,.03f,180);
+        pan.AddLiquid(butterL,30,30,new(0,.1f,0));
+        pan.AddRenderedFat(renderedFatL,15,145,new(0,.1f,0));
+        pan.AddLiquid(oilL,99999,20,new(0,.1f,0));
+        float fullPrevious=pan.renderedFatAmount;
+        Check(pan.AddRenderedFat(renderedFatL,10,145,new(0,.1f,0))==0f&&pan.renderedFatAmount==fullPrevious,
+            "near-full floating-point depth residue cannot consume even trace fat");
 
         Init(step);FoodState.All.Clear();
         pan=NewPan(oilL,.03f,180);
@@ -579,6 +616,7 @@ static class Program {
             RestTrace(step,true);
             RestingSkill(step);
             FatRendering(step);
+            FatEdgeRecipe(step);
         }
     }
 }
