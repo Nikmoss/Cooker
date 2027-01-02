@@ -14,6 +14,7 @@ public sealed class MixJar : MonoBehaviour
     MixBowl receiverBowl;
     BreadingTray receiverTray;
     float accepted,nominal;
+    Vector3 acceptedPoint;
     public float LastAccepted=>accepted;
     public bool StreamVisible=>flow&&flow.Visible;
     public Vector3 LastImpact {get;private set;}
@@ -56,7 +57,7 @@ public sealed class MixJar : MonoBehaviour
                 float rate=Ingredient==MixIngredient.Acid?8f:Ingredient==MixIngredient.White||Ingredient==MixIngredient.Yolk?30f:35f;
                 nominal=rate*Time.deltaTime;
                 accepted=PourInto(target,nominal);
-                if(accepted>0)receiverBowl=target;
+                if(accepted>0){receiverBowl=target;acceptedPoint=transform.position;}
             }
             else if(Ingredient==MixIngredient.Flour)
             {
@@ -71,7 +72,7 @@ public sealed class MixJar : MonoBehaviour
                     {
                         nominal=35f*Time.deltaTime;
                         accepted=PourInto(tray,nominal);
-                        if(accepted>0)receiverTray=tray;
+                        if(accepted>0){receiverTray=tray;acceptedPoint=transform.position;}
                     }
                 }
             }
@@ -86,7 +87,10 @@ public sealed class MixJar : MonoBehaviour
     }
     void LateUpdate()
     {
-        bool pouring=Held&&accepted>0f&&(receiverBowl||receiverTray);
+        // Input order can move the held proxy later in the same frame.
+        // Never redraw a validated transfer at a different unvalidated XZ.
+        bool pouring=Held&&accepted>0f&&(receiverBowl||receiverTray)&&
+            (transform.position-acceptedPoint).sqrMagnitude<.015f*.015f;
         if(!pouring){ResetArt();return;}
         // Flip only visual art, never the box proxy or position used for
         // authority. The open mouth is aligned with the validated vertical
@@ -98,7 +102,7 @@ public sealed class MixJar : MonoBehaviour
         // the authority. Use the actual cosmetic contents height, not an
         // artificial hover point above the rim.
         origin.x=transform.position.x;origin.z=transform.position.z;
-        Vector3 impact=new Vector3(transform.position.x,0,transform.position.z);
+        Vector3 impact=new Vector3(acceptedPoint.x,0,acceptedPoint.z);
         impact.y=receiverBowl?receiverBowl.ContentsSurfaceY(impact):
             receiverTray.GetComponent<Collider>().bounds.max.y+
             (.025f+.23f*Mathf.Clamp01(receiverTray.Grams/Mathf.Max(.001f,receiverTray.Capacity)))*
