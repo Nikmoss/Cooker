@@ -17,11 +17,12 @@ public class Plate : MonoBehaviour
     bool enterHeld = true;
     bool transitioning;
     string notice = "";
-    string summary = "";
+    CustomerPresentation presentation;
     const float ContactTolerance = 0.025f;
 
     public ServiceSession Session => service;
-    public Order ActiveOrder => service == null ? order : tickets[service.OrderIndex];
+    public Order ActiveOrder => service == null ? (CookerGameFlow.IsFreeCooking ? null : order) : tickets[service.OrderIndex];
+    public CustomerPresentation Presentation => presentation;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     public static void ClearContinuation()
@@ -32,6 +33,13 @@ public class Plate : MonoBehaviour
 
     void Awake()
     {
+        presentation=new CustomerPresentation();
+        // Sandbox owns no pending ticket, no score and no customer portrait.
+        if (CookerGameFlow.IsFreeCooking)
+        {
+            ClearContinuation();
+            return;
+        }
         if (order != null) tickets.Add(order);
         if (followingOrders != null) tickets.AddRange(followingOrders.Where(o => o != null));
         if (tickets.Count == 0) return;
@@ -48,7 +56,17 @@ public class Plate : MonoBehaviour
 
     void Update()
     {
-        if (service == null || transitioning) return;
+        if (transitioning) return;
+        // Handle the native Input System click explicitly; IMGUI button
+        // handling is also retained for editor / event-system compatibility.
+        var mouse=Mouse.current;
+        if (Cursor.lockState!=CursorLockMode.Locked && mouse!=null &&
+            mouse.leftButton.wasPressedThisFrame && CustomerPresentation.HitMainMenuButton(mouse.position.ReadValue()))
+        {
+            GoToMenu();
+            return;
+        }
+        if (service == null) return;
         if (service.Phase == ServicePhase.Arriving && Time.unscaledTime >= arrivalUntil)
             service.Arrive();
 
@@ -96,11 +114,7 @@ public class Plate : MonoBehaviour
             // and index into the next scene, never old ingredients or cookware.
             ReloadKitchen(true);
         }
-        else
-        {
-            summary = string.Join("\n", service.Results.Select((r, i) =>
-                $"{i + 1}. {r.Dish}: {r.Score}/100"));
-        }
+        // Finished is rendered directly from the actual service.Results.
     }
 
     void ReloadKitchen(bool continueShift)
@@ -151,78 +165,26 @@ public class Plate : MonoBehaviour
         return false;
     }
 
-    GUIStyle titleStyle, bodyStyle, detailStyle;
     void OnGUI()
     {
-        if (service == null) return;
-        var current = ActiveOrder;
-        if (titleStyle == null)
-        {
-            titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 19, fontStyle = FontStyle.Bold, wordWrap = true };
-            bodyStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, wordWrap = true };
-            detailStyle = new GUIStyle(GUI.skin.label) { fontSize = 12, wordWrap = true };
-        }
+        if (presentation == null) return;
+        bool returnToMenu = CookerGameFlow.IsFreeCooking
+            ? presentation.DrawFree()
+            : service != null && presentation.DrawService(service,ActiveOrder,
+                Mathf.Clamp01(1f-(arrivalUntil-Time.unscaledTime)/1.5f),notice,tickets);
+        if (returnToMenu) GoToMenu();
+    }
 
-        // Scale the HUD down only on small Game views, keeping the ticket
-        // clear of the pan readouts and the central workstation.
-        float scale = Mathf.Min(1f, Screen.width / 1100f);
-        var previousMatrix = GUI.matrix;
-        int previousDepth = GUI.depth;
-        GUI.depth = -10;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
-        float w = Screen.width / scale;
-        float h = Screen.height / scale;
-        float x = w - 338;
-        GUI.Box(new Rect(x, 58, 328, 166), "");
-        GUI.Label(new Rect(x+12, 65, 304, 21),
-            $"SERVICE   {service.OrderIndex + 1}/{service.OrderCount}    |    Average {service.AverageScore}/100", detailStyle);
-        if (service.Phase == ServicePhase.Arriving)
-        {
-            GUI.Label(new Rect(x+12, 88, 304, 40), "A customer is arriving...", titleStyle);
-            GUI.Label(new Rect(x+12, 135, 304, 58), "Your station is ready.", bodyStyle);
-        }
-        else
-        {
-            string customer = string.IsNullOrEmpty(current.customerName) ? "Customer" : current.customerName;
-            GUI.Label(new Rect(x+12, 88, 304, 30), $"{customer.ToUpperInvariant()} • ORDER #{service.OrderIndex + 1}", detailStyle);
-            GUI.Label(new Rect(x+12, 108, 304, 34), current.dishName, titleStyle);
-            GUI.Label(new Rect(x+12, 145, 304, 56), current.request, bodyStyle);
-            GUI.Label(new Rect(x+12, 200, 304, 22), "ENTER  Serve plate  |  BACKSPACE  Restart", detailStyle);
-        }
+    void GoToMenu()
+    {
+        if(transitioning)return;
+        transitioning=true;
+        ClearContinuation();
+        CookerGameFlow.ReturnToMenu();
+    }
 
-        if (service.Phase == ServicePhase.Cooking && notice.Length > 0)
-        {
-            GUI.Box(new Rect(x, 232, 328, 50), "");
-            GUI.Label(new Rect(x+10, 238, 308, 42), notice, bodyStyle);
-        }
-        if (service.Phase == ServicePhase.Judged || service.Phase == ServicePhase.Finished)
-        {
-            float panelW = Mathf.Min(560, w - 24);
-            float panelH = Mathf.Min(395, h - 24);
-            float px = (w-panelW)*.5f, py=(h-panelH)*.5f;
-            // Opaque panel keeps judgement legible even over a bright plate.
-            var oldColor = GUI.color;
-            GUI.color = new Color(.07f,.09f,.10f,.97f);
-            GUI.DrawTexture(new Rect(px,py,panelW,panelH), Texture2D.whiteTexture);
-            GUI.color = oldColor;
-            if (service.Phase == ServicePhase.Judged)
-            {
-                var result = service.LastResult;
-                GUI.Label(new Rect(px+18,py+12,panelW-36,30),
-                    $"ORDER SERVED  |  {result.Score}/100", titleStyle);
-                GUI.Label(new Rect(px+18,py+45,panelW-36,34), result.Reaction, bodyStyle);
-                GUI.Label(new Rect(px+18,py+83,panelW-36,panelH-130), result.Feedback, detailStyle);
-                GUI.Label(new Rect(px+18,py+panelH-36,panelW-36,26),
-                    service.OrderIndex+1 == service.OrderCount ? "ENTER  View shift results" : "ENTER  Next customer • fresh station", bodyStyle);
-            }
-            else
-            {
-                GUI.Label(new Rect(px+18,py+15,panelW-36,40), $"SHIFT COMPLETE   {service.AverageScore}/100", titleStyle);
-                GUI.Label(new Rect(px+18,py+70,panelW-36,panelH-130), summary, bodyStyle);
-                GUI.Label(new Rect(px+18,py+panelH-40,panelW-36,28), "ENTER  Start a new shift", bodyStyle);
-            }
-        }
-        GUI.matrix = previousMatrix;
-        GUI.depth = previousDepth;
+    void OnDestroy()
+    {
+        presentation?.Dispose();
     }
 }

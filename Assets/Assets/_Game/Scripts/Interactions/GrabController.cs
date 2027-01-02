@@ -83,11 +83,23 @@ public class GrabController : MonoBehaviour
         bool e = Edge(keyboard != null && keyboard.eKey.isPressed, ref eHeld);
         bool flip = Edge(keyboard != null && keyboard.fKey.isPressed, ref fHeld);
 
+        // Escape opens the cursor so the service overlay can offer a
+        // main-menu button. A menu click must not become a pickup/relock.
+        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            HideMarkers();
+            return;
+        }
+        bool overMenu=Cursor.lockState!=CursorLockMode.Locked &&
+            CustomerPresentation.HitMainMenuButton(mouse.position.ReadValue());
+        if (click && overMenu){HideMarkers();return;}
         // A re-lock click only recaptures input. It never picks up or drops food.
         if (!InputActive)
         {
             HideMarkers();
-            if (click)
+            if (click && !overMenu)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
