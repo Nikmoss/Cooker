@@ -35,7 +35,7 @@ public class HeatRule : ICookingRule
                 float transfer = basted ? 0.65f * p.FatHeatTransfer : p.LiquidHeatTransfer(contact);
 
                 float k = 0.08f / thick * transfer;
-                float target = basted ? Mathf.Min(p.temperature, 160f) : p.LiquidTemperature(contact);
+                float target = basted ? Mathf.Min(p.FatTemperature, 160f) : p.LiquidTemperature(contact);
 
                 f.surfaceTemp[i] +=
                     (target - f.surfaceTemp[i]) *

@@ -19,9 +19,7 @@ public class Plate : MonoBehaviour
     bool enterHeld = true;
     bool retryHeld=true,tasteHeld=true;
     float noticeUntil;
-    GUIStyle demoHintStyle,demoControlStyle;
-    float nextDemoHint;
-    string cachedDemoHint="",cachedDemoControls="";
+    public DemoTutorialCoach Tutorial {get;private set;}
     bool transitioning;
     string notice = "";
     CustomerPresentation presentation;
@@ -93,6 +91,7 @@ public class Plate : MonoBehaviour
         ServiceSession.PresentedSession = service;
         arrivalDuration = Demo!=null ? (Demo.StageIndex==0?4f:5f) : service.CampaignArrival?.IsReveal == true ? 7f : 3f;
         arrivalUntil = Time.unscaledTime + arrivalDuration;
+        if(Demo!=null){Tutorial=gameObject.AddComponent<DemoTutorialCoach>();Tutorial.Initialize(this);}
     }
 
     void Start()
@@ -191,6 +190,7 @@ public class Plate : MonoBehaviour
             return false;
         }
         notice = "";
+        if(Tutorial)Tutorial.MarkServed();
         return true;
     }
 
@@ -253,6 +253,7 @@ public class Plate : MonoBehaviour
         var assessment=TasteModel.Assess(TastePlateSnapshot.Capture(plated),targets);
         if(!assessment.HasFood)return false;
         DemoTell("Taste: "+string.Join(" · ",assessment.Results.Select(TasteModel.Describe)));
+        if(Tutorial)Tutorial.MarkTasted();
         return true;
     }
 
@@ -320,64 +321,6 @@ public class Plate : MonoBehaviour
             : service != null && presentation.DrawService(service,ActiveOrder,
                 Mathf.Clamp01(1f-(arrivalUntil-Time.unscaledTime)/arrivalDuration),notice,tickets);
         if (returnToMenu) GoToMenu();
-        if(Demo!=null&&service!=null&&service.Phase==ServicePhase.Cooking)DrawDemoCoach();
-    }
-
-    void UpdateDemoCoach()
-    {
-        if(Time.unscaledTime<nextDemoHint)return;
-        nextDemoHint=Time.unscaledTime+.25f;
-        var active=ActiveOrder;
-        var main=FoodState.All.Where(f=>f&&f.data&&active.items.Any(r=>r.ingredient==f.data)).ToList();
-        bool heated=main.Any(f=>f.DonenessCore>26||f.surfaceTemp.Any(t=>t>48));
-        bool first=main.Any(f=>Mathf.Max(f.browning[0],f.browning[1])>=.55f);
-        bool both=main.Any(f=>f.browning[0]>=.55f&&f.browning[1]>=.55f);
-        bool chili=main.Any(f=>Enumerable.Range(0,6).Any(i=>f.TasteSeasoning.Grams(MixIngredient.Chili,i)>.001f));
-        bool sweet=false,sour=false,combined=false;
-        if(Demo.StageIndex==2)
-        {
-            var batches=MixBowl.All.Where(b=>b).Select(b=>b.Batch)
-                .Concat(VesselCup.All.Where(c=>c).Select(c=>c.Batch))
-                .Concat(FoodState.All.Where(f=>f).Select(f=>f.GetComponent<MixPortionAppearance>()).Where(m=>m&&m.Batch!=null).Select(m=>m.Batch));
-            foreach(var batch in batches)
-            {
-                bool s=batch[MixIngredient.Sugar]>.001f,a=batch[MixIngredient.Acid]>.001f;
-                sweet|=s;sour|=a;combined|=s&&a;
-            }
-        }
-        bool plated=main.Any(f=>f.DonenessCore>=active.items.First(r=>r.ingredient==f.data).minCore&&OnPlate(f));
-        bool saucePlated=Demo.StageIndex==2&&FoodState.All.Any(f=>f&&OnPlate(f)&&
-            f.TryGetComponent(out MixPortionAppearance mix)&&mix.Batch!=null&&
-            mix.Batch[MixIngredient.Sugar]>.001f&&mix.Batch[MixIngredient.Acid]>.001f);
-        var hint=Demo.Stage.Hint(new DemoHintState(heated,first,both,chili,sweet,sour,combined,plated,saucePlated));
-        if(Demo.StageIndex<2&&both&&!plated&&main.Count>0)
-        {
-            var steak=main[0];
-            float target=active.items[0].minCore;
-            if(steak.DonenessCore<target)hint=$"Both sides browned. Finish gently; core {steak.core:0}°C, aim {target:0}–{active.items[0].maxCore:0}°C.";
-        }
-        cachedDemoHint=hint;
-        cachedDemoControls=Demo.StageIndex==0?"LMB grab/drop  ·  H heat  ·  SPACE pour oil  ·  F flip  ·  B baste  ·  Enter serve":
-            Demo.StageIndex==1?"SPACE season · 1/2/3 shaker dose · H heat · F flip · T taste · Enter serve":
-            "C cut · R direction · K fry · LMB basket · SPACE tip/pour · G collect · M mix/style";
-    }
-
-    void DrawDemoCoach()
-    {
-        UpdateDemoCoach();
-        string hint=string.IsNullOrEmpty(notice)?cachedDemoHint:notice;
-        if(demoHintStyle==null)
-        {
-            demoHintStyle=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontSize=16,wordWrap=true};
-            demoHintStyle.normal.textColor=new Color(.97f,.94f,.87f);
-            demoControlStyle=new GUIStyle(demoHintStyle){fontSize=13};
-            demoControlStyle.normal.textColor=new Color(.86f,.72f,.45f);
-        }
-        float width=Mathf.Min(Screen.width-20f,850f);
-        var r=new Rect((Screen.width-width)*.5f,Screen.height-112f,width,56f);
-        Color old=GUI.color;GUI.color=new Color(.09f,.12f,.10f,.94f);GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=old;
-        GUI.Label(new Rect(r.x+8,r.y+3,r.width-16,29),hint,demoHintStyle);
-        GUI.Label(new Rect(r.x+8,r.y+30,r.width-16,23),cachedDemoControls,demoControlStyle);
     }
 
     void GoToMenu()

@@ -225,22 +225,31 @@ static class Program {
 
         Init(step);FoodState.All.Clear();pan=NewPan(null,0f,180);
         float addedOil=pan.AddLiquid(oilL,100,20,new(0,.1f,0));
-        float afterOil=pan.temperature;
+        float afterOil=pan.FatTemperature;
         float addedButter=pan.AddLiquid(butterL,50,45,new(0,.1f,0));
         Check(addedOil==100&&addedButter==50&&pan.oilAmount==100&&pan.butterAmount==50,
             "oil+butter accepts both liquids");
         Check(Math.Abs(pan.level-.015f)<.00001f&&pan.HasBastingButter,
             "shallow mixed fat can be used for basting");
-        Check(afterOil<180&&pan.temperature<afterOil&&pan.ReactionIntensity>0,
-            "cold fat mixing cools the vessel and hot butter foams");
+        Check(Math.Abs(afterOil-20)<.001f&&Math.Abs(pan.temperature-180)<.001f&&
+            pan.FatTemperature>20&&pan.FatTemperature<45&&pan.ReactionIntensity<=.001f,
+            "cold oil/butter mix at their own temperatures; hot cookware is not instantaneous hot oil");
+        float coldMix=pan.FatTemperature;
+        Tick(false);
+        Check(pan.temperature<180&&pan.FatTemperature>coldMix&&pan.FatTemperature<100,
+            "finite conduction warms actual fat and draws heat from cookware");
 
         Init(step);FoodState.All.Clear();pan=NewPan(oilL,.04f,180);
         float before=pan.temperature;
         float waterAdded=pan.AddLiquid(waterL,40,20,new(.03f,.2f,0));
         Check(waterAdded==40&&pan.MixedWaterAndFat&&pan.WaterDepth>0&&pan.FatDepth>0,
             "oil and water remain separate phases");
-        Check(pan.ReactionIntensity>.1f&&pan.temperature<before,
-            "hot mixed liquid causes splash feedback and heat drop");
+        Check(pan.ReactionIntensity>.1f&&Math.Abs(pan.temperature-before)<.001f&&
+            Math.Abs(pan.WaterTemperature-20)<.001f&&pan.FatTemperature>150,
+            "hot actual fat reacts while newly added water remains cold");
+        Tick(false);
+        Check(pan.WaterTemperature>20&&pan.FatTemperature<before,
+            "cool water draws heat from existing hot oil gradually");
         float mass=pan.waterAmount;
         while(t<20)Tick(false);
         Check(pan.waterAmount<mass&&Math.Abs(pan.waterAmount+pan.EvaporatedWater-mass)<.2f,
@@ -261,6 +270,79 @@ static class Program {
             "a full pan accepts only its available capacity");
         Check(pan.AddLiquid(oilL,100,20,new(0,.2f,0))<.01f,
             "full pan rejects extra without losing supply");
+    }
+
+    static void LiquidThermalTests(float step)
+    {
+        Init(step);FoodState.All.Clear();
+        pan=NewPan(null,0f,200);pan.on=true;
+        var point=new Vector3(0,.15f,0);
+        Check(pan.AddLiquid(oilL,100,20,point)==100&&Math.Abs(pan.FatTemperature-20)<.001,
+            "room-temperature oil into a 200C pan stays 20C at acceptance");
+        Check(Math.Abs(pan.temperature-200)<.001,"metal initially retains its heat");
+        Check(pan.TryLiquidTemperatureAt(point,out float probe,out LiquidData phase)&&phase==oilL&&Math.Abs(probe-20)<.001,
+            "probe reads actual local oil, not metal");
+        Tick(false);Check(pan.FatTemperature>20&&pan.FatTemperature<40,"one tick warms oil only gradually");
+        while(t<5)Tick(false);
+        Check(pan.FatTemperature>120&&pan.FatTemperature<180,"warm-up progresses to frying temperatures");
+        while(t<20)Tick(false);
+        Check(pan.FatTemperature>178&&pan.FatTemperature<=180.01f,"frying thermostat reaches 180 without overshoot");
+        float previous=pan.FatTemperature;
+        float oldEnergy=100*MixBatch.SpecificHeat(MixIngredient.Oil)*previous;
+        pan.AddLiquid(oilL,100,20,point);
+        Check(Math.Abs(pan.FatTemperature-(previous+20)*.5f)<.001,"equal mass cold oil cools actual hot fat");
+        Check(Math.Abs(200*MixBatch.SpecificHeat(MixIngredient.Oil)*pan.FatTemperature-oldEnergy-
+            100*MixBatch.SpecificHeat(MixIngredient.Oil)*20)<.1f,"native addition conserves sensible heat");
+        var scoop=pan.ExtractNativeLiquid(30,point);
+        Check(scoop.Mass>0&&Math.Abs(scoop.Temperature-pan.FatTemperature)<.001,"hot/cold scoop carries actual fat temperature");
+
+        Init(step);FoodState.All.Clear();pan=NewPan(waterL,.05f,20);
+        while(t<1)Tick(false);
+        Check(pan.WaterTemperature>20&&pan.WaterTemperature<60&&pan.EvaporatedWater<.001,"cold water neither instantly boils nor evaporates");
+        while(t<35)Tick(false);
+        Check(pan.WaterTemperature>98&&pan.WaterTemperature<=100.001f&&pan.EvaporatedWater>0,
+            "high thermostat achieves boiling with real finite warm-up");
+        Console.WriteLine($"LIQUID THERMAL dt={step:F4}: boiling water at 35s {pan.WaterTemperature:F2}C; metal {pan.temperature:F2}C");
+        float oldWater=pan.waterAmount,hot=pan.WaterTemperature;
+        pan.AddLiquid(waterL,200,20,point);
+        Check(Math.Abs(pan.WaterTemperature-(hot*oldWater+20*200)/(oldWater+200))<.001f,
+            "cold top-up cools boiling water rather than taking the pan's temperature");
+        pan.on=false;float warmed=pan.WaterTemperature;
+        for(int i=0;i<Math.Ceiling(25/step);i++)Tick(false);
+        Check(pan.WaterTemperature<warmed&&pan.WaterTemperature>20,"off cooling retains sensible heat");
+
+        Init(step);FoodState.All.Clear();pan=NewPan(oilL,.18f,20);
+        while(t<1)Tick(false);
+        Check(pan.FatTemperature>20&&pan.FatTemperature<40,"full cold fryer has real warm-up");
+        float fryTime=0;
+        while(t<50&&pan.FatTemperature<175)Tick(false);
+        fryTime=t;
+        Check(fryTime>4&&fryTime<45,"full fryer reaches useful temperature in a compressed but noninstant interval");
+        Console.WriteLine($"LIQUID THERMAL dt={step:F4}: full fryer reaches 175C in {fryTime:F2}s");
+        var b=new MixBatch();b.Add(MixIngredient.Water,100,80);b.Add(MixIngredient.Oil,100,20);
+        float expected=(100*4.18f*80+100*1.95f*20)/(100*4.18f+100*1.95f);
+        Check(Math.Abs(b.Temperature-expected)<.001f,"bulk mixed composition uses actual heat capacities");
+        var dest=new MixBatch();dest.Add(MixIngredient.Milk,50,20);
+        float energy=b.HeatCapacity*b.Temperature+dest.HeatCapacity*dest.Temperature;
+        float capacity=b.HeatCapacity+dest.HeatCapacity;
+        b.TransferTo(dest,b.Mass);
+        Check(Math.Abs(dest.HeatCapacity-capacity)<.01f&&Math.Abs(dest.HeatCapacity*dest.Temperature-energy)<.1f,
+            "mixed bath/transfer preserves actual heat and mass");
+
+        Init(step);FoodState.All.Clear();pan=NewPan(null,0f,200);
+        pan.RegisterMixtureInput(50,20,40,0,point);
+        Check(Math.Abs(pan.temperature-200)<.001f,"generic cold mixture does not instantly cool cookware");
+        float sourceHeat=250*.9f*pan.temperature;
+        float actualHeat=pan.AccountMixtureHeat(point,20000,20,100);
+        Check(actualHeat>0&&actualHeat<20000&&Math.Abs(sourceHeat-pan.temperature*250*.9f-actualHeat)<.05f,
+            "generic finite heat transfer is bounded by and debits actual cookware");
+        float metal=200,fluid=20,ca=225,cb=400;
+        float e=ca*metal+cb*fluid;
+        NativeLiquidThermalState.Exchange(ref metal,ref fluid,ca,cb,150f,step,240,100);
+        Check(Math.Abs(ca*metal+cb*fluid-e)<.03f&&fluid>20&&metal<200,"conductive exchange conserves sensible heat");
+        metal=200;fluid=99.99f;e=ca*metal+cb*fluid;
+        NativeLiquidThermalState.Exchange(ref metal,ref fluid,ca,cb,150f,2,240,100);
+        Check(fluid<=100.001f&&Math.Abs(ca*metal+cb*fluid-e)<.03f,"boiling limit does not silently discard exchange heat");
     }
 
     static void CombinedMealTest()
@@ -769,6 +851,7 @@ static class Program {
     static void Main(string[] args){
         if(args.Length>0&&args[0]=="supplies"){NewSupplyTests(1f/60);return;}
         if(args.Length>0&&args[0]=="fluid"){FluidFieldTests(1f/60);return;}
+        if(args.Length>0&&args[0]=="liquid-thermal"){foreach(float step in new[]{1f/30f,1f/60f,1f/120f})LiquidThermalTests(step);return;}
         if(args.Length>0&&args[0]=="native-scoop"){NativeScoopTests();return;}
         if(args.Length>0&&args[0]=="gray-band"){GrayBandTests(1f/60);return;}
         if(args.Length>0&&args[0]=="rest-trace"){RestTrace();return;}
@@ -793,6 +876,7 @@ static class Program {
             CrossCutFry(step,.03f,6.25f,20f,32f);
             ButterConservation(step);
             HeatAndMixing(step);
+            LiquidThermalTests(step);
             RestTrace(step,true);
             RestingSkill(step);
             FatRendering(step);

@@ -5,6 +5,7 @@
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/CookingRules.cs" Link="Game/CookingRules.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/FoodState.cs" Link="Game/FoodState.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/Pan.cs" Link="Game/Pan.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/NativeLiquidThermalState.cs" Link="Game/NativeLiquidThermalState.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/IngredientData.cs" Link="Game/IngredientData.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/LiquidData.cs" Link="Game/LiquidData.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/SeasoningData.cs" Link="Game/SeasoningData.cs" />

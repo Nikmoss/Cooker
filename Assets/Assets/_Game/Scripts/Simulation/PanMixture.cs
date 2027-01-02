@@ -97,6 +97,17 @@ public sealed class PanMixture : MonoBehaviour
         return SurfaceYAt(point);
     }
 
+    public bool TryTemperatureAt(Vector3 point,out float temperature)
+    {
+        temperature=pan?pan.temperature:20f;
+        if(!pan)return false;
+        Vector2 local=LocalPoint(point);
+        if(local.sqrMagnitude>=.48f*.48f)return false;
+        var region=RegionAt(local);
+        if(region==null)return false;
+        temperature=region.Batch.Temperature;return true;
+    }
+
     float RegionThickness(Region region)
     {
         float radius=Radius(region.Batch.Mass);
@@ -111,13 +122,14 @@ public sealed class PanMixture : MonoBehaviour
     void SyncReservation()
     {
         pan.MixtureReservedDepth=TotalMass*EquivalentDepthPerGram;
-        if(regions.Count==0){pan.MixtureSummary=null;return;}
-        float mass=0,temp=0,progress=0;
+        if(regions.Count==0){pan.MixtureSummary=null;pan.MixtureHeatCapacity=0;return;}
+        float mass=0,temp=0,progress=0,heatCapacity=0;
         foreach(var r in regions)
         {
             float m=r.Batch.Mass;mass+=m;
-            temp+=r.Batch.Temperature*m;progress+=r.Batch.CookProgress*m;
+            temp+=r.Batch.Temperature*m;progress+=r.Batch.CookProgress*m;heatCapacity+=r.Batch.HeatCapacity;
         }
+        pan.MixtureHeatCapacity=heatCapacity;
         string label=regions.Count==1?
             (regions[0].Batch.Only(MixIngredient.White)?"White":
              regions[0].Batch.Only(MixIngredient.Yolk)?"Yolk":"Mix"):"Mix";
@@ -331,10 +343,21 @@ public sealed class PanMixture : MonoBehaviour
             if(localWater>Pan.VisibleFilmDepth&&(stir||hydration>Eps))
                 PullNative(r,stir?72f*dt:Mathf.Min(hydration,20f*dt),false);
             if(stir&&localFat>Pan.VisibleFilmDepth)PullNative(r,32f*dt,true);
-            float target=localWater>Pan.VisibleFilmDepth&&localFat<=Pan.VisibleFilmDepth?
-                Mathf.Min(100f,pan.temperature):pan.temperature;
+            Vector3 heatPoint=WorldPoint(r.Center,pan.BottomY+.005f);
+            float target=pan.ContactTemperatureAt(heatPoint);
             float oldEvaporated=r.Batch.EvaporatedWater;
+            float beforeTemp=r.Batch.Temperature,capacity=r.Batch.HeatCapacity;
             r.Batch.AdvanceCooking(dt,target,stir?1.4f:0f,pan.on||target>r.Batch.Temperature);
+            // The recipe's existing finite warm-up changes sensible heat.
+            // Account that same energy against actual metal/phase, not an
+            // instantaneous input average. Correct rare depleted reservoirs.
+            float requestedHeat=(r.Batch.Temperature-beforeTemp)*capacity;
+            if(capacity>.001f&&Mathf.Abs(requestedHeat)>.001f)
+            {
+                float actual=pan.AccountMixtureHeat(heatPoint,requestedHeat,beforeTemp,capacity);
+                if(Mathf.Abs(actual-requestedHeat)>.001f)
+                    r.Batch.RecordCookedState(beforeTemp+actual/capacity,r.Batch.CookProgress,r.Batch.CookBrowning);
+            }
             if(r.Batch.Only(MixIngredient.Butter)&&r.Batch.Temperature>=30f&&pan.butterLiquid)
             {
                 // Transfer a gradual melted aliquot into native butter
@@ -367,7 +390,7 @@ public sealed class PanMixture : MonoBehaviour
 
     void OnDisable()
     {
-        if(pan){pan.MixtureReservedDepth=0;pan.MixtureSummary=null;}
+        if(pan){pan.MixtureReservedDepth=0;pan.MixtureSummary=null;pan.MixtureHeatCapacity=0;}
         foreach(var r in regions)if(r.Art)r.Art.gameObject.SetActive(false);
     }
     void OnEnable()

@@ -307,7 +307,7 @@ public sealed class KitchenSfx : MonoBehaviour
             // accent; the continuous pour loop carries the rest.
             if(!KitchenSfxPolicy.ImpactAccent(strength,sinceEvent,now-state.lastShot))continue;
             state.lastShot=now;
-            bool hot=pan.temperature>105f || pan.ReactionIntensity>.18f;
+            bool hot=pan.ContactTemperatureAt(pan.LiquidImpactPosition)>105f || pan.ReactionIntensity>.18f;
             Emit(hot?KitchenSound.SplashHot:KitchenSound.SplashCold,
                 pan.LiquidImpactPosition,.11f+.27f*Mathf.Sqrt(strength),.25f);
         }

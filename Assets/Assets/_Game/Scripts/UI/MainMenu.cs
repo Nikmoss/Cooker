@@ -375,7 +375,7 @@ public sealed class MainMenu : MonoBehaviour
         {"N","Start or stop the mixer once the bowl snaps onto its base."},
         {"Enter","Serve the active campaign plate; advance results."},
         {"Backspace","Reset the current station."},
-        {"F1","Show or hide detailed food readings."},
+        {"Thermometer / F1","Pick up thermometer and hover to measure; F1 food info."},
         {"- / +","Adjust the gameplay cursor speed (default 2.2x)."}
     };
 

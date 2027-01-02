@@ -33,7 +33,7 @@ public class PanAudio : MonoBehaviour
         float target = 0f;
         bool onlyWater = pan.liquid != null && pan.liquid.keepsWet;
         if (onlyWater)
-            target = Mathf.InverseLerp(80f, 100f, pan.temperature) * 0.6f;
+            target = Mathf.InverseLerp(80f, 100f, pan.WaterTemperature) * 0.6f;
         else
         {
             float wet = 0f;
@@ -46,7 +46,7 @@ public class PanAudio : MonoBehaviour
                     if (pan.Submerged(f, i)) wet += f.moisture[i];
             }
 
-            target = Mathf.Clamp01(wet * 1.5f) * Mathf.InverseLerp(100f, 170f, pan.temperature);
+            target = Mathf.Clamp01(wet * 1.5f) * Mathf.InverseLerp(100f, 170f, pan.HasFat?pan.FatTemperature:pan.temperature);
         }
 
         // Reuse the sizzle/boil sound for the transient in-game splash/foam response.
