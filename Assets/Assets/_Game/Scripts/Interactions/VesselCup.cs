@@ -110,6 +110,7 @@ public sealed class VesselCup:MonoBehaviour
     void Tell(string value){notice=value;noticeUntil=Time.time+1.8f;}
     void OnGUI()
     {
+        if (!ServiceSession.KitchenHudVisible) return;
         if(!Held)
         {
             if(!grab||!grab.InputActive||!Camera.main)return;

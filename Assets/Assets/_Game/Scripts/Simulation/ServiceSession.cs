@@ -7,6 +7,10 @@ public enum ServicePhase { Arriving, Cooking, Judged, Finished }
 
 public sealed class ServiceSession
 {
+    // Presentation-only state owned by the active scene Plate.
+    public static ServiceSession PresentedSession { get; set; }
+    public static bool KitchenHudVisible => PresentedSession == null || PresentedSession.Phase == ServicePhase.Cooking;
+
     readonly List<PlateResult> results = new();
     public int OrderCount { get; }
     // One instance lives with the existing scene-independent ServiceSession.

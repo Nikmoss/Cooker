@@ -426,7 +426,7 @@ public sealed class CustomerPresentation
             // Big authored order ticket on the counter, no fabricated scores.
             GUI.Box(l.Score,GUIContent.none,dark);
             GUI.Label(new Rect(l.Score.x+12f,l.Score.y+12f,l.Score.width-24f,38f),$"ORDER {service.OrderIndex+1:00} / {service.OrderCount:00}",frontMasthead);
-            GUI.Label(new Rect(l.Score.x+12f,l.Score.y+55f,l.Score.width-24f,30f),"KITCHEN OPENS SHORTLY",lightEyebrow);
+            GUI.Label(new Rect(l.Score.x+12f,l.Score.y+55f,l.Score.width-24f,30f),"ENTER TO ACCEPT",lightEyebrow);
             var arrival=service.CampaignArrival;
             if(arrival!=null && (arrival.IsReveal||arrival.TicketIndex<=1))
             {
@@ -435,7 +435,7 @@ public sealed class CustomerPresentation
                 VisibleCampaignDialogue=arrival.Dialogue;ShowingCampaignReveal=arrival.IsReveal;CampaignDialogueRect=l.Detail;
             }
             else GUI.Label(l.Detail,"A fresh order, prepared to the customer's request.",frontNote);
-            GUI.Label(l.Footer,"COOK TO ORDER   ·   ENTER TO SERVE IN KITCHEN",lightEyebrow);
+            GUI.Label(l.Footer,"ENTER TO START COOKING   ·   OR WAIT",lightEyebrow);
             scroll=0f;
         }
     }

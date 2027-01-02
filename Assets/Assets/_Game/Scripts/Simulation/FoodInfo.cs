@@ -15,6 +15,7 @@ public class FoodInfo : MonoBehaviour
 
     void OnGUI()
     {
+        if (!ServiceSession.KitchenHudVisible) return;
         GUI.Label(new Rect(10, 55, 190, 22), visible ? "F1: Hide food debug" : "F1: Show food debug");
         if (!visible) return;
         int y = 78;

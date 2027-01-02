@@ -250,6 +250,7 @@ public sealed class EggState : MonoBehaviour
 
     void OnGUI()
     {
+        if (!ServiceSession.KitchenHudVisible) return;
         if (Model==null || !Focused()) return;
         string help=Model.HasShell?(Model.CanPeel?"X peel • boiled white set":"X crack into pan or bowl"):
             Model.Form==EggForm.Peeled?"X halve on clear board / plate":

@@ -615,6 +615,7 @@ public class Pan : MonoBehaviour
 
     void OnGUI()
     {
+        if (!ServiceSession.KitchenHudVisible) return;
         int x = 10 + (key == Key.H ? 0 : key == Key.J ? 250 : 500);
         string basting = HasBastingButter ? (IsBasting ? " | BASTING" : " | Hold B") : "";
         GUI.Label(new Rect(x, 10, 250, 24),

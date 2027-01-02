@@ -98,6 +98,7 @@ public sealed class StandMixer : MonoBehaviour
     }
     void OnGUI()
     {
+        if (!ServiceSession.KitchenHudVisible) return;
         if(!grab||!grab.InputActive||!Camera.main)return;
         Vector3 p=Camera.main.WorldToScreenPoint(transform.position+Vector3.up*.27f);
         if(p.z<=0)return;

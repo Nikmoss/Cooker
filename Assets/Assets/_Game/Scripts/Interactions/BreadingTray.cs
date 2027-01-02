@@ -346,6 +346,7 @@ public sealed class BreadingTray : MonoBehaviour
 
     void OnGUI()
     {
+        if (!ServiceSession.KitchenHudVisible) return;
         if(inventory==null||!Camera.main)return;
         Vector3 point=Camera.main.WorldToScreenPoint(transform.position+new Vector3(0,.04f,-.1f));
         if(point.z>0f&&point.x>=65f&&point.x<=Screen.width-65f&&point.y>=0&&point.y<=Screen.height)
