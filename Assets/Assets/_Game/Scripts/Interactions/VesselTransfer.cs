@@ -8,6 +8,16 @@ public sealed class VesselReceiver
     public readonly Component Owner;
     public VesselReceiver(Component owner){Owner=owner;}
     public bool IsPan=>Owner is Pan;
+    public bool AcceptsSolid=>Owner is Pan||Owner is MixBowl||Owner is EggBowl||Owner is BreadingTray||Owner is VesselCup;
+    public bool FitsSolid(Vector3 center,Vector3 half,float above)
+    {
+        if(!AcceptsSolid)return false;
+        Vector3 p=center;p.y=above;
+        if(!CanReceiveAt(p))return false;
+        for(int x=-1;x<=1;x+=2)for(int z=-1;z<=1;z+=2)
+            if(!CanReceiveAt(p+new Vector3(x*half.x*.90f,0f,z*half.z*.90f)))return false;
+        return true;
+    }
     public string Name=>Owner?Owner.gameObject.name:"vessel";
     public Vector3 Center=>Owner.transform.position;
     public Collider Body=>Owner?Owner.GetComponent<Collider>():null;

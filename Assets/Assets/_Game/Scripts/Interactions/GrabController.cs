@@ -21,6 +21,10 @@ public class GrabController : MonoBehaviour
     bool slowerHeld=true,fasterHeld=true;
     readonly List<(Transform t, Vector3 offset)> followers = new();
     readonly List<(Transform t, Vector3 offset)> ordered = new();
+    // Real pieces resting in a held bowl travel with the vessel, not as a
+    // homogenized ingredient or a second mass ledger.
+    readonly List<(FoodState food,Vector3 offset,Quaternion rotation)> vesselCargo=new();
+    public int VesselCargoCount=>vesselCargo.Count;
     readonly List<Placement> placements = new();
     readonly List<LineRenderer> markers = new();
     Material validMarker, invalidMarker;
@@ -148,12 +152,15 @@ public class GrabController : MonoBehaviour
 
         if (!Holding)
         {
-            if (click && Physics.Raycast(ray, out RaycastHit hit) &&
-                hit.collider.TryGetComponent(out Grabbable item))
+            if(click&&Physics.Raycast(ray,out RaycastHit hit))
             {
-                bool group = keyboard != null &&
-                    (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
-                TryPickup(item, group);
+                bool group=keyboard!=null&&(keyboard.leftShiftKey.isPressed||keyboard.rightShiftKey.isPressed);
+                if(hit.collider.TryGetComponent(out Grabbable item))TryPickup(item,group);
+                else if(hit.collider.TryGetComponent(out Pan pan)&&pan.TryGetComponent(out PanMixture content))
+                {
+                    var set=content.TryLiftSetPortion(hit.point);
+                    if(set)TryPickup(set.GetComponent<Grabbable>(),false);
+                }
             }
             return;
         }
@@ -213,6 +220,7 @@ public class GrabController : MonoBehaviour
         }
         dropPhysics?.RememberSupport(item.transform);
         dropPhysics?.Take(item.transform);
+        CaptureVesselCargo(item,col);
         col.enabled = false;
         if (group) Gather(item);
         Physics.SyncTransforms();
@@ -373,6 +381,102 @@ public class GrabController : MonoBehaviour
         held.transform.position = new Vector3(point.x, y + lift, point.z);
         foreach (var f in followers)
             if (f.t) f.t.position = held.transform.position + f.offset;
+        MoveVesselCargo();
+    }
+
+    void CaptureVesselCargo(Grabbable item,Collider support)
+    {
+        vesselCargo.Clear();
+        if(!(item.GetComponent<MixBowl>()||item.GetComponent<EggBowl>()||item.GetComponent<VesselCup>()))return;
+        var inverse=Quaternion.Inverse(item.transform.rotation);
+        // Snapshot all directly supported pieces before disabling any.
+        foreach(var food in FoodState.All)
+        {
+            if(!food||!food.GetComponent<Grabbable>()||!BreadingCoating.TouchesSupport(food,support))continue;
+            vesselCargo.Add((food,inverse*(food.transform.position-item.transform.position),
+                inverse*food.transform.rotation));
+        }
+        // Collect a connected stack, so lifting the bowl does not leave
+        // unsupported upper pieces floating on the counter.
+        for(int i=0;i<vesselCargo.Count;i++)
+        {
+            var lower=vesselCargo[i].food;
+            var lowerCollider=lower.GetComponent<Collider>();
+            foreach(var food in FoodState.All)
+            {
+                if(!food||food==lower||!food.GetComponent<Grabbable>()||
+                    vesselCargo.Exists(c=>c.food==food)||!BreadingCoating.TouchesSupport(food,lowerCollider))continue;
+                vesselCargo.Add((food,inverse*(food.transform.position-item.transform.position),
+                    inverse*food.transform.rotation));
+            }
+        }
+        foreach(var cargo in vesselCargo)
+        {
+            dropPhysics?.Take(cargo.food.transform);
+            cargo.food.GetComponent<Collider>().enabled=false;
+        }
+    }
+
+    void MoveVesselCargo()
+    {
+        if(!held)return;
+        foreach(var cargo in vesselCargo)
+            if(cargo.food)cargo.food.transform.SetPositionAndRotation(
+                held.transform.position+held.transform.rotation*cargo.offset,
+                held.transform.rotation*cargo.rotation);
+    }
+
+    // SPACE pours solid pieces as themselves (not as fabricated liquid).
+    // Physical footprint and the existing placement planner still apply.
+    public int PourVesselCargo(VesselReceiver receiver)
+    {
+        if(!held||receiver==null||vesselCargo.Count==0)return 0;
+        if(!receiver.AcceptsSolid)return 0;
+        int count=0;
+        for(int i=vesselCargo.Count-1;i>=0;i--)
+        {
+            var entry=vesselCargo[i];
+            if(!entry.food){vesselCargo.RemoveAt(i);continue;}
+            Vector3 desired=held.transform.position;
+            desired.x=entry.food.transform.position.x;desired.z=entry.food.transform.position.z;
+            Physics.SyncTransforms();
+            Placement plan=PlanSingle(entry.food.transform,desired,NearestOrthogonal(entry.food.transform.rotation),null);
+            if(!plan.valid||!receiver.FitsSolid(plan.center,plan.half,desired.y))
+            {
+                desired.x=receiver.Center.x;desired.z=receiver.Center.z;
+                plan=PlanSingle(entry.food.transform,desired,NearestOrthogonal(entry.food.transform.rotation),null);
+            }
+            if(!plan.valid||!receiver.FitsSolid(plan.center,plan.half,desired.y))continue;
+            // Do not mistake unrelated high supports for the open vessel.
+            if(plan.ground>receiver.SurfaceY(desired)+.24f)continue;
+            if(!(dropPhysics&&dropPhysics.TryDrop(entry.food.transform,plan.position,plan.rotation)))
+            {
+                entry.food.transform.SetPositionAndRotation(plan.position,plan.rotation);
+                entry.food.GetComponent<Collider>().enabled=true;
+            }
+            vesselCargo.RemoveAt(i);count++;
+            Physics.SyncTransforms();
+        }
+        return count;
+    }
+
+    void PlaceVesselCargo()
+    {
+        MoveVesselCargo();
+        vesselCargo.RemoveAll(c=>!c.food);
+        vesselCargo.Sort((a,b)=>a.food.transform.position.y.CompareTo(b.food.transform.position.y));
+        Physics.SyncTransforms();
+        foreach(var cargo in vesselCargo)
+        {
+            if(!cargo.food)continue;
+            var t=cargo.food.transform;
+            // The placed vessel and previous cargo pieces are now actual
+            // support, so find their true contact instead of keeping floaters.
+            Placement plan=PlanSingle(t,t.position,NearestOrthogonal(t.rotation),null);
+            if(plan.valid)t.SetPositionAndRotation(plan.position,plan.rotation);
+            t.GetComponent<Collider>().enabled=true;Physics.SyncTransforms();
+        }
+        vesselCargo.Clear();
     }
 
     Vector3 SnapMixerTarget(Vector3 point)
@@ -441,6 +545,7 @@ public class GrabController : MonoBehaviour
             p.t.GetComponent<Collider>().enabled = true;
         }
         Physics.SyncTransforms();
+        PlaceVesselCargo();
         held = null;
         followers.Clear();
         ordered.Clear();
@@ -553,6 +658,9 @@ public class GrabController : MonoBehaviour
             foreach (var f in followers)
                 if (f.t && f.t.TryGetComponent<Collider>(out var c)) c.enabled = true;
         }
+        foreach(var cargo in vesselCargo)
+            if(cargo.food&&cargo.food.TryGetComponent<Collider>(out var c))c.enabled=true;
+        vesselCargo.Clear();
         held = null;
         followers.Clear();
         placements.Clear();

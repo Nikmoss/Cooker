@@ -70,8 +70,10 @@ public sealed class VesselCup:MonoBehaviour
                 if(mass>0)Tell($"Scooping from {target.Name}");
                 else Tell(Batch.Room<=.001f?"Scoop full":"No reachable contents");
             }
-            else if(keys.spaceKey.isPressed&&target!=null&&Batch.Mass>.001f)
+            else if(keys.spaceKey.isPressed&&target!=null)
             {
+                int solids=grab.PourVesselCargo(target);
+                if(solids>0)Tell($"Transferred {solids} piece(s) into {target.Name}");
                 MixIngredient flowing=Batch.Dominant;
                 float nominal=75f*Time.deltaTime;
                 float mass=VesselTransfer.Pour(Batch,target,nominal,transform.position);
@@ -86,7 +88,7 @@ public sealed class VesselCup:MonoBehaviour
                     flow.Show(transform.position,impact,mass,nominal);poured=true;
                     Tell($"Pouring into {target.Name}");
                 }
-                else Tell("Destination full or blocked");
+                else if(solids==0)Tell("Destination full or blocked");
             }
             if(portion)
             {

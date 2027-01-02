@@ -113,6 +113,11 @@ public sealed class EggBowl : MonoBehaviour
         if(held&&active&&space)
         {
             target=VesselTransfer.Find(transform.position,this);
+            if(target!=null)
+            {
+                int solids=grab.PourVesselCargo(target);
+                if(solids>0)Tell($"Transferred {solids} piece(s) into {target.Name}");
+            }
             if(target!=null&&Batch.Mass>.001f)
             {
                 if(edge&&target.Owner is BreadingTray tray&&tray.Stage==BreadingStage.Wash&&Beaten&&tray.CanUseNativeInventory)

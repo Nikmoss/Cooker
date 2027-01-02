@@ -131,7 +131,13 @@ public sealed class PanMixture : MonoBehaviour
         LiquidData native=null;
         if(portion.Only(MixIngredient.Water))native=pan.waterLiquid;
         else if(portion.Only(MixIngredient.Oil))native=pan.oilLiquid;
-        else if(portion.Only(MixIngredient.Butter))native=pan.butterLiquid;
+        else if(portion.Only(MixIngredient.Butter))
+        {
+            // Cold butter from a bowl is still a solid patch. Only warm
+            // butter can join the original liquid fat field immediately.
+            if(portion.Temperature<30f)return false;
+            native=pan.butterLiquid;
+        }
         else if(portion.Only(MixIngredient.RenderedFat))
         {
             native=FindRenderedFat();
@@ -236,6 +242,29 @@ public sealed class PanMixture : MonoBehaviour
         return portion;
     }
 
+    // A genuinely set structural mixture can be lifted like ordinary
+    // food. Fluid sauce, oil and unstirred liquid still need the scoop.
+    public FoodState TryLiftSetPortion(Vector3 point)
+    {
+        if(!pan)return null;
+        var local=LocalPoint(point);
+        var r=RegionAt(local);
+        if(r==null||r.Batch.CookProgress<.70f)return null;
+        float structural=r.Batch[MixIngredient.White]+r.Batch[MixIngredient.Yolk]+
+            r.Batch[MixIngredient.Flour]+r.Batch[MixIngredient.Crumbs];
+        if(structural<r.Batch.Mass*.30f)return null;
+        float mass=Mathf.Min(r.Batch.Mass,90f);
+        Vector3 size=MixingSupply.PortionSize(r.Batch.Result,mass);
+        Vector3 center=new Vector3(point.x,pan.BottomY+size.y*.5f,point.z);
+        if(!EggSupply.ClearPanFootprint(pan,center,size))return null;
+        var part=r.Batch.Take(mass);
+        if(part==null)return null;
+        if(r.Batch.Mass<=Eps)RemoveAt(regions.IndexOf(r));
+        else RefreshArt(r,true);
+        SyncReservation();
+        return MixingSupply.SpawnPortion(center,size,part.Result,part);
+    }
+
     void RemoveAt(int index)
     {
         var r=regions[index];
@@ -297,6 +326,17 @@ public sealed class PanMixture : MonoBehaviour
                 Mathf.Min(100f,pan.temperature):pan.temperature;
             float oldEvaporated=r.Batch.EvaporatedWater;
             r.Batch.AdvanceCooking(dt,target,stir?1.4f:0f,pan.on||target>r.Batch.Temperature);
+            if(r.Batch.Only(MixIngredient.Butter)&&r.Batch.Temperature>=30f&&pan.butterLiquid)
+            {
+                // Transfer a gradual melted aliquot into native butter
+                // capacity, temporarily releasing the same reserved depth.
+                float request=Mathf.Min(r.Batch.Mass,5f*dt);
+                pan.MixtureReservedDepth=Mathf.Max(0f,TotalMass*EquivalentDepthPerGram-request*EquivalentDepthPerGram);
+                float melted=pan.AddLiquid(pan.butterLiquid,request,r.Batch.Temperature,
+                    WorldPoint(r.Center,pan.BottomY+.005f),false);
+                if(melted>0)r.Batch.Take(melted);
+                pan.MixtureReservedDepth=TotalMass*EquivalentDepthPerGram;
+            }
             evaporated+=Mathf.Max(0f,r.Batch.EvaporatedWater-oldEvaporated);
             if(r.Batch.Mass<=Eps){RemoveAt(i);continue;}
             r.Center=ClampCenter(r.Center,Radius(r.Batch.Mass));

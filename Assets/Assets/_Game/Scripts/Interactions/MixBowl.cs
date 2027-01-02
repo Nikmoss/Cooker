@@ -207,12 +207,15 @@ public sealed class MixBowl : MonoBehaviour
     void PourContents(bool edge)
     {
         var target=VesselTransfer.Find(transform.position,this);
-        if(Batch.Mass<=.001f||target==null)
+        if(target==null)
         {
             if(stream)stream.Hide();
             if(edge)Tell("Aim above an open vessel");
             return;
         }
+        int solids=grab.PourVesselCargo(target);
+        if(solids>0)Tell($"Transferred {solids} piece(s) into {target.Name}");
+        if(Batch.Mass<=.001f){if(stream)stream.Hide();return;}
         if(edge&&Batch.Result==MixResult.BeatenEgg)
         {
             if(target.Owner is BreadingTray wash&&wash.Stage==BreadingStage.Wash&&wash.CanUseNativeInventory)
@@ -269,6 +272,7 @@ public sealed class MixBowl : MonoBehaviour
                 return true;
         return false;
     }
+    string _CargoLabel()=>grab&&grab.HoldsSingle(GetComponent<Grabbable>())&&grab.VesselCargoCount>0?$"+ {grab.VesselCargoCount} pieces":"";
     void OnGUI()
     {
         if(!Focused()&&!AimingAtBatter()&&Time.time>=batterNoticeUntil)return;
@@ -276,7 +280,7 @@ public sealed class MixBowl : MonoBehaviour
             $"{Batch.Candidate} {Batch.Progress*100:0}%":Batch.Result.ToString();
         GUI.Box(new Rect(10,Screen.height-150,520,86),"");
         GUI.Label(new Rect(18,Screen.height-147,508,22),
-            $"Mixture • {Batch.Mass:0}/{MixBatch.Capacity:0}g • {Batch.Temperature:0}°C • {status}");
+            $"Mixture • {Batch.Mass:0}/{MixBatch.Capacity:0}g • {Batch.Temperature:0}°C • {status} {_CargoLabel()}");
         string contents="";
         foreach(MixIngredient c in System.Enum.GetValues(typeof(MixIngredient)))
             if(Batch[c]>.01f)contents+=$"{c} {Batch[c]:0}g  ";
