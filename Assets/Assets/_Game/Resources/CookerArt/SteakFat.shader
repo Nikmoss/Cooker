@@ -9,6 +9,10 @@ Shader "Cooker/SteakFatLit"
         _CrustMap("Crust detail (shade/contact/char)", 2D) = "gray" {}
         _CrustNormal("Crust normal", 2D) = "bump" {}
         _CrustBumpScale("Crust normal strength", Float) = .43
+        _SteakSearedDetailMap("Steak contact/dry pore detail (linear)", 2D) = "gray" {}
+        _SteakSearedDetailNormal("Steak raised sear microrelief", 2D) = "bump" {}
+        _SteakSearedDetailEnabled("Steak sear detail A/B", Range(0,1)) = 0
+        _SteakSearedNormalScale("Steak sear relief strength", Float) = .62
         _InteriorMap("Cut muscle detail", 2D) = "white" {}
         _InteriorNormal("Cut muscle normal", 2D) = "bump" {}
         _OilSheen("Retained oil/butter film", Range(0,1)) = 0
@@ -73,6 +77,10 @@ Shader "Cooker/SteakFatLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SurfaceInput.hlsl"
             TEXTURE2D(_CrustMap); SAMPLER(sampler_CrustMap);
             TEXTURE2D(_CrustNormal); SAMPLER(sampler_CrustNormal);
+            // The same repeat/aniso filtering as the existing crust maps;
+            // reuse their samplers to avoid two additional sampler states.
+            TEXTURE2D(_SteakSearedDetailMap);
+            TEXTURE2D(_SteakSearedDetailNormal);
             TEXTURE2D(_InteriorMap); SAMPLER(sampler_InteriorMap);
             TEXTURE2D(_InteriorNormal); SAMPLER(sampler_InteriorNormal);
             TEXTURE2D(_SkinMap); SAMPLER(sampler_SkinMap);
@@ -83,6 +91,7 @@ Shader "Cooker/SteakFatLit"
                 half _BumpScale, _Metallic, _Smoothness, _FatSmoothness, _FatRemaining, _FatEnabled;
                 float4 _FatMaskMin, _FatMaskSize;
                 half _FoodKind, _FaceCut, _FaceIndex, _Browning, _CrustBumpScale, _OilSheen;
+                half _SteakSearedDetailEnabled, _SteakSearedNormalScale;
                 float4 _BandDepthA, _BandDepthB, _CrustA, _CrustB, _Dimensions;
                 float4 _Breading;
                 float _BatterCoverage;
@@ -229,6 +238,36 @@ Shader "Cooker/SteakFatLit"
                     smoothstep(1.0-density-.08,1.0-density+.08,grain);
             }
 
+            // Only the steak variant uses this visual material response. A stable
+            // irregular contact field combines authored texture data with the
+            // original-volume noise, never frame/time/random world coordinates.
+            // b is the actual measured face browning: no coverage at zero.
+            void SteakSearResponse(float b,float3 detail,float stableNoise,
+                out half coverage,out half roast,out half charring,out half3 crustColor)
+            {
+                float contact=saturate(.52*detail.g+.48*stableNoise);
+                coverage=smoothstep(.04,.64,b+(contact-.5)*.70)*smoothstep(0,.14,b);
+                roast=smoothstep(.12,1.02,b+(contact-.5)*.98);
+                charring=smoothstep(.95,1.68,b+(detail.b-.5)*.60);
+                // Amber-brown islands become deeper mahogany; do not make
+                // a properly seared steak look painted black before burning.
+                crustColor=lerp(half3(.29,.103,.035),half3(.052,.016,.006),roast);
+                crustColor*=lerp(.78,1.20,detail.r);
+                half pitChar=smoothstep(.72,.93,detail.b)*smoothstep(.48,1.18,b)*.17;
+                crustColor=lerp(crustColor,half3(.021,.012,.007),
+                    max(charring*lerp(.50,.98,detail.b),pitChar));
+            }
+
+            half SteakSearSmoothness(float3 detail,float oil,half charring)
+            {
+                // Dry pores scatter highlights. Oil creates selective glints
+                // on raised/contact islands instead of coating every pixel
+                // with mirror smoothness. True geometric bounds stay intact.
+                half dryRoughness=lerp(.65,.89,detail.b);
+                half glint=smoothstep(.36,.78,detail.g)*(1.0-smoothstep(.58,.94,detail.b));
+                return clamp(1.0-dryRoughness+saturate(oil)*lerp(.08,.33,glint)-.06*charring,.07,.62);
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 float3 local = saturate(i.positionOS+.5);
@@ -253,6 +292,11 @@ Shader "Cooker/SteakFatLit"
 
                 half3 grain = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb;
                 half3 crustData = SAMPLE_TEXTURE2D(_CrustMap,sampler_CrustMap,i.uv).rgb;
+                // Keep all non-steak and old shader paths unchanged. Coating
+                // continues to sample its own pre-existing _CrustNormal below.
+                half enhancedSteak=steak*step(.5,_SteakSearedDetailEnabled);
+                if(enhancedSteak>.5)
+                    crustData=SAMPLE_TEXTURE2D(_SteakSearedDetailMap,sampler_CrustMap,i.uv).rgb;
                 half skin=potato*saturate(i.exterior);
                 half3 color = _BaseColor.rgb * lerp(half3(.77,.77,.77),half3(1.24,1.24,1.24),grain);
                 half3 normalTS=UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap,sampler_BumpMap,i.uv),
@@ -356,6 +400,14 @@ Shader "Cooker/SteakFatLit"
                 beefCrust*=lerp(.48,1.40,crustData.r);
                 half hotPatch=smoothstep(.54,.82,crustData.b)*smoothstep(.25,.78,b);
                 beefCrust=lerp(beefCrust,half3(.021,.012,.007),max(charring*lerp(.40,.98,crustData.b),hotPatch*.56));
+                if(enhancedSteak>.5)
+                {
+                    // Broad meat-colored contact islands, with fine detail inside them.
+                    float coarseContact=Noise3(original*float3(6,7,5)+float3(8.7,2.1,4.6));
+                    float fineContact=Noise3(original*float3(17,23,19)+float3(3.1,7.7,11.4));
+                    float stableContact=lerp(fineContact,coarseContact,.75);
+                    SteakSearResponse(b,crustData,stableContact,coverage,roast,charring,beefCrust);
+                }
                 half3 fryCrust=lerp(half3(.93,.57,.12),half3(.43,.17,.025),roast);
                 fryCrust*=lerp(.66,1.22,crustData.r);
                 fryCrust=lerp(fryCrust,half3(.08,.034,.012),charring*.88);
@@ -368,7 +420,16 @@ Shader "Cooker/SteakFatLit"
                     cookedCrust=lerp(cookedCrust,half3(.025,.013,.008),charring*.90);
                 }
                 color=lerp(color,cookedCrust,coverage);
-                half3 crustN=UnpackNormalScale(SAMPLE_TEXTURE2D(_CrustNormal,sampler_CrustNormal,i.uv),_CrustBumpScale*lerp(1.0,.78,_OilSheen));
+                half3 crustN;
+                if(enhancedSteak>.5)
+                {
+                    // Pitted normal relief grows with actual crust. Oil softens
+                    // highlight variation a little, but never erases the bumps.
+                    half strength=_SteakSearedNormalScale*lerp(.55,1.0,smoothstep(.08,.72,b))*lerp(1.0,.84,_OilSheen);
+                    crustN=UnpackNormalScale(SAMPLE_TEXTURE2D(_SteakSearedDetailNormal,sampler_CrustNormal,i.uv),strength);
+                }
+                else
+                    crustN=UnpackNormalScale(SAMPLE_TEXTURE2D(_CrustNormal,sampler_CrustNormal,i.uv),_CrustBumpScale*lerp(1.0,.78,_OilSheen));
                 normalTS=normalize(lerp(normalTS,crustN,coverage));
 
                 // Rendered fat maintains its own color, wet sheen and mask.
@@ -446,6 +507,7 @@ Shader "Cooker/SteakFatLit"
                 surface.metallic = 0;
                 half baseSmooth=lerp(_Smoothness,.19,skin);
                 half crustSmooth=lerp(.40,.27,potato)+(.5-crustData.b)*.22+_OilSheen*lerp(.14,.08,potato);
+                if(enhancedSteak>.5) crustSmooth=SteakSearSmoothness(crustData,_OilSheen,charring);
                 surface.smoothness = lerp(lerp(baseSmooth,crustSmooth,coverage),_FatSmoothness,fatBlend);
                 surface.smoothness = lerp(surface.smoothness,coatSmooth,coatMask);
                 surface.occlusion = lerp(1.0,lerp(.78,1.0,crustData.r),coverage);
