@@ -65,12 +65,12 @@ static class Program
             var ab=(float[])brown.Clone();ab[positive[axis]]=0;
             var bb=(float[])brown.Clone();bb[negative[axis]]=0;
             var ad=size;ad[axis]*=ratio;var bd=size;bd[axis]*=1-ratio;
-            var before=total(a,ab,ad,mass*ratio);
-            var pair=before+total(b,bb,bd,mass*(1-ratio));
+            var priorSlice=total(a,ab,ad,mass*ratio);
+            var pair=priorSlice+total(b,bb,bd,mass*(1-ratio));
             Check(Near(pair.Bitter,original.Bitter,.001)&&Near(pair.Umami,original.Umami,.001),"cut preserves actual cooked-history loads");
             Check(a.At(positive[axis],1,0,savory).Bitter==0&&a.At(positive[axis],1,0,savory).Umami==0,"fresh cut has zero prior cooking load");
             ab[positive[axis]]=.8f;var researed=total(a,ab,ad,mass*ratio);
-            Check(researed.Umami>before.Umami && Near(researed.Bitter,before.Bitter,.001),"new sear adds only its own load");
+            Check(researed.Umami>priorSlice.Umami && Near(researed.Bitter,priorSlice.Bitter,.001),"new sear adds only its own load");
         }
         Console.WriteLine($"Taste seasoning ledger: {checks}/{checks} checks passed");
     }
