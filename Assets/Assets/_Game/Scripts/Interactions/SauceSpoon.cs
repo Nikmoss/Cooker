@@ -9,26 +9,27 @@ public class SauceSpoon : MonoBehaviour
     [Min(1)] public float pourRate = 22f;
     public SaucePortion Contents { get; private set; }
     public bool IsHeld => !GetComponent<Collider>().enabled;
-    public Vector3 BowlPoint => transform.position-transform.right*.069f+transform.up*.010f;
+    public Vector3 BowlPoint => transform.position+transform.right*.069f+transform.up*.010f;
 
     SaucePlate plate;
     Pan pan;
     Transform fill;
     LineRenderer stream;
-    MaterialPropertyBlock properties = new();
+    MaterialPropertyBlock properties;
     Material material;
     string action = "";
 
     public void Configure(Material sauceMaterial, SaucePlate target)
     {
         material = sauceMaterial; plate = target;
+        properties = new MaterialPropertyBlock();
         var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         go.name = "Sauce in spoon";
         go.GetComponent<Collider>().enabled = false;
         Destroy(go.GetComponent<Collider>());
         fill = go.transform;
         fill.SetParent(transform,false);
-        fill.localPosition = new Vector3(-.069f/transform.localScale.x,.010f/transform.localScale.y,0);
+        fill.localPosition = new Vector3(.069f/transform.localScale.x,.010f/transform.localScale.y,0);
         go.GetComponent<Renderer>().sharedMaterial = material;
         go.SetActive(false);
 
