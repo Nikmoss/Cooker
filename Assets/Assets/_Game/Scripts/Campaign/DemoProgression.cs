@@ -32,14 +32,14 @@ namespace Cooker.Demo
     public readonly struct DemoHintState
     {
         public readonly bool HasHeatedFood, FirstFaceSeared, BothFacesSeared,
-            ChiliApplied, SweetInputAdded, SourInputAdded, MixtureCombined, Plated;
+            ChiliApplied, SweetInputAdded, SourInputAdded, MixtureCombined, Plated, SaucePlated;
         public DemoHintState(bool hasHeatedFood=false,bool firstFaceSeared=false,bool bothFacesSeared=false,
             bool chiliApplied=false,bool sweetInputAdded=false,bool sourInputAdded=false,
-            bool mixtureCombined=false,bool plated=false)
+            bool mixtureCombined=false,bool plated=false,bool saucePlated=false)
         {
             HasHeatedFood=hasHeatedFood; FirstFaceSeared=firstFaceSeared; BothFacesSeared=bothFacesSeared;
             ChiliApplied=chiliApplied; SweetInputAdded=sweetInputAdded; SourInputAdded=sourInputAdded;
-            MixtureCombined=mixtureCombined; Plated=plated;
+            MixtureCombined=mixtureCombined; Plated=plated; SaucePlated=saucePlated;
         }
     }
 
@@ -67,7 +67,7 @@ namespace Cooker.Demo
         // experimenting, then choose to retry or continue after feedback.
         public string Hint(DemoHintState observed)
         {
-            if (observed.Plated) return "Check your plate, then serve whenever you're ready.";
+            if (observed.Plated && OrderKey!=DemoOrderKey.SweetSourFries) return "Check your plate, then serve whenever you're ready.";
             switch (OrderKey)
             {
                 case DemoOrderKey.IntroSteak:
@@ -84,7 +84,9 @@ namespace Cooker.Demo
                     if (!observed.SweetInputAdded || !observed.SourInputAdded) return "Try sugar and lemon together in the new mixing area.";
                     if (!observed.MixtureCombined) return "Mix the sweet and sour ingredients into a sauce.";
                     if (!observed.HasHeatedFood) return "Cut your potato into fries and cook them.";
-                    return "Serve golden fries and a little of your sweet-sour sauce on the plate.";
+                    if (!observed.Plated) return "Plate golden fries. Hold G over bowl, then tap SPACE over plate to serve sauce.";
+                    if (!observed.SaucePlated) return "Fries plated! Hold G over the mixed bowl, then tap SPACE over the plate.";
+                    return "Check your plate, then serve whenever you're ready.";
                 default: return "";
             }
         }

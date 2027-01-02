@@ -56,7 +56,10 @@ static class Program
         Check(stages[0].Hint(new DemoHintState(bothFacesSeared:true,hasHeatedFood:true)).Contains("doneness"),"two sides hint");
         Check(stages[1].Hint(default).Contains("chili")&&stages[1].Hint(new DemoHintState(chiliApplied:true)).Contains("Cook"),"chili hint changes after actual application");
         Check(stages[2].Hint(default).Contains("sugar")&&stages[2].Hint(new DemoHintState(sweetInputAdded:true,sourInputAdded:true)).Contains("Mix"),"mixing hints");
-        Check(stages[2].Hint(new DemoHintState(plated:true)).Contains("serve"),"advisory serving hint");
+        Check(stages[2].Hint(new DemoHintState(hasHeatedFood:true,plated:true)).Contains("sugar"),"fries plated first retains ingredient guidance");
+        Check(stages[2].Hint(new DemoHintState(hasHeatedFood:true,sweetInputAdded:true,sourInputAdded:true,plated:true)).Contains("Mix"),"fries plated first retains mixing guidance");
+        Check(stages[2].Hint(new DemoHintState(hasHeatedFood:true,sweetInputAdded:true,sourInputAdded:true,mixtureCombined:true,plated:true)).Contains("SPACE"),"mixed sauce still needs physical plating");
+        Check(stages[2].Hint(new DemoHintState(hasHeatedFood:true,sweetInputAdded:true,sourInputAdded:true,mixtureCombined:true,plated:true,saucePlated:true)).Contains("serve"),"advisory serving hint only once sauce physically on plate");
 
         var session=new DemoSession();
         Check(session.StageIndex==0&&session.Unlocks==first&&session.CompletedResults.Count==0&&session.FinishHook=="","new clean run");

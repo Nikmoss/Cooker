@@ -201,6 +201,60 @@ public static class VesselTransfer
         return Color.Lerp(color,new Color(.35f,.17f,.07f),Mathf.Clamp01(batch.CookBrowning*.75f));
     }
 
+    // A held bowl or scoop aimed over a serving plate dispenses one real,
+    // bounded mixed portion, including when aiming at already plated food.
+    // Search only this physical plate (never adjacent countertop); do not
+    // debit the source if the plate is blocked or lacks a supported space.
+    public static FoodState PortionOnPlate(MixBatch source,Vector3 desired,out bool aimed,float nominal=40f)
+    {
+        aimed=false;
+        Plate plate=null;Collider support=null;
+        Physics.SyncTransforms();
+        foreach(var candidate in Object.FindObjectsByType<Plate>(FindObjectsSortMode.None))
+        {
+            var body=candidate.GetComponent<Collider>();
+            if(!body||!body.enabled||desired.y<=body.bounds.max.y+.005f||desired.y>body.bounds.max.y+1.10f)continue;
+            Vector3 delta=desired-body.bounds.center;
+            float rx=body.bounds.extents.x,rz=body.bounds.extents.z;
+            if(rx<=0||rz<=0||delta.x*delta.x/(rx*rx)+delta.z*delta.z/(rz*rz)>=1f)continue;
+            if(!plate||body.bounds.max.y>support.bounds.max.y){plate=candidate;support=body;}
+        }
+        if(!plate)return null;
+        aimed=true;
+        if(source==null||source.Mass<=.001f)return null;
+        // A different utensil or other obstruction cannot be bypassed.
+        if(!Physics.Raycast(desired,Vector3.down,out RaycastHit hit,1.10f,
+            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))return null;
+        if(hit.collider!=support&&(!hit.collider.TryGetComponent(out FoodState food)||
+            !plate.SupportsFood(food)||FoodDropPhysics.Moving(food)))return null;
+
+        float mass=Mathf.Min(source.Mass,nominal);
+        if(source.Mass<nominal+10)mass=source.Mass;
+        MixResult result=source.Result;
+        Vector3 size=MixingSupply.PortionSize(result,mass);
+        // Start at the aim, then examine small rings, permitting the player
+        // to aim broadly at the meal. Each candidate passes the original
+        // five-ray support/overlap checks on the actual plate collider.
+        float spacing=Mathf.Min(size.x,size.z)*.30f;
+        int rings=Mathf.CeilToInt(Mathf.Max(support.bounds.size.x,support.bounds.size.z)/spacing);
+        for(int ring=0;ring<=rings;ring++)
+        {
+            int count=ring==0?1:Mathf.Min(64,ring*8);
+            for(int i=0;i<count;i++)
+            {
+                float angle=i*Mathf.PI*2f/count;
+                Vector3 p=desired+new Vector3(Mathf.Cos(angle),0f,Mathf.Sin(angle))*ring*spacing;
+                Vector3 d=p-support.bounds.center;
+                float rx=support.bounds.extents.x-size.x*.5f,rz=support.bounds.extents.z-size.z*.5f;
+                if(rx<=0||rz<=0||d.x*d.x/(rx*rx)+d.z*d.z/(rz*rz)>=1f)continue;
+                if(!MixingSupply.TrySupportedCenter(p,size,true,out Vector3 center,support))continue;
+                var part=source.Take(mass);
+                return part==null?null:MixingSupply.SpawnPortion(center,size,result,part);
+            }
+        }
+        return null;
+    }
+
     public static FoodState Portion(MixBatch source,Vector3 desired,float nominal=40f)
     {
         if(source==null||source.Mass<=.001f)return null;
