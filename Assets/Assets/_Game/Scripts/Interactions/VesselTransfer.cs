@@ -60,7 +60,14 @@ public sealed class VesselReceiver
     }
     public float ContentsY(Vector3 point)
     {
+        if(Owner is Pan pan)
+        {
+            var mixture=pan.GetComponent<PanMixture>();
+            if(mixture)return mixture.VisualSurfaceYAt(point);
+        }
         if(Owner is MixBowl bowl)return bowl.ContentsSurfaceY(point);
+        if(Owner is EggBowl egg)return egg.ContentsSurfaceY(point);
+        if(Owner is VesselCup cup)return cup.ContentsSurfaceY(point);
         return SurfaceY(point);
     }
     public bool AllowsHit(Collider hit)
@@ -91,12 +98,12 @@ public sealed class VesselReceiver
     {
         if(offered==null||requested<=0||!Owner)return 0;
         if(Owner is Pan pan)return PanMixture.FindOrAdd(pan).Accept(offered,requested,impact);
-        if(Owner is MixBowl bowl)return bowl.Batch.Receive(offered,requested);
-        if(Owner is EggBowl egg)return egg.Batch.Receive(offered,requested);
+        if(Owner is MixBowl bowl){float accepted=bowl.Batch.Receive(offered,requested);bowl.ContentsImpact(impact,accepted);return accepted;}
+        if(Owner is EggBowl egg){float accepted=egg.Batch.Receive(offered,requested);egg.ContentsImpact(impact,accepted);return accepted;}
         if(Owner is BreadingTray tray)return tray.ReceiveBatch(offered,requested,impact);
         if(Owner is MixJar jar)return jar.Batch.Receive(offered,requested);
         if(Owner is LiquidPourer bottle)return bottle.ReceiveBatch(offered,requested);
-        if(Owner is VesselCup cup)return cup.Batch.Receive(offered,requested);
+        if(Owner is VesselCup cup){float accepted=cup.Batch.Receive(offered,requested);cup.ContentsImpact(impact,accepted);return accepted;}
         return 0;
     }
     public MixBatch Preview(float requested,Vector3 point)

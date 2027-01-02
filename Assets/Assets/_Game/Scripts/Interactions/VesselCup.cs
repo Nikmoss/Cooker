@@ -14,13 +14,16 @@ public sealed class VesselCup:MonoBehaviour
     public bool IsPlatingSpoon{get;private set;}
     Collider body;
     GrabController grab;
-    Transform fill;
-    Material material,steel;
+    BowlLiquidSurface fill;
+    Material steel;
     Mesh bowlMesh;
     MixJarStreamVisual flow;
     MixIngredient flowIngredient;
     bool pHeld=true,spaceHeld=true,mHeld=true,styling;
-    Vector3 styleStart;
+    Vector3 styleStart,stylePrevious,styleAnchor,lastStyleDirection;
+    SaucePlating styleTarget;
+    float nextStyleAt,lastStyleStrength;
+    bool styleMoved,styleChanged;
     string notice="";
     float noticeUntil;
     public bool Held=>body&&!body.enabled&&grab&&grab.HoldsSingle(GetComponent<Grabbable>());
@@ -53,7 +56,6 @@ public sealed class VesselCup:MonoBehaviour
         GetComponent<Renderer>().enabled=false;
         bowlMesh=EggMeshFactory.Bowl();
         steel=EggVisual.CreateMaterial("Transfer scoop steel",new Color(.65f,.73f,.78f),.47f,.82f);
-        material=EggVisual.CreateMaterial("Scoop contents",new Color(.87f,.82f,.62f),.52f);
         var bowl=new GameObject("Scoop cup");bowl.transform.SetParent(transform,false);
         bowl.AddComponent<MeshFilter>().sharedMesh=bowlMesh;
         bowl.AddComponent<MeshRenderer>().sharedMaterials=new[]{steel,steel};
@@ -66,8 +68,7 @@ public sealed class VesselCup:MonoBehaviour
             MixingSupply.Part(transform,"Rounded spoon grip",PrimitiveType.Sphere,new Vector3(2.07f,.04f,0),new Vector3(1.14f,.20f,.30f),steel);
         }
         else MixingSupply.Part(transform,"Scoop grip",PrimitiveType.Cube,new Vector3(.79f,.10f,0),new Vector3(.75f,.14f,.22f),steel);
-        fill=MixingSupply.Part(transform,"Scoop fill",PrimitiveType.Sphere,new Vector3(0,-.12f,0),new Vector3(.80f,.12f,.80f),material);
-        fill.gameObject.SetActive(false);
+        fill=new BowlLiquidSurface(transform,IsPlatingSpoon?"Spoon contents":"Scoop fill");
     }
     void Start()=>grab=FindAnyObjectByType<GrabController>();
     public bool CanReceiveAt(Vector3 point)
@@ -77,6 +78,8 @@ public sealed class VesselCup:MonoBehaviour
         float radius=IsPlatingSpoon?.022f:.035f;
         return d.x*d.x+d.z*d.z<radius*radius&&d.y>=.025f&&d.y<1.10f;
     }
+    public float ContentsSurfaceY(Vector3 worldPoint)=>fill==null?transform.position.y:fill.SurfaceY(worldPoint);
+    public void ContentsImpact(Vector3 point,float grams){if(fill!=null&&grams>0){fill.SyncLevel(Batch);fill.Impact(point,grams);}}
     void Update()
     {
         var keys=Keyboard.current;
@@ -84,8 +87,6 @@ public sealed class VesselCup:MonoBehaviour
         bool portion=p&&!pHeld;pHeld=p;
         bool space=keys!=null&&keys.spaceKey.isPressed;
         bool spaceEdge=space&&!spaceHeld;spaceHeld=space;
-        bool m=keys!=null&&keys.mKey.isPressed;
-        bool mEdge=m&&!mHeld,mReleased=!m&&mHeld;mHeld=m;
         bool poured=false;
         if(Held&&grab.InputActive&&keys!=null)
         {
@@ -93,21 +94,23 @@ public sealed class VesselCup:MonoBehaviour
             if(keys.gKey.isPressed&&!keys.spaceKey.isPressed&&target!=null)
             {
                 float mass=VesselTransfer.Scoop(target,Batch,80f*Time.deltaTime,transform.position);
-                if(mass>0)Tell($"Scooping from {target.Name}");
+                if(mass>0){ContentsImpact(transform.position,mass);Tell($"Scooping from {target.Name}");}
                 else Tell(Batch.Room<=.001f?(IsPlatingSpoon?"Spoon full":"Scoop full"):"No reachable contents");
             }
             else if(IsPlatingSpoon&&keys.gKey.isPressed&&!space)
             {
+                string scoopNotice="";
                 float mass=VesselTransfer.Find(transform.position,this,false)==null?
-                    SaucePlating.Scoop(transform.position,Batch,80f*Time.deltaTime):0f;
-                if(mass>0)Tell("Collecting plated sauce");
-                else Tell(Batch.Room<=.001f?"Spoon full":"Aim over reachable sauce");
+                    SaucePlating.Scoop(transform.position,Batch,80f*Time.deltaTime,out scoopNotice):0f;
+                if(mass>0){ContentsImpact(transform.position,mass);Tell("Collecting plated sauce");}
+                else Tell(!string.IsNullOrEmpty(scoopNotice)?scoopNotice:Batch.Room<=.001f?"Spoon full":"Aim over reachable sauce");
             }
             else if(space&&target!=null)
             {
                 int solids=grab.PourVesselCargo(target);
                 if(solids>0)Tell($"Transferred {solids} piece(s) into {target.Name}");
                 MixIngredient flowing=Batch.Dominant;
+                var appearance=MixJarStreamVisual.Appearance.From(Batch);
                 float nominal=75f*Time.deltaTime;
                 float mass=VesselTransfer.Pour(Batch,target,nominal,transform.position);
                 if(mass>0)
@@ -118,7 +121,7 @@ public sealed class VesselCup:MonoBehaviour
                         flow=gameObject.AddComponent<MixJarStreamVisual>();flowIngredient=flowing;flow.Configure(flowing);
                     }
                     Vector3 impact=new Vector3(transform.position.x,target.ContentsY(transform.position),transform.position.z);
-                    flow.Show(transform.position,impact,mass,nominal);poured=true;
+                    flow.Show(transform.position,impact,mass,nominal,appearance);poured=true;
                     Tell($"Pouring into {target.Name}");
                 }
                 else if(solids==0)Tell("Destination full or blocked");
@@ -135,37 +138,93 @@ public sealed class VesselCup:MonoBehaviour
                     else Tell(Batch.Mass<=.001f?(IsPlatingSpoon?"Spoon empty":"Scoop empty"):aimed?"Plate blocked or full • contents kept":"Aim over a vessel or plate");
                 }
             }
-            if(IsPlatingSpoon)
-            {
-                if(mEdge&&!space&&!keys.gKey.isPressed){styleStart=transform.position;styling=true;Tell("Drag the spoon, then release M");}
-                if(styling&&mReleased)
-                {
-                    styling=false;
-                    Vector3 direction=transform.position-styleStart;direction.y=0f;
-                    bool dragged=direction.sqrMagnitude>.018f*.018f;
-                    if(!dragged)direction=transform.right;
-                    if(SaucePlating.TryStyle(styleStart,direction,out string message,dragged))
-                        KitchenSfx.PlayAt(KitchenSound.WetDip,styleStart,.16f);
-                    Tell(message);
-                }
-            }
             if(portion)
             {
                 if(VesselTransfer.Portion(Batch,transform.position,40f))Tell("Portion placed");
                 else Tell("Aim over clear board / plate");
             }
         }
-        else styling=false;
         if(!poured&&flow)flow.Hide();
         Batch.Advance(Time.deltaTime,0);
-        if(fill)
+        fill?.Refresh(Batch,0);
+    }
+    void LateUpdate()
+    {
+        if(!IsPlatingSpoon)return;
+        // GrabController has already applied this frame's actual pointer
+        // movement. Sample the spoon's current physical path, not a stale
+        // pose from the previous Update ordering.
+        var keys=Keyboard.current;
+        bool m=keys!=null&&keys.mKey.isPressed;
+        bool mReleased=!m&&mHeld;mHeld=m;
+        if(!Held||!grab.InputActive||keys==null||keys.spaceKey.isPressed||keys.gKey.isPressed||keys.pKey.isPressed)
+        {CancelStyle();return;}
+        if(m)UpdateStyle();
+        else if(mReleased&&styling)
         {
-            float ratio=Mathf.Clamp01(Batch.Mass/Batch.MaxCapacity);
-            fill.gameObject.SetActive(Batch.Mass>.001f);
-            fill.localScale=new Vector3(.80f,.12f+ratio*.40f,.80f);
-            fill.localPosition=new Vector3(0,Mathf.Lerp(-.16f,.12f,ratio),0);
-            if(Batch.Mass>.001f)EggVisual.Paint(material,VesselTransfer.ColorOf(Batch),.55f);
+            // Include the final movement on the key-release frame.
+            if((transform.position-stylePrevious).sqrMagnitude>.000025f)UpdateStyle();
+            EndStyle();
         }
+    }
+    void CancelStyle()
+    {
+        styling=false;styleTarget=null;styleMoved=false;styleChanged=false;
+    }
+    void UpdateStyle()
+    {
+        Vector3 point=transform.position;
+        if(!styling)
+        {
+            styling=true;stylePrevious=point;styleMoved=false;styleChanged=false;
+            styleTarget=null;lastStyleDirection=Vector3.zero;lastStyleStrength=-1f;nextStyleAt=0f;
+            Tell("Hold M and sweep the spoon over sauce");
+        }
+        if(!styleTarget)
+        {
+            styleTarget=SaucePlating.SweptTarget(stylePrevious,point,out Vector3 contact);
+            if(styleTarget)
+            {
+                styleStart=contact;styleAnchor=styleTarget.transform.position;
+                Tell("Sauce reached • drag toward the clear plate");
+            }
+        }
+        if(styleTarget)
+        {
+            Vector3 direction=point-styleStart;direction.y=0f;
+            float distance=direction.magnitude;
+            if(distance>.006f)
+            {
+                styleMoved=true;direction/=distance;
+                float strength=Mathf.Clamp01((distance-.006f)/.075f);
+                if(Time.unscaledTime>=nextStyleAt&&
+                    (lastStyleStrength<0f||Mathf.Abs(strength-lastStyleStrength)>.025f||Vector3.Dot(direction,lastStyleDirection)<.997f))
+                {
+                    nextStyleAt=Time.unscaledTime+.045f;
+                    lastStyleStrength=strength;lastStyleDirection=direction;
+                    if(styleTarget.TryStroke(styleAnchor,direction,strength,true,out string message))
+                    {
+                        if(!styleChanged)KitchenSfx.PlayAt(KitchenSound.WetDip,styleTarget.transform.position,.16f);
+                        styleChanged=true;
+                    }
+                    Tell(message);
+                }
+            }
+        }
+        stylePrevious=point;
+    }
+    void EndStyle()
+    {
+        // A stationary tap still shapes along the current spoon orientation;
+        // a real drag has already changed the sauce visibly as it moved.
+        if(styleTarget&&!styleMoved)
+        {
+            if(styleTarget.TryStroke(styleAnchor,transform.right,1f,false,out string message))
+                KitchenSfx.PlayAt(KitchenSound.WetDip,styleTarget.transform.position,.16f);
+            Tell(message);
+        }
+        else if(!styleTarget)Tell("Hold M and move the spoon over the sauce itself");
+        CancelStyle();
     }
     void Tell(string value){notice=value;noticeUntil=Time.time+1.8f;}
     void OnGUI()
@@ -183,7 +242,7 @@ public sealed class VesselCup:MonoBehaviour
         GUI.Box(new Rect(10,y,480,53),"");
         GUI.Label(new Rect(18,y+2,468,22),$"{(IsPlatingSpoon?"Spoon":"Scoop")} • {Batch.Mass:0}/{Batch.MaxCapacity:0}g • {VesselTransfer.Describe(Batch)} • {Batch.Temperature:0}°C");
         GUI.Label(new Rect(18,y+24,468,22),Time.time<noticeUntil?notice:
-            IsPlatingSpoon?"G collect • SPACE plate • Hold M and drag to style":"Hold G collect • Tap SPACE over plate • P portion");
+            IsPlatingSpoon?"G collect • SPACE plate • Hold M, sweep over sauce":"Hold G collect • Tap SPACE over plate • P portion");
     }
-    void OnDestroy(){if(material)Destroy(material);if(steel)Destroy(steel);if(bowlMesh)Destroy(bowlMesh);}
+    void OnDestroy(){fill?.Dispose();if(steel)Destroy(steel);if(bowlMesh)Destroy(bowlMesh);}
 }

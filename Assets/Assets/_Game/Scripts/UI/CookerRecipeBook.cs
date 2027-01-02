@@ -31,7 +31,7 @@ public static class CookerRecipeBook
                 "Use C to cut the potato; R changes the direction. Snap successive cuts through the middle for 16 even fries.",
                 "Shift + LMB gathers neighboring fries. Drop them into the wire basket and turn on the fryer (K).",
                 "Watch color and core; smaller cuts cook faster. Pick up the basket by its handle before they burn.",
-                "Aim the held basket at the plate and tap SPACE to tip the fries. Season and serve."
+                "Aim the held basket at the plate and tap SPACE to tip. Return it to the fryer with LMB, then season and serve."
             },
             "Keep the fries together and avoid adding unrequested steak. F1 toggles the detailed game readings."),
         new Entry("Medium-well steak", "CAMPAIGN TICKET", "A darker, cooked-through center with balanced crust.",
@@ -116,7 +116,7 @@ public static class CookerRecipeBook
                 "Crack one egg into the bowl with X, or use Ctrl + X for a richer yolk-only mayonnaise.",
                 "Add about 6g lemon with SPACE. Hold shaker and choose 1/2/3 for fine/normal/coarse salt flow.",
                 "Whisk with M or dock the bowl and press N. Add oil in small SPACE pulses, mixing between each.",
-                "When Mayonnaise appears, hold G with the spoon over the bowl, SPACE over plate, then hold M and drag to style."
+                "When Mayonnaise appears, G with the spoon over the bowl, SPACE over the plate, then hold M and sweep over sauce to style live."
             },
             "Whole egg gives a lighter mayonnaise; yolk makes a richer one. Excess loose oil can split it; do not heat."),
         new Entry("Hollandaise", "FREE COOKING", "A gently warmed yolk-and-butter emulsion.",

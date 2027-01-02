@@ -18,6 +18,8 @@ public sealed class MixJar : MonoBehaviour
     VesselReceiver receiver;
     MixIngredient flowIngredient;
     float accepted,nominal;
+    MixJarStreamVisual.Appearance acceptedAppearance;
+    MixIngredient acceptedIngredient;
     Vector3 acceptedPoint;
     public float LastAccepted=>accepted;
     public bool StreamVisible=>flow&&flow.Visible;
@@ -68,6 +70,7 @@ public sealed class MixJar : MonoBehaviour
             {
                 float rate=Ingredient==MixIngredient.Acid?8f:Ingredient==MixIngredient.White||Ingredient==MixIngredient.Yolk?30f:35f;
                 nominal=rate*Time.deltaTime;
+                acceptedAppearance=MixJarStreamVisual.Appearance.From(Batch);acceptedIngredient=Ingredient;
                 accepted=VesselTransfer.Pour(Batch,target,nominal,transform.position);
                 if(accepted>0){receiver=target;acceptedPoint=transform.position;}
             }
@@ -78,7 +81,7 @@ public sealed class MixJar : MonoBehaviour
             fill.gameObject.SetActive(Remaining>.001f);
             fill.localScale=new Vector3(.83f,.33f*ratio,.83f);
             fill.localPosition=new Vector3(0,-.31f+.33f*ratio,0);
-            if(fillMaterial&&Remaining>.001f)EggVisual.Paint(fillMaterial,VesselTransfer.ColorOf(Batch),.44f);
+            if(fillMaterial&&Remaining>.001f){var visual=MixJarStreamVisual.Appearance.From(Batch);EggVisual.Paint(fillMaterial,visual.Color,visual.Smooth,visual.Alpha);}
         }
     }
     void LateUpdate()
@@ -101,12 +104,12 @@ public sealed class MixJar : MonoBehaviour
         Vector3 impact=new Vector3(acceptedPoint.x,0,acceptedPoint.z);
         impact.y=receiver.ContentsY(impact);
         LastImpact=impact;
-        if(!flow||flowIngredient!=Ingredient)
+        if(!flow||flowIngredient!=acceptedIngredient)
         {
             if(flow){flow.Hide();Destroy(flow);}
-            flow=gameObject.AddComponent<MixJarStreamVisual>();flowIngredient=Ingredient;flow.Configure(Ingredient);
+            flow=gameObject.AddComponent<MixJarStreamVisual>();flowIngredient=acceptedIngredient;flow.Configure(acceptedIngredient);
         }
-        flow.Show(origin,impact,accepted,nominal);
+        flow.Show(origin,impact,accepted,nominal,acceptedAppearance);
     }
     void ResetArt()
     {

@@ -154,6 +154,23 @@ public sealed class FryerBasket:MonoBehaviour
             bounds.min.y<transform.position.y+RimHeight+.015f;
     }
 
+    // A dock-only basket cannot be parked while the player removes loose
+    // food. Reject a lift that would strand such an obstruction, including
+    // a piece resting near the rim above the oil.
+    public bool LooseFoodBlocksLift(FoodState food)
+    {
+        if(!Docked||!food||Contains(food))return false;
+        var body=food.GetComponent<Collider>();
+        var render=food.GetComponent<Renderer>();
+        if(!body||!body.enabled||!render)return false;
+        if(Fryer.Contains(food))return true;
+        Bounds bounds=render.bounds;
+        Vector3 offset=bounds.center-DockPosition;offset.y=0;
+        return offset.magnitude<Fryer.transform.lossyScale.x*.5f&&
+            bounds.min.y>=Fryer.BottomY-.015f&&
+            bounds.min.y<=DockPosition.y+RimHeight+.018f;
+    }
+
     public bool Receives(Vector3 approved)
     {
         if(!Floor||!Floor.enabled)return false;
@@ -161,17 +178,25 @@ public sealed class FryerBasket:MonoBehaviour
         return new Vector2(local.x,local.z).magnitude<Radius-.008f&&local.y>=0&&local.y<RimHeight+.04f;
     }
 
+    public bool WithinDock(Vector3 target)
+    {
+        if(!Fryer||!Fryer.isActiveAndEnabled)return false;
+        Vector3 delta=target-DockPosition;delta.y=0;
+        return FoodDropPolicy.BasketDockAllowed(Radius,delta.magnitude,false);
+    }
+
     public bool TryDock(Vector3 target,out Vector3 position)
     {
+        position=transform.position;
+        if(!WithinDock(target))return false;
         position=DockPosition;
-        if(!Fryer||!Fryer.isActiveAndEnabled)return false;
-        Vector3 delta=target-position;delta.y=0;
-        if(delta.magnitude>Radius*.75f)return false;
         // Don't automatically drive the basket through existing loose food
         // cooked directly in an empty fryer. The player can remove it first.
+        bool occupied=false;
         foreach(var food in FoodState.All)
-            if(food&&Fryer.Contains(food))return false;
-        return true;
+            if(food&&Fryer.Contains(food)){occupied=true;break;}
+        Vector3 delta=target-position;delta.y=0;
+        return FoodDropPolicy.BasketDockAllowed(Radius,delta.magnitude,occupied);
     }
 
     void OnDestroy()

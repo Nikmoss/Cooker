@@ -214,6 +214,9 @@ public class GrabController : MonoBehaviour
         }
         ShowMarkers();
         if (click && canDrop && !freeRotate) CommitPlacement(true);
+        else if(click&&basketHeld&&!canDrop)
+            BasketTell(held.GetComponent<FryerBasket>().WithinDock(point)?
+                "Fryer blocked - keep holding":"Basket can only lower into its fryer");
     }
 
     // Same pickup path used by the mouse and the playtest harness.
@@ -230,7 +233,12 @@ public class GrabController : MonoBehaviour
             // Do not catch a baton mid-flight, which would otherwise preserve
             // a floating pose in the basket. Normal cooking is much longer.
             foreach(var food in FoodState.All)
-                if(basket.Contains(food)&&FoodDropPhysics.Moving(food))return false;
+            {
+                if(basket.LooseFoodBlocksLift(food))
+                {BasketTell("Clear loose food from fryer before lifting");return false;}
+                if(basket.Contains(food)&&FoodDropPhysics.Moving(food))
+                {BasketTell("Wait for basket contents to settle");return false;}
+            }
         }
         held = item;
         followers.Clear();
@@ -353,31 +361,18 @@ public class GrabController : MonoBehaviour
         canDrop = true;
         if(held.TryGetComponent(out FryerBasket basket))
         {
-            bool overFryer=basket.Fryer&&Vector2.Distance(new Vector2(target.x,target.z),
-                new Vector2(basket.DockPosition.x,basket.DockPosition.z))<basket.Radius;
             if(basket.TryDock(target,out Vector3 dock))
             {
                 placements.Add(new Placement{t=held.transform,position=dock,center=dock,
                     half=new Vector3(basket.Radius,.0015f,basket.Radius),rotation=Quaternion.identity,
                     valid=true,ground=dock.y});return;
             }
-            // If loose food prevents docking, do not place a fake tilted
-            // basket on top of it. Hover away to park on a work surface.
-            if(overFryer)
-            {
-                canDrop=false;
-                placements.Add(new Placement{t=held.transform,position=held.transform.position,center=target,
-                    half=new Vector3(basket.Radius,.0015f,basket.Radius),rotation=Quaternion.identity,
-                    valid=false,ground=basket.DockPosition.y});return;
-            }
-            Placement resting=PlanSingle(held.transform,target,Quaternion.identity,null);
-            // Never serve by placing the basket itself on food/a plate.
-            foreach(var plate in FindObjectsByType<Plate>(FindObjectsSortMode.None))
-            {
-                Vector3 d=resting.position-plate.transform.position;d.y=0;
-                if(d.magnitude<plate.GetComponent<Collider>().bounds.extents.x+basket.Radius*.6f)resting.valid=false;
-            }
-            canDrop=resting.valid;placements.Add(resting);return;
+            // Outside the original dock a generic support is only a hover
+            // reference: keep the basket lifted and red, never park it.
+            // SPACE tipping uses the independent real plate path.
+            Placement hover=PlanSingle(held.transform,target,Quaternion.identity,null);
+            hover.valid=false;
+            canDrop=false;placements.Add(hover);return;
         }
         foreach (var item in ordered)
         {
@@ -636,7 +631,11 @@ public class GrabController : MonoBehaviour
     {
         if (!Holding) return false;
         BuildPlan(SnapMixerTarget(point));
-        if (!canDrop) { ShowMarkers(); return false; }
+        if (!canDrop)
+        {
+            if(held.GetComponent<FryerBasket>())BasketTell("Basket can only lower into its fryer");
+            ShowMarkers();return false;
+        }
         CommitPlacement();
         return true;
     }
@@ -797,10 +796,14 @@ public class GrabController : MonoBehaviour
         {
             string note=Time.unscaledTime<basketStatusUntil?"  |  "+basketStatus:"";
             GUI.Label(new Rect(10,Screen.height-30,Screen.width-20,25),
-                $"Basket {vesselCargo.Count} pieces  ·  LMB lower/park  ·  SPACE tip over plate  ·  Wheel height{note}");
+                $"Basket {vesselCargo.Count} pieces  ·  LMB lower at fryer  ·  SPACE tip over plate  ·  Wheel height{note}");
             return;
         }
-        if(!Holding&&FryerBasket.All.Count>0)pickupHelp+="  ·  LMB basket handle to lift";
+        if(!Holding&&FryerBasket.All.Count>0)
+        {
+            pickupHelp+="  ·  LMB basket handle to lift";
+            if(Time.unscaledTime<basketStatusUntil)pickupHelp="Basket: "+basketStatus;
+        }
         GUI.Label(new Rect(10, Screen.height - 30, Screen.width-20, 25), Holding
             ? $"Holding {HeldCount} | LMB drop  ·  RMB rotate  ·  Q/E turn  ·  F flip  ·  Wheel height{(CanDrop ? "" : "  |  Move over a support")}"
             : $"{pickupHelp}  ·  Cursor {sessionSensitivity:0.00}x (- / +)");
