@@ -19,6 +19,7 @@ public sealed class CustomerPresentation
     static readonly Color Light=new Color(.98f,.96f,.90f);
     static readonly Color Muted=new Color(.74f,.79f,.76f);
     float scroll;
+    LiquidPourer[] bottles;
 
     static float Scale => CustomerLayoutMath.Scale(Screen.width,Screen.height);
     static Rect MenuRect(float w,float h) => CustomerLayoutMath.MenuRect(w,h);
@@ -239,6 +240,16 @@ public sealed class CustomerPresentation
                 float anchorX=screen.x/s;
                 float aspect=portrait.height>0?portrait.width/(float)portrait.height:.78f;
                 CustomerLayoutMath.Layout layout=ComputeLayout(w,h,anchorX,rearY,aspect);
+                // Existing held-bottle aiming/remaining HUD occupies native
+                // pixels y10..36 at top-right. Keep it legible instead of
+                // painting over it; speech still wraps in the rear band.
+                if (bottles==null) bottles=Object.FindObjectsByType<LiquidPourer>(FindObjectsSortMode.None);
+                foreach(var bottle in bottles)
+                    if (bottle && bottle.IsHeld)
+                    {
+                        layout=CustomerLayoutMath.ReserveTopStrip(layout,39f/s);
+                        break;
+                    }
                 LastLayout=layout;
                 DrawCustomer(service,order,name,portrait,layout,arrivalProgress,notice);
             }

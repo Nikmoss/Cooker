@@ -40,11 +40,11 @@ prototype day, not the future rival AI/recipe-theft campaign storyline.
 dotnet run --project Tools/CustomerLayoutHarness/CustomerLayoutHarness.csproj
 ```
 
-45/45 deterministic layout checks using the current kitchen camera's
+54/54 deterministic layout checks using the current kitchen camera's
 rear-edge projection at 1280×720, 1600×900, 1920×1080 and the actual supplied
 portrait aspect ratios. Checks include substantial aspect-preserving bust
 size, panel/portrait above the reachable counter, clear pan controls and
-speech readable beside the guest, and native mouse coordinates for the
+speech readable beside the guest, held-bottle HUD clearance, and native mouse coordinates for the
 Main Menu button. The GUI branch also exposes calculated LastLayout,
 ShowingCustomer, VisibleCustomerName and UsingFallbackPortrait
 for integrated validation.

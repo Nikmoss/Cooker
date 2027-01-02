@@ -21,6 +21,9 @@ static class Program
                     $"{dims} no overdraw into reachable countertop");
                 Check(layout.Portrait.x>=760&&layout.Bubble.x>layout.Portrait.xMax&&layout.Bubble.width>=280&&layout.Bubble.xMax<w,
                     $"{dims} clear all pan HUDs and keep speech readable beside guest");
+                var held=CustomerLayoutMath.ReserveTopStrip(layout,39f/s);
+                Check(held.Bubble.y>=39f/s && held.Bubble.yMax<=174.001f && held.Bubble.height>=125f,
+                    $"{dims} held bottle HUD remains readable without covering counter");
             }
             var m=CustomerLayoutMath.MenuRect(w,h);
             var point=new Vector2((m.x+m.width*.5f)*s,dims.Item2-(m.y+m.height*.5f)*s);

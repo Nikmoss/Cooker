@@ -22,6 +22,17 @@ public static class CustomerLayoutMath
             new Vector2(screenPoint.x/s,(pixelHeight-screenPoint.y)/s));
     }
 
+    public static Layout ReserveTopStrip(Layout layout,float logicalY)
+    {
+        if(logicalY<=layout.Bubble.y) return layout;
+        Rect bubble=layout.Bubble;
+        float bottom=bubble.yMax;
+        bubble.y=Mathf.Min(logicalY,bottom-44f);
+        bubble.height=bottom-bubble.y;
+        layout.Bubble=bubble;
+        return layout;
+    }
+
     public static Layout Compute(float w,float h,float anchorX,float rearY,float aspect)
     {
         // Keep all painting above the counter's rear edge. Camera projection
