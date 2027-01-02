@@ -93,7 +93,10 @@ public sealed class BowlLiquidSurface
         if(batch.CookProgress>.001f){color=Color.Lerp(color,VesselTransfer.ColorOf(batch),Mathf.Clamp01(batch.CookProgress+batch.CookBrowning));mobility*=1f-.9f*batch.CookProgress;}
         if(batch.HasSolubleSolids)
         {color=VesselTransfer.ColorOf(batch);alpha=Mathf.Max(alpha,.38f+.58f*batch.SauceViscosity);
-         smooth=Mathf.Lerp(.91f,.64f,batch.SauceViscosity);mobility*=1f-.9f*batch.SauceViscosity;}
+         smooth=Mathf.Lerp(.66f,.43f,batch.SauceViscosity);mobility*=1f-.9f*batch.SauceViscosity;
+         smooth=Mathf.Lerp(smooth,.20f,Mathf.Clamp01((batch.CookBrowning-1f)/.38f));}
+        else if(batch.ExtraFlavor.FondTint(mass)>0)
+        {color=VesselTransfer.ColorOf(batch);alpha=Mathf.Max(alpha,.28f+.24f*batch.ExtraFlavor.FondTint(mass));smooth=Mathf.Min(smooth,.72f);}
         color.a=1;
     }
     public static Vector3 IngredientAppearance(MixIngredient i)=>i switch {

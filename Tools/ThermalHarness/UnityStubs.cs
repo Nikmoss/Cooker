@@ -65,7 +65,7 @@ namespace UnityEngine {
     public struct Bounds{public Vector3 min,max,center; public Bounds(Vector3 c,Vector3 s){center=c;min=c-s*.5f;max=c+s*.5f;}}
     public class Collider:Component{public bool enabled=true; public Bounds bounds=>new(transform.position,transform.worldSize);}
     public class Renderer:Component{public Bounds bounds=>new(transform.position,transform.worldSize);public Material sharedMaterial;public void SetPropertyBlock(MaterialPropertyBlock block){}}
-    public class Material:Object{public bool HasProperty(string name)=>true;public Color GetColor(string name)=>Color.white;}
+    public class Material:Object{public bool HasProperty(string name)=>true;public Color GetColor(string name)=>Color.white;public float GetFloat(string name)=>0;}
     public class MaterialPropertyBlock{public void SetColor(string name,Color color){} public void SetFloat(string name,float value){}}
     public struct Color{public float a; public Color(float r,float g,float b,float a=1){this.a=a;}public static Color white=>new(1,1,1);public static Color Lerp(Color a,Color b,float t)=>a;}
     public static class Mathf{

@@ -698,14 +698,21 @@ public class Pan : MonoBehaviour
         if(waterVisual)
         {
             Renderer waterRenderer=waterVisual.GetComponent<Renderer>();
-            if(ShowingTraceExudate)
+            float fondTint=waterFlavor?.FondTint(waterAmount)??0;
+            if(ShowingTraceExudate||fondTint>0)
             {
                 waterProperties??=new MaterialPropertyBlock();
                 // Real tiny self-exuded film, not an opaque gray puddle.
                 // Coverage and height still come from the conserved field.
                 float alpha=Mathf.Lerp(.065f,.20f,Mathf.InverseLerp(.00005f,.003f,WaterDepth));
-                waterProperties.SetColor("_BaseColor",new Color(.78f,.81f,.80f,alpha));
-                waterProperties.SetFloat("_Smoothness",.94f);
+                Color tint=new Color(.78f,.81f,.80f,alpha);
+                if(fondTint>0)
+                {
+                    if(!ShowingTraceExudate)alpha=Mathf.Max(.22f,alpha);
+                    tint=Color.Lerp(tint,new Color(.48f,.27f,.11f,alpha+.22f*fondTint),fondTint);
+                }
+                waterProperties.SetColor("_BaseColor",tint);
+                waterProperties.SetFloat("_Smoothness",fondTint>0?.68f:.94f);
                 waterRenderer.SetPropertyBlock(waterProperties);
             }
             else waterRenderer.SetPropertyBlock(null);
@@ -734,6 +741,17 @@ public class Pan : MonoBehaviour
             // more saturated. Specular is alpha-weighted on the materials.
             blended.a*=Mathf.Lerp(.58f,1f,Mathf.InverseLerp(.002f,.025f,FatDepth));
             fatProperties.SetColor("_BaseColor", blended);
+            // Only a fond-bearing pan gets the less reflective beef-fat
+            // layer; untouched legacy cooking retains its existing values.
+            if(flavorState!=null&&flavorState.FondCount>0&&renderedFatAmount>0)
+            {
+                float renderedShare=renderedFatAmount/Mathf.Max(.001f,coloredMass);
+                blended.a*=Mathf.Lerp(1f,.77f,renderedShare);
+                fatProperties.SetColor("_BaseColor",blended);
+                fatProperties.SetFloat("_Smoothness",Mathf.Lerp(.80f,.58f,renderedShare));
+            }
+            else if(renderer.sharedMaterial&&renderer.sharedMaterial.HasProperty("_Smoothness"))
+                fatProperties.SetFloat("_Smoothness",renderer.sharedMaterial.GetFloat("_Smoothness"));
             renderer.SetPropertyBlock(fatProperties);
         }
         else renderer.SetPropertyBlock(null);

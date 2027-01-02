@@ -65,4 +65,12 @@ var generated=cook.At(0,grams,1.3f,savory);var nextFond=cook.ExtractFond(0,grams
 Check(nextFond.Bitter>0&&Same(cook.At(0,grams,1.3f,savory)+nextFond,generated),"scorched new contact carries real bitter residue");
 var residue=new FlavorLedger();residue.Add("fond:steak",fond);var lifted=residue.Take(.5);var liquid=new MixBatch(80);liquid.Add(MixIngredient.Water,40);liquid.ExtraFlavor.Receive(lifted);
 Check(Near(liquid.Mass,40)&&Same(residue.Total+liquid.ExtraFlavor.Total,fond),"deglazing moves actual fond flavor into real liquid without grams");
+// Fond tint is bounded, derived only from actual deposited cooking load,
+ // and concentration survives proportional ingredient movement.
+Check(liquid.ExtraFlavor.FondTint(liquid.Mass)>0,"true fond produces visible dissolved tint");
+Check(new FlavorLedger().FondTint(40)==0&&merge.FondTint(40)==0,"plain water and aroma alone do not gain fond tint");
+float tint=liquid.ExtraFlavor.FondTint(liquid.Mass);var sample=liquid.Preview(10);
+Check(Near(sample.ExtraFlavor.FondTint(sample.Mass),tint),"fond tint follows actual proportional scooping");
+sample.Add(MixIngredient.Water,10);Check(sample.ExtraFlavor.FondTint(sample.Mass)<tint,"diluting fond reduces visible tint");
+Check(liquid.ExtraFlavor.FondTint(.002f)<=.78f&&Same(liquid.ExtraFlavor.Total,lifted.Total),"bounded visual tint never mutates flavor");
 Console.WriteLine($"Sauce ledger: {count}/{count} checks passed; stock reduction {initialMass:0.0}g to {massBefore:0.0}g, viscosity {plated.SauceViscosity:0.00}, scorched {pan.CookBrowning:0.00}.");

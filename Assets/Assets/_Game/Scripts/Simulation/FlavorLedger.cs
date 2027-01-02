@@ -79,5 +79,17 @@ public sealed class FlavorLedger
         int hidden=labels.Count-maxSources;labels.RemoveRange(maxSources,hidden);
         return string.Join(" · ",labels)+" +"+hidden;
     }
+    // Presentation only: dissolved browning is visibly amber/brown in
+    // proportion to its real extensive fond load per carrier gram. No mass,
+    // taste, temperature or authority state is changed by this read.
+    public float FondTint(float carrierGrams)
+    {
+        if(IsEmpty||carrierGrams<=.001f)return 0;
+        double load=0;
+        foreach(var row in entries)
+            if(row.Key.StartsWith("fond:",StringComparison.OrdinalIgnoreCase))
+                load+=Units(row.Value.Load);
+        return (float)Math.Min(.78,Math.Max(0,load/Math.Max(.001,carrierGrams)*12));
+    }
     public void Clear()=>entries?.Clear();
 }

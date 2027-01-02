@@ -15,3 +15,14 @@ Free Cooking now supplies a single finite **Savory stock** jar on the right prod
 ## Validation
 
 `dotnet run --project Tools/SauceLedgerHarness/SauceLedgerHarness.csproj` links actual production flavor, batch, taste, historical fond and visual-state policy source. It checks stable source IDs, 200 multi-source split/recombine cases, rejected/full transfers, real carrier mass and exact retained taste, neutral dilution, finite stock, actual accepted water reduction with solids conservation, concentration and viscosity, sauce transfer, scorch and exact new fond debit/duplicate rejection. This is a deterministic model fixture; actual Unity input/heat/VFX tests are separate.
+
+### Sauce visual follow-up
+
+Reduction art follows the same conserved batch, with a mostly flat multi-ring
+viscous surface and a separate rounded collar (no raised-center triangle fan).
+Stock gloss becomes softer as viscosity increases, then darker and less shiny
+above actual browning 1.0; no change to reduction or scorch thresholds. Actual
+dissolved fond concentration tints water/sauce warm amber instead of plain-water
+blue (including spoon and plated portions); clean water remains unchanged. A
+fond-bearing pan with actual rendered beef fat also gets a slightly less reflective,
+more transparent fat layer. These are rendering changes only.

@@ -80,14 +80,24 @@ public sealed class SaucePlating : MonoBehaviour
             color.a=Mathf.Lerp(1f,.45f,Mathf.InverseLerp(.30f,1f,clear));
             // Water is nearly colorless; lemon and oil retain their real hue
             // but are shallow translucent films rather than opaque blobs.
-            if(water>.75f){color=Color.Lerp(color,new Color(.89f,.96f,.98f,color.a),water*.75f);color.a=Mathf.Lerp(color.a,.23f,water);}
+            float fond=batch.ExtraFlavor.FondTint(mass);
+            if(water>.75f&&!batch.HasSolubleSolids)
+            {
+                if(fond>0)color.a=Mathf.Max(color.a,.30f+.24f*fond);
+                else {color=Color.Lerp(color,new Color(.89f,.96f,.98f,color.a),water*.75f);color.a=Mathf.Lerp(color.a,.23f,water);}
+            }
             else if(lemon>.75f)color.a=Mathf.Lerp(color.a,.43f,lemon);
             else if(oil>.75f)color.a=Mathf.Lerp(color.a,.48f,oil);
+            if(batch.HasSolubleSolids)color.a=Mathf.Max(color.a,.38f+.58f*batch.SauceViscosity);
         }
         food.data.raw=color;food.data.mid=color;
         Color cooked=food.data.cooked;cooked.a=color.a;food.data.cooked=cooked;
-        Color browned=food.data.browned;browned.a=color.a;food.data.browned=browned;
-        EggVisual.Paint(food.GetComponent<Renderer>().sharedMaterial,color,thin?.83f:.57f,color.a);
+        Color browned=batch.HasSolubleSolids?Color.Lerp(color,new Color(.075f,.038f,.018f),.7f):food.data.browned;
+        browned.a=color.a;food.data.browned=browned;
+        float smooth=thin?.83f:.57f;
+        if(batch.HasSolubleSolids)smooth=Mathf.Lerp(Mathf.Lerp(.65f,.43f,batch.SauceViscosity),.20f,Mathf.Clamp01((batch.CookBrowning-1f)/.38f));
+        else if(batch.ExtraFlavor.FondTint(batch.Mass)>0)smooth=Mathf.Min(smooth,.65f);
+        EggVisual.Paint(food.GetComponent<Renderer>().sharedMaterial,color,smooth,color.a);
     }
     void SetShape(Style shape)
     {

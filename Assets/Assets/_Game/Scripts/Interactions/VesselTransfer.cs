@@ -216,7 +216,12 @@ public static class VesselTransfer
         if(batch.HasSolubleSolids)color=Color.Lerp(color,new Color(.43f,.235f,.095f),Mathf.Clamp01(batch.SolubleConcentration*8f));
         if(batch.Finished)color=Color.Lerp(color,MixingSupply.ResultColor(batch.Result),.65f);
         if(batch.CookProgress>0)color=Color.Lerp(color,new Color(.96f,.86f,.61f),batch.CookProgress*.40f);
-        return Color.Lerp(color,new Color(.35f,.17f,.07f),Mathf.Clamp01(batch.CookBrowning*.75f));
+        color=Color.Lerp(color,new Color(.35f,.17f,.07f),Mathf.Clamp01(batch.CookBrowning*.75f));
+        float fond=batch.ExtraFlavor.FondTint(batch.Mass);
+        if(fond>0)color=Color.Lerp(color,new Color(.43f,.245f,.105f),fond);
+        if(batch.HasSolubleSolids&&batch.CookBrowning>1f)
+            color=Color.Lerp(color,new Color(.075f,.038f,.018f),Mathf.Clamp01((batch.CookBrowning-1f)/.38f));
+        return color;
     }
 
     // A held bowl or scoop aimed over a serving plate dispenses one real,
