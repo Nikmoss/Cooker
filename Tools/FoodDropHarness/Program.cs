@@ -3,8 +3,10 @@ int count=0,passed=0;
 void Check(bool ok,string label){ count++;if(ok)passed++;Console.WriteLine($"{(ok?"PASS":"FAIL")} {label}"); }
 bool Near(float a,float b)=>Math.Abs(a-b)<.00001f;
 Check(Near(Height(.2f),.2f),"player lift retained");
-Check(Near(Height(.6f),.24f),"excess height bounded");
-Check(Near(Height(.01f),.025f),"minimum visible fall");
+Check(Near(Height(.6f),.6f),"full max scroll height retained");
+Check(Near(Height(.85f),.85f),"extra group clearance retained");
+Check(Height(3f)==0,"out-of-scene height rejected");
+Check(Near(Height(.01f),.01f),"small positive height stays continuous");
 Check(Height(float.NaN)==0,"NaN release rejected");
 Check(Height(float.PositiveInfinity)==0,"infinite release rejected");
 Check(Near(MassKg(220),.22f),"actual steak mass");

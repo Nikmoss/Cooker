@@ -415,7 +415,7 @@ public class GrabController : MonoBehaviour
         // Commit the exact poses already approved and previewed this frame.
         foreach (var p in placements)
         {
-            if (physical && dropPhysics && dropPhysics.TryDrop(p.t,p.position,p.rotation,lift)) continue;
+            if (physical && dropPhysics && dropPhysics.TryDrop(p.t,p.position,p.rotation)) continue;
             p.t.SetPositionAndRotation(p.position, p.rotation);
             p.t.GetComponent<Collider>().enabled = true;
         }

@@ -44,13 +44,15 @@ public sealed class FoodDropPhysics : MonoBehaviour
         return false;
     }
 
-    public bool TryDrop(Transform item,Vector3 approved,Quaternion rotation,float lift)
+    public bool TryDrop(Transform item,Vector3 approved,Quaternion rotation)
     {
         var food=item.GetComponent<FoodState>();
         if(!CanSimulate(food)||OverPan(approved))return false;
-        float height=FoodDropPolicy.Height(lift);
+        // Preserve the actual last held pose. A group can sit higher
+        // than the scroll lift because another member clears a taller support.
+        // Restarting at a capped lift made maximum-height drops visibly jump.
+        float height=FoodDropPolicy.Height(item.position.y-approved.y);
         if(height<=0)return false;
-        // A genuine short rigidbody fall from above the approved target.
         var start=approved+Vector3.up*height;
         if(!Begin(food,start,approved,rotation))return false;
         return true;

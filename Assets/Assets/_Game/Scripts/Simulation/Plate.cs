@@ -93,7 +93,7 @@ public class Plate : MonoBehaviour
     public bool Serve()
     {
         if (service == null || service.Phase != ServicePhase.Cooking || transitioning) return false;
-        if(FoodState.All.Any(FoodDropPhysics.Moving))
+        if(FoodState.All.Any(f=>FoodDropPhysics.Moving(f)&&WithinPlateFootprint(f)))
         { notice="Let the ingredients settle before serving."; return false; }
         Physics.SyncTransforms();
         var plated = FoodState.All.Where(OnPlate).ToList();
@@ -131,6 +131,13 @@ public class Plate : MonoBehaviour
         SceneManager.LoadScene(gameObject.scene.name);
     }
 
+    bool WithinPlateFootprint(FoodState f)
+    {
+        if(!f)return false;
+        Vector3 d=f.transform.position-transform.position;
+        return new Vector2(d.x,d.z).magnitude<transform.lossyScale.x*.5f;
+    }
+
     bool OnPlate(FoodState f)
     {
         if (f == null || !f.edible) return false;
@@ -141,8 +148,7 @@ public class Plate : MonoBehaviour
     {
         if (f == null || !f.GetComponent<Collider>().enabled || !visited.Add(f)) return false;
 
-        Vector3 d = f.transform.position - transform.position;
-        if (new Vector2(d.x, d.z).magnitude >= transform.lossyScale.x * 0.5f) return false;
+        if (!WithinPlateFootprint(f)) return false;
 
         Bounds plateBounds = GetComponent<Collider>().bounds;
         Bounds foodBounds = f.GetComponent<Renderer>().bounds;
