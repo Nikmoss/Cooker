@@ -367,8 +367,8 @@ public sealed class MainMenu : MonoBehaviour
     };
     static readonly string[,] CookKeys=
     {
-        {"H / J / K","Switch skillet, pot or fryer on or off."},
-        {"Shift + H/J/K","Cycle high, medium and low heat."},
+        {"H J K / O / L","Hobs H/J/K; oven O power, L tray/door (Free Cooking)."},
+        {"Shift + H/J/K/O","Cycle hob heat; oven 100 / 140 / 180 / 220°C."},
         {"B (hold)","Baste when shallow hot butter is present."},
         {"X","Crack raw eggs; peel / halve cooked boiled eggs."},
         {"M (hold)","Whisk / stir; drag held plating spoon over sauce."},

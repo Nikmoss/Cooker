@@ -38,6 +38,13 @@ public sealed class IngredientPhysicalProfile
     [Min(0)] public float softeningRate=.06f;
     [Min(0)] public float shrinkMultiplier=.65f;
     public bool moistCoreLimit=true,grayBand,uniformRenderFat=true;
+    // Optional generic dry-air/tray modifiers. Zero (old serialized assets)
+    // is a neutral migrated default, not an instruction to disable cooking.
+    [Min(0)] public float ovenAirMultiplier=1f,ovenTrayMultiplier=1f,ovenEvaporationMultiplier=1f,ovenBrowningMultiplier=1f;
+    public float OvenAirFactor=>ovenAirMultiplier>0?ovenAirMultiplier:1f;
+    public float OvenTrayFactor=>ovenTrayMultiplier>0?ovenTrayMultiplier:1f;
+    public float OvenEvaporationFactor=>ovenEvaporationMultiplier>0?ovenEvaporationMultiplier:1f;
+    public float OvenBrowningFactor=>ovenBrowningMultiplier>0?ovenBrowningMultiplier:1f;
 
     public bool edible=true,canCut=true,canCoat=true,allowSeasoning=true,allowSlenderTumble;
 
@@ -82,7 +89,8 @@ public sealed class IngredientPhysicalProfile
             !NonNegative(surfaceSetRate)||!Finite(browningStartTemperature)||!NonNegative(browningMultiplier)||
             !Finite(burnStartTemperature)||burnStartTemperature<=browningStartTemperature||!NonNegative(burnRate)||
             !Finite(softeningStartTemperature)||!Finite(softeningFullTemperature)||softeningFullTemperature<=softeningStartTemperature||
-            !NonNegative(softeningRate)||!NonNegative(shrinkMultiplier))
+            !NonNegative(softeningRate)||!NonNegative(shrinkMultiplier)||!NonNegative(ovenAirMultiplier)||
+            !NonNegative(ovenTrayMultiplier)||!NonNegative(ovenEvaporationMultiplier)||!NonNegative(ovenBrowningMultiplier))
             {issue="Invalid transformation temperatures/rates";return false;}
         if(!NonNegative(aromaticReleaseRate)||!Fraction(aromaticReleaseFraction)||!Finite(aromaticReleaseStartTemperature))
             {issue="Invalid aromatic release settings";return false;}

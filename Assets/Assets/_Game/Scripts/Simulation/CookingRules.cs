@@ -393,7 +393,7 @@ public class MeltRule : ICookingRule
         // A full vessel only accepts the actual available capacity.
         float accepted = p.AddMeltedIngredient(melted, f.data, f.temperature, f.transform.position);
         if (accepted <= 0f) return;
-        if(f.PhysicalProfile!=null)f.RemoveProfileMelted(accepted);else f.amount-=accepted;
+        if(f.UsesConservedFlavorBasis)f.RemoveProfileMelted(accepted);else f.amount-=accepted;
 
         Renderer r = f.GetComponent<Renderer>();
 

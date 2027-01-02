@@ -169,7 +169,12 @@ public sealed class EggState : MonoBehaviour
         bool topDown=food.DownSide()==0;
         bool stir=pan && mode==EggHeatMode.Fry && WantsStir(pan);
         EggForm before=Model.Form;
-        Model.Advance(mode,heat,contact,topDown,stir,Time.deltaTime);
+        if(mode==EggHeatMode.Bake)
+        {
+            var receipt=Model.AdvanceBake(heat,ovenTrayTemperature,ovenTrayContact,topDown,Time.deltaTime);
+            if(ovenHeatSource)ovenHeatSource.AccountFoodHeat(receipt.AirJoules,receipt.TrayJoules);
+        }
+        else Model.Advance(mode,heat,contact,topDown,stir,Time.deltaTime);
         SyncFood();
         if (before!=Model.Form)
         {
@@ -188,9 +193,10 @@ public sealed class EggState : MonoBehaviour
         return hit.collider.GetComponent<EggState>()==this || hit.collider.GetComponentInParent<Pan>()==target;
     }
 
+    float ovenTrayTemperature;bool ovenTrayContact;KitchenOven ovenHeatSource;
     void ResolveHeat(out Pan selected,out EggHeatMode mode,out float heat,out float contact)
     {
-        selected=null;mode=EggHeatMode.Rest;heat=20f;contact=0f;
+        selected=null;mode=EggHeatMode.Rest;heat=20f;contact=0f;ovenHeatSource=null;
         var collider=GetComponent<Collider>();
         if (!collider || !collider.enabled) return;
         foreach(var pan in Pan.All)
@@ -220,6 +226,14 @@ public sealed class EggState : MonoBehaviour
             heat=pan.LiquidTemperature(liquid);
             contact=pan.OnBottom(food)?1f:.72f;
             return;
+        }
+        foreach(var oven in KitchenOven.All)
+        {
+            if(oven&&oven.TryHeatFor(food,out float air,out float tray,out bool touching))
+            {
+                mode=EggHeatMode.Bake;heat=air;contact=1f;
+                ovenTrayTemperature=tray;ovenTrayContact=touching;ovenHeatSource=oven;return;
+            }
         }
     }
 

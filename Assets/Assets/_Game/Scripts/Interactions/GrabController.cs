@@ -162,6 +162,13 @@ public class GrabController : MonoBehaviour
             {
                 bool group=keyboard!=null&&(keyboard.leftShiftKey.isPressed||keyboard.rightShiftKey.isPressed);
                 if(hit.collider.GetComponentInParent<Grabbable>() is Grabbable item)TryPickup(item,group);
+                else if(hit.collider.GetComponentInParent<KitchenOven>() is KitchenOven oven&&oven.IsDoorHandle(hit.collider))
+                    oven.TryToggleDoor();
+                else if(hit.collider.GetComponentInParent<OvenTray>() is OvenTray tray)
+                {
+                    var set=tray.TryLiftSetPortion(hit.point);
+                    if(set)TryPickup(set.GetComponent<Grabbable>(),false);
+                }
                 else if(hit.collider.TryGetComponent(out Pan pan)&&pan.TryGetComponent(out PanMixture content))
                 {
                     var set=content.TryLiftSetPortion(hit.point);
@@ -223,6 +230,7 @@ public class GrabController : MonoBehaviour
     public bool TryPickup(Grabbable item, bool group)
     {
         if (held || !item) return false;
+        if(item.TryGetComponent(out FoodState enclosed)&&KitchenOven.BlocksPickup(enclosed))return false;
         if (item.TryGetComponent(out EggState egg) && !egg.CanPickup) return false;
         Collider col = item.GetComponent<Collider>();
         Renderer rend = item.GetComponent<Renderer>();
@@ -424,6 +432,7 @@ public class GrabController : MonoBehaviour
         }
 
         Vector3 position = new Vector3(target.x, ground + half.y - offset.y, target.z);
+        if(valid&&KitchenOven.BlocksPlacement(position+offset,half))valid=false;
         return new Placement { t = t, position = position, center = position + offset,
             half = half, rotation = rotation, ground = ground, valid = valid };
     }

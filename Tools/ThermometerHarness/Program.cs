@@ -12,6 +12,11 @@ var pan=new ThermometerReading(ThermometerTarget.Pan,"Pot","Water",96.2f,
     "local liquid",panBody:141.5f,water:96.2f);
 Check(pan.Primary!=pan.PanBody&&pan.Water==pan.Primary,"body heat is not labeled liquid");
 Check(float.IsNaN(pan.Fat)&&float.IsNaN(pan.Mixture),"absent local phase not advertised");
+var ovenProbe=new ThermometerReading(ThermometerTarget.Oven,"Oven","Outer casing",45f,"separate",
+    ovenAir:175f,ovenTray:153f);
+Check(ovenProbe.Primary==45f&&ovenProbe.OvenAir==175f&&ovenProbe.OvenTray==153f,
+    "actual casing, chamber and tray remain independent");
+Check(float.IsNaN(food.OvenAir)&&float.IsNaN(food.OvenTray),"no fake oven reading on ordinary food");
 Check(!Finite(float.NaN)&&!Finite(float.PositiveInfinity)&&!Finite(float.NegativeInfinity),"invalid numeric temperatures rejected");
 Check(Finite(-4.5f)&&Finite(0),"cold valid temperatures retained");
 Check(BelowProbe(.31f,.27f),"probe above deep liquid may read");

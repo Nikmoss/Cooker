@@ -257,7 +257,7 @@ public static class TasteMix
         TasteLoad load = default;
         foreach (MixIngredient ingredient in Enum.GetValues(typeof(MixIngredient)))
         {
-            float grams = batch[ingredient];
+            double grams = batch.RetainedTasteBasis(ingredient);
             if (grams > 0) load += coefficients(ingredient).Scale(grams);
         }
         load+=batch.ExtraFlavor.Total;

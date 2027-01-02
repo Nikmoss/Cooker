@@ -4,6 +4,8 @@ using System;
 // real-world cooking/safety guide. Each input and extraction is in grams.
 public enum MixIngredient { Flour, Sugar, Milk, Acid, Water, Oil, Butter, White, Yolk, RenderedFat, Crumbs, Salt, Pepper, Chili, SolubleSolids }
 public enum MixResult { Empty, Unmixed, Meringue, Dough, Mayonnaise, Hollandaise, Custard, BeatenEgg, Split, Curdled, Batter }
+// Reusable physical structures, not named unlockable recipes.
+public enum BakeStructure { None, StarchNetwork, AeratedFoam, ProteinSet }
 public sealed class MixBatch
 {
     // Append-only ingredient IDs; all transfer/portion loops use this length.
@@ -22,6 +24,172 @@ public sealed class MixBatch
     public float CookProgress {get;private set;}
     public float CookBrowning {get;private set;}
     public float EvaporatedWater {get;private set;}
+    readonly double[] bakeWaterLoss=new double[IngredientCount];
+    BakeStructure initialBakeStructure;
+    bool bakingStarted;
+    float bakeSetting,bakeBrown,bakeBurn,bakeDamage,bakeExpansion=1f,bakeSurfaceTemperature=20f;
+    public bool HasBakingHistory=>bakingStarted;
+    public BakeStructure BakingStructure=>initialBakeStructure!=BakeStructure.None?initialBakeStructure:DetectBakeStructure();
+    public float BakeProgress
+    {
+        get
+        {
+            if(BakingStructure==BakeStructure.AeratedFoam)
+                return Math.Min(bakeSetting,Unit(BakeEvaporatedWater/Math.Max(.001f,BakeInitialWater*.32f)));
+            return bakeSetting;
+        }
+    }
+    public float BakeBrown=>bakeBrown;
+    public float BakeBurn=>bakeBurn;
+    public float BakeDamage=>bakeDamage;
+    public float BakedExpansion=>Math.Max(1f,bakeExpansion);
+    public float BakeSurfaceTemperature=>bakingStarted?bakeSurfaceTemperature:Temperature;
+    public bool BakedEdible=>bakingStarted&&BakingStructure!=BakeStructure.None&&BakeProgress>=.80f;
+    public string BakingDescription
+    {
+        get
+        {
+            if(!HasBakingHistory||BakingStructure==BakeStructure.None)return "";
+            string label=BakingStructure==BakeStructure.StarchNetwork?"dough":
+                BakingStructure==BakeStructure.AeratedFoam?"meringue":
+                RetainedTasteBasis(MixIngredient.Milk)>RetainedTasteBasis(MixIngredient.White)+RetainedTasteBasis(MixIngredient.Yolk)?"custard":"egg mixture";
+            if(BakeBurn>.50f)return "Burnt "+label;
+            if(BakeDamage>.60f)return "Over-set "+label;
+            if(BakedEdible)return "Baked "+label;
+            return (BakeProgress>.01f?"Setting ":"Raw ")+label;
+        }
+    }
+    public float BakeEvaporatedWater
+    {
+        get {double sum=0;foreach(double lost in bakeWaterLoss)sum+=lost;return (float)sum;}
+    }
+    // Evaporating bound aqueous mass does not evaporate nonvolatile
+    // calibrated taste. The taste adapter uses this original role basis.
+    public double RetainedTasteBasis(MixIngredient ingredient)=>grams[(int)ingredient]+bakeWaterLoss[(int)ingredient];
+    static float WaterFraction(MixIngredient ingredient)=>ingredient switch {
+        MixIngredient.Water=>1f,MixIngredient.Milk=>.87f,MixIngredient.White=>.87f,
+        MixIngredient.Yolk=>.50f,MixIngredient.Acid=>.9f,MixIngredient.Butter=>.15f,_=>0f};
+    public float BakeInitialWater
+    {
+        get {double sum=0;for(int i=0;i<grams.Length;i++)sum+=(grams[i]+bakeWaterLoss[i])*WaterFraction((MixIngredient)i);return (float)sum;}
+    }
+    public float BakeRemainingWater=>Math.Max(0f,BakeInitialWater-BakeEvaporatedWater);
+    float BakeRetention=>BakingStructure==BakeStructure.AeratedFoam?.12f:
+        BakingStructure==BakeStructure.ProteinSet?.62f:BakingStructure==BakeStructure.StarchNetwork?.38f:
+        // Leave a real small carrier even for sauces/reductions and plain
+        // water; the existing pan has a dedicated full-dry residue path.
+        .12f;
+    double AvailableBakeWater(int i)
+    {
+        double original=(grams[i]+bakeWaterLoss[i])*WaterFraction((MixIngredient)i);
+        return Math.Max(0,Math.Min(grams[i],original*(1-BakeRetention)-bakeWaterLoss[i]));
+    }
+    public float BakeAvailableWater
+    {
+        get {double sum=0;for(int i=0;i<grams.Length;i++)sum+=AvailableBakeWater(i);return (float)sum;}
+    }
+    BakeStructure DetectBakeStructure()
+    {
+        // Original composition-equivalent roles keep the structure stable
+        // when actual bound water dries out of existing components.
+        double f=RetainedTasteBasis(MixIngredient.Flour)+.65*RetainedTasteBasis(MixIngredient.Crumbs);
+        double w=RetainedTasteBasis(MixIngredient.White),y=RetainedTasteBasis(MixIngredient.Yolk);
+        double sugar=RetainedTasteBasis(MixIngredient.Sugar),milk=RetainedTasteBasis(MixIngredient.Milk);
+        double aqueous=RetainedTasteBasis(MixIngredient.Water)+.87*milk+.87*w+.50*y;
+        double basis=Mass+BakeEvaporatedWater;
+        if(basis<=Eps)return BakeStructure.None;
+        if(w>=1&&y<.08*w&&sugar/w>=.55&&sugar/w<=2.6&&f<.05*w&&Aeration>=.22f)
+            return BakeStructure.AeratedFoam;
+        if(f>=1&&f/basis>=.10&&aqueous/f>=.35&&aqueous/f<=2.6)
+            return BakeStructure.StarchNetwork;
+        if(w+y>=1&&(w+y+.035*milk)/basis>=.075)
+            return BakeStructure.ProteinSet;
+        return BakeStructure.None;
+    }
+    public void BeginBaking()
+    {
+        if(bakingStarted||Mass<=Eps)return;
+        initialBakeStructure=DetectBakeStructure();
+        // An already genuinely heat-set protein or starch remains set in a
+        // cold oven; cold tray contact does not erase prior cooking.
+        if(initialBakeStructure==BakeStructure.ProteinSet)
+            bakeSetting=Math.Max(CookProgress,Thickening);
+        else if(initialBakeStructure==BakeStructure.StarchNetwork)bakeSetting=CookProgress;
+        bakeSurfaceTemperature=Temperature;
+        bakingStarted=true;
+    }
+    public void SetBakingTemperatures(float core,float surface)
+    {
+        if(!Finite(core)||!Finite(surface)||Mass<=Eps)return;
+        BeginBaking();Temperature=Clamp(core,-5f,220f);bakeSurfaceTemperature=Clamp(surface,-5f,260f);
+    }
+    public float BakingWaterRequest(float dt,float surface,float exposedAreaFactor=1f)
+    {
+        if(!Finite(dt)||!Finite(surface)||dt<=0||Mass<=Eps)return 0;
+        float heat=Unit((surface-70f)/65f);
+        float rate=BakingStructure==BakeStructure.AeratedFoam?.62f:
+            BakingStructure==BakeStructure.ProteinSet?.24f:.40f;
+        return Math.Min(BakeAvailableWater,rate*Math.Max(.1f,Math.Min(4f,exposedAreaFactor))*heat*dt);
+    }
+    // Oven caller paid actual finite latent heat before removing this exact
+    // amount. Quantize at the existing float constituent boundary, then
+    // account the actual decrement with a double extensive water ledger.
+    public float EvaporateBakingWater(float accepted)
+    {
+        if(!Finite(accepted)||accepted<=0||Mass<=Eps)return 0;
+        BeginBaking();
+        double total=BakeAvailableWater;
+        if(total<=0)return 0;
+        double request=Math.Min(accepted,total),loss=0;
+        for(int i=0;i<grams.Length;i++)
+        {
+            double available=AvailableBakeWater(i);
+            if(available<=0)continue;
+            float old=grams[i];
+            float next=(float)Math.Max(0,old-Math.Min(available,request*available/total));
+            // Float rounding must not debit more than the paid offer.
+            double actual=(double)old-next;
+            double limit=Math.Min(available,Math.Min(request*available/total,request-loss));
+            if(actual>limit+.0000001)
+            {
+                next=Math.Min(old,next+Math.Max(.000000001f,Math.Abs(old)*.00000012f));
+                actual=(double)old-next;
+            }
+            if(actual<=0||actual>limit+.0000001)continue;
+            grams[i]=next;bakeWaterLoss[i]+=actual;loss+=actual;
+        }
+        EvaporatedWater+=(float)loss;return (float)loss;
+    }
+    public void AdvanceBakingState(float dt,float core,float surface)
+    {
+        if(!Finite(dt)||!Finite(core)||!Finite(surface)||dt<=0||Mass<=Eps)return;
+        SetBakingTemperatures(core,surface);
+        var structure=BakingStructure;
+        float exposure=structure==BakeStructure.StarchNetwork?Unit((Temperature-60f)/30f):
+            structure==BakeStructure.AeratedFoam?Unit((Temperature-53f)/22f):
+            structure==BakeStructure.ProteinSet?Unit((Temperature-58f)/22f):0;
+        float settingRate=structure==BakeStructure.StarchNetwork?.075f:structure==BakeStructure.AeratedFoam?.11f:.10f;
+        bakeSetting=1f-(1f-bakeSetting)*(float)Math.Exp(-settingRate*exposure*dt);
+        float wet=Unit(BakeRemainingWater/Math.Max(.001f,Mass));
+        float dry=Unit(1f-wet/.70f);
+        float brownStart=structure==BakeStructure.AeratedFoam?128f:structure==BakeStructure.ProteinSet?135f:140f;
+        if(structure!=BakeStructure.None||HasSolubleSolids)
+        {
+            float brown=Unit((surface-brownStart)/60f)*(.18f+.82f*dry);
+            bakeBrown=Math.Min(1.15f,bakeBrown+.065f*brown*dt);
+            float burnStart=structure==BakeStructure.AeratedFoam?155f:structure==BakeStructure.ProteinSet?170f:185f;
+            if(bakeBrown>.55f||HasSolubleSolids&&SolubleConcentration>.30f)
+                bakeBurn=Unit(bakeBurn+.07f*Unit((surface-burnStart)/45f)*(.25f+.75f*dry)*dt);
+        }
+        if(structure==BakeStructure.ProteinSet&&Temperature>88f)
+            bakeDamage=Unit(bakeDamage+Unit((Temperature-88f)/15f)*.045f*dt);
+        float expansion=structure==BakeStructure.StarchNetwork?.25f*Unit(Kneading+.15f):
+            structure==BakeStructure.AeratedFoam?.12f*Aeration:0;
+        bakeExpansion=Math.Max(bakeExpansion,1f+expansion*bakeSetting);
+        CookProgress=Math.Max(CookProgress,BakeProgress);
+        CookBrowning=Math.Max(CookBrowning,Math.Max(bakeBrown,bakeBurn>0?1f+.6f*bakeBurn:0f));
+    }
+
     public float Temperature { get; private set; }=20f;
     public float EggMixing { get; private set; }
     public float Aeration { get; private set; }
@@ -63,6 +231,12 @@ public sealed class MixBatch
         // Existing work is retained but diluted proportionally by new input.
         float keep=old/(old+accepted);
         Aeration*=keep;EggMixing*=keep;Kneading*=keep;BatterMixing*=keep;Thickening*=keep;CookProgress*=keep;CookBrowning*=keep;
+        if(bakingStarted)
+        {
+            bakeSetting*=keep;bakeBrown*=keep;bakeBurn*=keep;bakeDamage*=keep;bakeExpansion=1f+(bakeExpansion-1)*keep;
+            bakeSurfaceTemperature=bakeSurfaceTemperature*keep+Clamp(temperature,-5,200)* (1f-keep);
+            if(bakeSetting<.15f)initialBakeStructure=BakeStructure.None;
+        }
         if(ingredient==MixIngredient.Oil||ingredient==MixIngredient.Butter||ingredient==MixIngredient.RenderedFat)LooseFat+=accepted;
         else Emulsion*=keep;
         return accepted;
@@ -328,9 +502,17 @@ public sealed class MixBatch
             Temperature=Temperature,Aeration=Aeration,EggMixing=EggMixing,Kneading=Kneading,BatterMixing=BatterMixing,Emulsion=Emulsion,
             Thickening=Thickening,Damage=Damage,Split=Split,Curdled=Curdled,
             LooseFat=LooseFat*fraction,ShellWaste=ShellWaste*fraction,
-            CookProgress=CookProgress,CookBrowning=CookBrowning
+            CookProgress=CookProgress,CookBrowning=CookBrowning,
+            initialBakeStructure=initialBakeStructure,bakingStarted=bakingStarted,
+            bakeSetting=bakeSetting,bakeBrown=bakeBrown,bakeBurn=bakeBurn,bakeDamage=bakeDamage,
+            bakeExpansion=bakeExpansion,bakeSurfaceTemperature=bakeSurfaceTemperature
         };
-        for(int i=0;i<grams.Length;i++)portion.grams[i]=grams[i]*fraction;
+        for(int i=0;i<grams.Length;i++)
+        {
+            portion.grams[i]=grams[i]*fraction;
+            portion.bakeWaterLoss[i]=bakeWaterLoss[i]*(Mass*(1-fraction)<=Eps?1f:fraction);
+        }
+        if(bakingStarted)portion.EvaporatedWater=EvaporatedWater*(Mass*(1-fraction)<=Eps?1f:fraction);
         if(!ExtraFlavor.IsEmpty)portion.ExtraFlavor.Receive(ExtraFlavor.Preview(Mass*(1-fraction)<=Eps?1f:fraction));
         return portion;
     }
@@ -356,7 +538,22 @@ public sealed class MixBatch
         Damage=Damage*keep+portion.Damage*add;
         Split|=portion.Split;Curdled|=portion.Curdled;
         LooseFat+=portion.LooseFat;ShellWaste+=portion.ShellWaste;
-        for(int i=0;i<grams.Length;i++)grams[i]+=portion.grams[i];
+        if(bakingStarted||portion.bakingStarted)
+        {
+            float thisSurface=BakeSurfaceTemperature;
+            if(!bakingStarted)initialBakeStructure=portion.initialBakeStructure;
+            else if(portion.bakingStarted&&initialBakeStructure!=portion.initialBakeStructure)initialBakeStructure=BakeStructure.None;
+            bakingStarted=true;
+            bakeSetting=bakeSetting*keep+portion.bakeSetting*add;
+            bakeBrown=bakeBrown*keep+portion.bakeBrown*add;
+            bakeBurn=bakeBurn*keep+portion.bakeBurn*add;
+            bakeDamage=bakeDamage*keep+portion.bakeDamage*add;
+            bakeExpansion=bakeExpansion*keep+portion.bakeExpansion*add;
+            bakeSurfaceTemperature=thisSurface*keep+portion.BakeSurfaceTemperature*add;
+            EvaporatedWater+=portion.EvaporatedWater;
+        }
+        for(int i=0;i<grams.Length;i++){grams[i]+=portion.grams[i];bakeWaterLoss[i]+=portion.bakeWaterLoss[i];}
+        if(bakingStarted&&initialBakeStructure==BakeStructure.None&&bakeSetting>.15f)initialBakeStructure=DetectBakeStructure();
         ExtraFlavor.Receive(portion.ExtraFlavor);
         return accepted;
     }
@@ -375,7 +572,9 @@ public sealed class MixBatch
         if(portion==null)return null;
         float fraction=Unit(portion.Mass/Mass);
         if(!ExtraFlavor.IsEmpty)ExtraFlavor.Take(Mass-portion.Mass<=Eps?1f:fraction);
-        for(int i=0;i<grams.Length;i++)grams[i]=Math.Max(0f,grams[i]-portion.grams[i]);
+        for(int i=0;i<grams.Length;i++)
+        {grams[i]=Math.Max(0f,grams[i]-portion.grams[i]);bakeWaterLoss[i]=Math.Max(0,bakeWaterLoss[i]-portion.bakeWaterLoss[i]);}
+        if(bakingStarted)EvaporatedWater=Math.Max(0,EvaporatedWater-portion.EvaporatedWater);
         LooseFat=Math.Max(0f,LooseFat-portion.LooseFat);ShellWaste=Math.Max(0f,ShellWaste-portion.ShellWaste);
         if(Mass<=Eps)
         {
@@ -384,6 +583,8 @@ public sealed class MixBatch
             ExtraFlavor.Clear();
             Array.Clear(grams,0,grams.Length);Temperature=20;EggMixing=Aeration=Kneading=BatterMixing=Emulsion=Thickening=Damage=LooseFat=ShellWaste=CookProgress=CookBrowning=0;
             Split=Curdled=false;
+            bakingStarted=false;initialBakeStructure=BakeStructure.None;bakeSetting=bakeBrown=bakeBurn=bakeDamage=0;
+            bakeExpansion=1f;bakeSurfaceTemperature=20f;Array.Clear(bakeWaterLoss,0,bakeWaterLoss.Length);
         }
         return portion;
     }

@@ -8,7 +8,7 @@ public sealed class VesselReceiver
     public readonly Component Owner;
     public VesselReceiver(Component owner){Owner=owner;}
     public bool IsPan=>Owner is Pan;
-    public bool AcceptsSolid=>Owner is Pan||Owner is MixBowl||Owner is EggBowl||Owner is BreadingTray||Owner is VesselCup;
+    public bool AcceptsSolid=>Owner is Pan||Owner is MixBowl||Owner is EggBowl||Owner is BreadingTray||Owner is VesselCup||Owner is OvenTray;
     public bool FitsSolid(Vector3 center,Vector3 half,float above)
     {
         if(!AcceptsSolid)return false;
@@ -32,6 +32,7 @@ public sealed class VesselReceiver
             if(Owner is MixJar jar)return jar.Batch.Room;
             if(Owner is LiquidPourer bottle)return bottle.Batch.Room;
             if(Owner is VesselCup cup)return cup.Batch.Room;
+            if(Owner is OvenTray ovenTray)return ovenTray.Accessible?ovenTray.Batch.Room:0f;
             return 0f;
         }
     }
@@ -45,6 +46,7 @@ public sealed class VesselReceiver
         if(Owner is MixJar jar)return jar.CanReceiveAt(point);
         if(Owner is LiquidPourer bottle)return bottle.CanReceiveAt(point);
         if(Owner is VesselCup cup)return cup.CanReceiveAt(point);
+        if(Owner is OvenTray ovenTray)return ovenTray.CanReceiveAt(point);
         return false;
     }
     public float SurfaceY(Vector3 point)
@@ -54,6 +56,7 @@ public sealed class VesselReceiver
             var mixture=pan.GetComponent<PanMixture>();
             return mixture?Mathf.Max(pan.LocalLiquidSurfaceY(point),mixture.SurfaceYAt(point)):pan.LocalLiquidSurfaceY(point);
         }
+        if(Owner is OvenTray ovenTray)return ovenTray.ContentsSurfaceY(point);
         // Authority uses the actual collider rim; visual streams use the
         // contents surface where available, without bypassing path checks.
         return Body.bounds.max.y-.001f;
@@ -81,6 +84,7 @@ public sealed class VesselReceiver
         if(hit.TryGetComponent(out FoodState food))
         {
             if(Owner is Pan pan)return pan.Contains(food);
+            if(Owner is OvenTray ovenTray)return ovenTray.SupportsFood(food);
             // A piece genuinely resting on a bowl/tray may catch a pour;
             // it cannot redirect a stream into a different vessel.
             if(!(Owner is LiquidPourer)&&!(Owner is MixJar)&&BreadingCoating.TouchesSupport(food,Body))return true;
@@ -104,6 +108,7 @@ public sealed class VesselReceiver
         if(Owner is MixJar jar)return jar.Batch.Receive(offered,requested);
         if(Owner is LiquidPourer bottle)return bottle.ReceiveBatch(offered,requested);
         if(Owner is VesselCup cup){float accepted=cup.Batch.Receive(offered,requested);cup.ContentsImpact(impact,accepted);return accepted;}
+        if(Owner is OvenTray ovenTray)return ovenTray.ReceiveBatch(offered,requested,impact);
         return 0;
     }
     public MixBatch Preview(float requested,Vector3 point)
@@ -115,6 +120,7 @@ public sealed class VesselReceiver
         if(Owner is MixJar jar)return jar.Batch.Preview(requested);
         if(Owner is LiquidPourer bottle)return bottle.PreviewBatch(requested);
         if(Owner is VesselCup cup)return cup.Batch.Preview(requested);
+        if(Owner is OvenTray ovenTray)return ovenTray.Preview(requested,point);
         return null;
     }
     public MixBatch Extract(float requested,Vector3 point)
@@ -126,6 +132,7 @@ public sealed class VesselReceiver
         if(Owner is MixJar jar)return jar.Batch.Take(requested);
         if(Owner is LiquidPourer bottle)return bottle.ExtractBatch(requested);
         if(Owner is VesselCup cup)return cup.Batch.Take(requested);
+        if(Owner is OvenTray ovenTray)return ovenTray.Extract(requested,point);
         return null;
     }
 }
@@ -152,6 +159,7 @@ public static class VesselTransfer
         foreach(var jar in MixJar.All)Consider(jar);
         foreach(var bottle in LiquidPourer.All)Consider(bottle);
         foreach(var cup in VesselCup.All)Consider(cup);
+        foreach(var ovenTray in OvenTray.All)Consider(ovenTray);
         return best!=null&&(!clearPath||best.ClearPath(point))?best:null;
     }
 
@@ -183,6 +191,7 @@ public static class VesselTransfer
     public static string Describe(MixBatch batch)
     {
         if(batch==null||batch.Mass<=.001f)return "Empty";
+        if(!string.IsNullOrEmpty(batch.BakingDescription))return batch.BakingDescription;
         if(batch.HasSolubleSolids)return batch.CookBrowning>=1.15f?"Scorched sauce":batch.SauceViscosity>.45f?"Reduced sauce":"Broth / sauce";
         if(batch.Only(batch.Dominant))
         {

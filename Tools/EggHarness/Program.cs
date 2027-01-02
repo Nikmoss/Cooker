@@ -69,6 +69,33 @@ static class Program
                 "active early stirring creates cooked scrambled eggs with unchanged mass");
         }
 
+        foreach(float step in new[]{1f/30f,1f/60f,1f/120f})
+        {
+            var baked=EggCookingModel.NewShell();
+            float before=baked.BakeSensibleHeatJoules;
+            var receipt=baked.AdvanceBake(50,45,true,false,step);
+            Check(receipt.TotalJoules>0&&Math.Abs(baked.BakeSensibleHeatJoules-before-receipt.TotalJoules)<.05f,
+                "actual oven egg external and internal sensible heat conserved");
+            float elapsed=0;
+            while(elapsed<180&&!baked.CanPeel){baked.AdvanceBake(180,180,true,false,step);elapsed+=step;}
+            Console.WriteLine($"OVEN EGG SHELL {step:F4}: peel {elapsed:F1}s yolk {baked.YolkTemperature:F1}, white set {baked.WhiteSet:F2}, scorch {baked.ShellScorch:F2}");
+            Check(baked.CanPeel&&baked.BoilExposure==0&&Near(baked.TotalGrams,60)&&baked.BakeEvaporatedWater==0,
+                "actual intact baked egg sets and retains shell/edible mass without pretending to boil");
+            Check(baked.Peel()&&Near(baked.EdibleGrams+baked.DiscardedShellGrams,60),"baked shell peel conserves actual egg and waste");
+            var half=baked.Half();Check(half!=null&&Near(half.EdibleGrams*2,baked.EdibleGrams)&&half.BakeExposure==baked.BakeExposure,
+                "baked half retains history and partitions source grams");
+            var cracked=EggCookingModel.NewShell();cracked.Crack(EggForm.Fried);
+            float setAt=0;elapsed=0;
+            while(elapsed<120&&cracked.WhiteSet<.80f){cracked.AdvanceBake(160,160,true,false,step);elapsed+=step;}
+            setAt=elapsed;
+            Check(cracked.WhiteSet>=.80f&&!cracked.Burnt&&cracked.BakeExposure>0,"actual cracked tray egg sets before burning");
+            while(elapsed<180&&!cracked.Burnt){cracked.AdvanceBake(220,220,true,false,step);elapsed+=step;}
+            Console.WriteLine($"OVEN EGG CRACKED {step:F4}: set {setAt:F1}s burn {elapsed:F1}s evap {cracked.BakeEvaporatedWater:F2}");
+            Check(cracked.Burnt&&elapsed>setAt+3f,"continued high dry oven heat burns actual egg after edible window");
+            Check(Math.Abs(cracked.EdibleGrams+cracked.DiscardedShellGrams+cracked.BakeEvaporatedWater-60)<.02f&&
+                cracked.BakeEvaporatedWater>0,"actual baked egg water loss and edible/shell mass conserved");
+        }
+
         var bowl=new EggMixModel();
         var e1=EggCookingModel.NewShell();var e2=EggCookingModel.NewShell();var e3=EggCookingModel.NewShell();
         Check(bowl.Accept(e1)&&Near(bowl.TotalGrams,54)&&Near(bowl.DiscardedShellGrams,6),"bowl accepts one actual egg's edible mass");
