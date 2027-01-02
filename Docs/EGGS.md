@@ -120,3 +120,35 @@ The key is a data/state model, not custom one-off recipes for every dish:
 Difficulty should come from timing, heat level, set/texture feedback and
 actual technique, not recipe checkboxes. Keep ingredients and mixing reusable
 when sauce and later campaign branches are merged.
+
+## Actual integrated validation
+
+Unity 6000.3.19f1, isolated Windows GPU Play Mode, exact source
+`43fd441f77c44392fb4399ea4486b7272936ded8`: **59/59 focused egg checks,
+27/27 full-service checks, zero runtime errors/warnings**. Integrated
+deterministic harness: 68/68 egg and 360/360 prior thermal/food checks.
+
+- Four intact 60g eggs and one bowl spawn visibly on the supported right
+  counter. Invalid/blocked actual held X leaves the shell intact; raw shells
+  do not cut, season or score. Valid X cracks the egg and conserves edible
+  and shell mass. Actual keyboard F flip changes the heated face.
+- Sunny-side reached white set .881 in 29.3s with runny yolk. Actual 5s
+  flip reached over-easy yolk set .106; prolonged flip reached .860
+  (over-hard). Actual soft boil at full gameplay conditions reached white
+  .910 and yolk 0 at 28.2s; hard boil at 66.5s, yolk .861. X peel and halve
+  preserve all 54g edible and 6g discarded shell. Poached at 20.6s,
+  white .880, yolk 0.
+- Three raw eggs fill the mixing bowl with actual 108g white and 54g yolk;
+  rejected fourth remains intact. Actual M mixing, SPACE transfer,
+  blocked/unbeaten rejection, source empty only after receiving skillet
+  accepts. Three egg omelette in 39.5s; actual one-egg scrambling with
+  directed M input in 23.3s and 13 visible curds. Stirring set omelette did
+  not convert it to scrambled.
+- Actual service still scores 100/0/100, average67; all previous modes,
+  controls and supplies reset correctly including four eggs and empty bowl.
+- GPU renders verified recognizable independent white/yolk, clear peeled
+  cross sections, poached, beaten, omelette and stylized scrambled curds.
+  This first art pass remains stylized, and shell waste is logical mass,
+  not a physical shell-breaking animation.
+
+The test timings above are observations from this game, not real-food advice.
