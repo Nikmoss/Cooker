@@ -42,8 +42,13 @@ or put on the stand mixer base. Empty space beside the bowl is necessary when se
   open counter; release raw food over the bowl, pick up and F flip/release again
   to coat each actual side. Only accepted batter flour and water are withdrawn.
   Unlike dough or sauces, batter is not portioned with P.
-- Mayo: 18g yolk + 6g lemon; dock, N, then meter 60g oil slowly, pausing between
-  small additions. Too much loose fat without incorporation splits it.
+- Mayo: either 18g separated yolk + 6g lemon, or a whole cracked egg
+  (36g white + 18g yolk) + about 6g lemon. Season to taste; for either,
+  dock, N, or use M, then incorporate about 60g oil while whisking.
+  The whole egg's retained white gives a lighter cold mayonnaise and a
+  water-adjusted oil range; yolk remains the emulsifier. Too much loose fat
+  without incorporation can still split the mixture. Whole egg does not
+  turn the butter-based warm hollandaise into mayonnaise.
 - Hollandaise: 18g yolk + 6g lemon + 40g butter in small pieces. Whisk over warm
   water bath, around 60–69°C in the bowl, until emulsion and thickening develop.
   Remove from heat before excessive temperature.

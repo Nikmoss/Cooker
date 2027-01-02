@@ -16,6 +16,16 @@ public static class FoodDropPolicy
     public static bool TouchingAbove(float lowerTop,float upperBottom,float xOverlap,float zOverlap)
         =>upperBottom>=lowerTop-.012f && upperBottom<=lowerTop+.025f && xOverlap>.003f && zOverlap>.003f;
     public static bool Resting(float speed,float gap)=>speed<.035f&&gap>=-.015f&&gap<=GroundTolerance;
+    // A slender baton can topple; broad slices and cubes preserve alignment.
+    public static bool Slender(float x,float y,float z)
+    {
+        x=Math.Abs(x);y=Math.Abs(y);z=Math.Abs(z);
+        float longest=Math.Max(x,Math.Max(y,z)),shortest=Math.Min(x,Math.Min(y,z));
+        float middle=x+y+z-longest-shortest;
+        return shortest>.001f&&longest>=middle*1.8f&&longest>=shortest*2f;
+    }
+    public static float SafeLandingRadius(float plateRadius,float halfDiagonal)
+        =>Math.Max(0,plateRadius-halfDiagonal-.014f);
     public static bool NeedsRecovery(float elapsed,float y,float floorY)
         =>float.IsNaN(y)||float.IsInfinity(y)||y<floorY-.35f||elapsed>=MaxFlightSeconds;
 }

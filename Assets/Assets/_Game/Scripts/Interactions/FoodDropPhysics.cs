@@ -15,6 +15,8 @@ public sealed class FoodDropPhysics : MonoBehaviour
         public float contactOffset,elapsed,stable,floorY;
         public Vector3 fallback;
         public Quaternion rotation;
+        public bool tumble;
+        public Plate plate;
     }
     readonly List<Flight> flights=new();
     readonly List<Bounds> removedSupports=new();
@@ -37,6 +39,27 @@ public sealed class FoodDropPhysics : MonoBehaviour
         return rb&&!rb.isKinematic;
     }
 
+    public static bool IsSlenderPotato(FoodState food)
+    {
+        if(!food||!food.data||food.data.Appearance!=FoodAppearance.Potato)return false;
+        Vector3 s=food.transform.lossyScale;
+        return FoodDropPolicy.Slender(s.x,s.y,s.z);
+    }
+
+    // Start the baton near horizontal, retaining the actual object and its
+    // local per-face cooking/seasoning state; subsequent contacts tumble it.
+    public static Quaternion FlatRotation(FoodState food,Quaternion current,float yaw,float tilt=0)
+    {
+        Vector3 s=food.transform.lossyScale;
+        Vector3 axis=Mathf.Abs(s.x)>=Mathf.Abs(s.y)&&Mathf.Abs(s.x)>=Mathf.Abs(s.z)?Vector3.right:
+            Mathf.Abs(s.y)>=Mathf.Abs(s.z)?Vector3.up:Vector3.forward;
+        Vector3 direction=current*axis;direction.y=0;
+        if(direction.sqrMagnitude<.001f)direction=Vector3.forward;
+        Quaternion flat=Quaternion.FromToRotation(current*axis,direction.normalized)*current;
+        flat=Quaternion.AngleAxis(yaw,Vector3.up)*flat;
+        return Quaternion.AngleAxis(tilt,flat*Vector3.right)*flat;
+    }
+
     static bool OverPan(Vector3 point)
     {
         foreach(var pan in Pan.All)
@@ -47,18 +70,28 @@ public sealed class FoodDropPhysics : MonoBehaviour
     public bool TryDrop(Transform item,Vector3 approved,Quaternion rotation)
     {
         var food=item.GetComponent<FoodState>();
-        if(!CanSimulate(food)||OverPan(approved))return false;
+        if(!CanSimulate(food))return false;
+        bool inBasket=false;
+        foreach(var basket in FryerBasket.All)
+            if(basket&&basket.Receives(approved)){inBasket=true;break;}
+        if(!inBasket&&OverPan(approved))return false;
         // Preserve the actual last held pose. A group can sit higher
         // than the scroll lift because another member clears a taller support.
         // Restarting at a capped lift made maximum-height drops visibly jump.
         float height=FoodDropPolicy.Height(item.position.y-approved.y);
         if(height<=0)return false;
         var start=approved+Vector3.up*height;
-        if(!Begin(food,start,approved,rotation))return false;
+        bool tumble=IsSlenderPotato(food);
+        if(!Begin(food,start,approved,rotation,tumble))return false;
         return true;
     }
 
-    bool Begin(FoodState food,Vector3 start,Vector3 fallback,Quaternion rotation)
+    // A basket release has a real planned support on a plate or board.
+    // Avoid any launch impulse large enough to eject fries off the plate.
+    public bool TryBasketDrop(FoodState food,Vector3 start,Vector3 approved,Quaternion rotation,Plate plate)
+        =>Begin(food,start,approved,rotation,IsSlenderPotato(food),plate);
+
+    bool Begin(FoodState food,Vector3 start,Vector3 fallback,Quaternion rotation,bool tumble=false,Plate plate=null)
     {
         if(!CanSimulate(food)||food.GetComponent<Rigidbody>())return false;
         var col=food.GetComponent<Collider>();
@@ -66,7 +99,7 @@ public sealed class FoodDropPhysics : MonoBehaviour
         col.enabled=true;
         var rb=food.gameObject.AddComponent<Rigidbody>();
         var f=new Flight{food=food,collider=col,body=rb,contactOffset=col.contactOffset,
-            fallback=fallback,rotation=rotation,floorY=fallback.y};
+            fallback=fallback,rotation=rotation,floorY=fallback.y,tumble=tumble,plate=plate};
         flights.Add(f);
         // Keep the player's chosen orientation and knife alignment. Translation
         // is genuinely simulated by the engine, including contact and sliding.
@@ -74,15 +107,17 @@ public sealed class FoodDropPhysics : MonoBehaviour
         rb.mass=FoodDropPolicy.MassKg(food.amount);
         rb.useGravity=true;
         rb.isKinematic=false;
-        rb.constraints=RigidbodyConstraints.FreezeRotation;
+        // Steak cuts and hand-aligned broad pieces keep their deterministic
+        // orientation. Long potato batons are free to rotate and settle.
+        rb.constraints=tumble?RigidbodyConstraints.None:RigidbodyConstraints.FreezeRotation;
         rb.linearDamping=1.5f;
-        rb.angularDamping=8f;
+        rb.angularDamping=tumble?2.8f:8f;
         rb.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
         rb.interpolation=RigidbodyInterpolation.Interpolate;
         rb.solverIterations=12;
         rb.solverVelocityIterations=6;
         rb.linearVelocity=Vector3.zero;
-        rb.angularVelocity=Vector3.zero;
+        rb.angularVelocity=tumble?(plate?new Vector3(.9f,.3f,.6f):new Vector3(3.8f,0,2.4f)):Vector3.zero;
         rb.WakeUp();
         return true;
     }
@@ -131,7 +166,7 @@ public sealed class FoodDropPhysics : MonoBehaviour
             Vector3 fallback=p+Vector3.up*(ground-b.min.y);
             // Validate the same location and let actual contacts decide which
             // remaining support catches the column.
-            Begin(food,p,fallback,food.transform.rotation);
+            Begin(food,p,fallback,food.transform.rotation,IsSlenderPotato(food));
         }
         removedSupports.Clear();liftedStack.Clear();
         Physics.SyncTransforms();
@@ -181,7 +216,10 @@ public sealed class FoodDropPhysics : MonoBehaviour
             Bounds b=f.food.GetComponent<Renderer>().bounds;
             bool support=FindSupport(f.food,b,out float ground);
             float gap=support?b.min.y-ground:float.PositiveInfinity;
-            bool stable=FoodDropPolicy.Resting(f.body.linearVelocity.magnitude,gap);
+            bool inside=!f.plate||WithinPlate(f.plate,f.food);
+            bool supportedPlate=!f.plate||f.plate.SupportsFood(f.food);
+            bool stable=inside&&supportedPlate&&FoodDropPolicy.Resting(f.body.linearVelocity.magnitude,gap)&&
+                (!f.tumble||f.body.angularVelocity.magnitude<.8f);
             f.stable=stable?f.stable+Time.fixedDeltaTime:0;
             if(f.stable>=FoodDropPolicy.StableSeconds)
             {
@@ -195,12 +233,45 @@ public sealed class FoodDropPhysics : MonoBehaviour
                 // Never delete/duplicate food, including an escaped collider.
                 // Prefer current valid support; otherwise use approved fallback.
                 Vector3 p=f.fallback;
-                if(support&&gap>=-.015f&&gap<.24f)
+                if(inside&&supportedPlate&&support&&gap>=-.015f&&gap<.24f)
                 { p=f.food.transform.position;p.y-=gap; }
-                Finish(i);f.food.transform.SetPositionAndRotation(p,f.rotation);
+                Quaternion rotation=f.tumble?f.food.transform.rotation:f.rotation;
+                if(!inside||!support||!supportedPlate)
+                {
+                    rotation=f.rotation;
+                    if(f.plate) p=RecoverOnPlate(f);
+                }
+                Finish(i);f.food.transform.SetPositionAndRotation(p,rotation);
             }
         }
         Physics.SyncTransforms();
+    }
+
+    static bool WithinPlate(Plate plate,FoodState food)
+    {
+        if(!plate||!food)return false;
+        Vector3 d=food.transform.position-plate.transform.position;d.y=0;
+        return d.magnitude<plate.GetComponent<Collider>().bounds.extents.x-.006f;
+    }
+
+    Vector3 RecoverOnPlate(Flight f)
+    {
+        Vector3 p=f.fallback;
+        var col=f.food.GetComponent<Collider>();col.enabled=false;
+        f.food.transform.SetPositionAndRotation(p,f.rotation);
+        Physics.SyncTransforms();
+        Bounds b=f.food.GetComponent<Renderer>().bounds;
+        float ground=f.plate.GetComponent<Collider>().bounds.max.y;
+        foreach(var hit in Physics.RaycastAll(new Vector3(p.x,2.5f,p.z),Vector3.down,5f,
+            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+        {
+            if(hit.collider==col)continue;
+            if(hit.collider==f.plate.GetComponent<Collider>()||hit.collider.TryGetComponent(out FoodState food)&&f.plate.SupportsFood(food))
+                ground=Mathf.Max(ground,hit.point.y);
+        }
+        p.y+=ground-b.min.y+.001f;
+        col.enabled=true;
+        return p;
     }
 
     void Finish(int i)

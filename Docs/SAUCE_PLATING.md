@@ -1,0 +1,10 @@
+# Sauce plating
+
+The new steel plating spoon is on the front of the advanced prep counter, next to the general mixing station. It is unlocked with the advanced prep counter in Demo stage 3 and is present in Campaign, Free Cooking, and Taste Challenge. The original 100g transfer scoop and the existing B-key basting controls are unchanged.
+
+- Hold a spoon and **G** above a real vessel to take up to 20g of its actual composition. G can also retrieve an existing, settled clean sauce serving on the plate. A full spoon accepts nothing.
+- Aim at the plate and tap **SPACE** to serve one measured spoonful. The general bowl or large scoop also serves real sauce with SPACE. Other open vessels still accept transfers normally. P on a clear plate also creates the same sauce appearance; P onto the board preserves the ordinary cooking portion.
+- Hold **M** while aiming at a settled sauce on the plate, drag toward the desired direction, then release M. The sauce becomes a long tapered spoon swipe if the whole new footprint fits the actual plate without touching another ingredient. A stationary M tap uses the current Q/E spoon orientation; tap a swipe again to return it to its original dollop/puddle. Re-dragged swipes are reshaped in the new direction. Thin liquids cannot retain a raised swipe: use G and SPACE to redistribute them into smaller shallow puddles.
+- A blocked styling/serving operation keeps the original sauce. If a separate seasoning or coating ledger was added on top of a served sauce, spoon retrieval is blocked rather than silently discarding that extra material; styling still works.
+
+Mayonnaise, custard, hollandaise, batter and other thick wet compositions have a rounded, softly irregular dollop, while thin sauces use shallow glossy puddles. Styling changes the actual serving's mesh and conservative collider proxy, not the underlying MixBatch, edible quantity, temperature history or taste. Each serving still contributes only if genuinely supported on the plate. This is a bounded presentation model, not continuous fluid deformation.

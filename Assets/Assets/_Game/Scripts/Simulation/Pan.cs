@@ -124,6 +124,7 @@ public class Pan : MonoBehaviour
     {
         EnsureMixture();
         PanLiquidArt.Setup(this);
+        if(key==Key.K)FryerBasket.Install(this);
         RefreshVisuals();
     }
 

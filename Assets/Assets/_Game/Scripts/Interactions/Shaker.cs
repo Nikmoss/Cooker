@@ -10,6 +10,11 @@ public class Shaker : MonoBehaviour
     public AudioClip shake;
     [Range(0, 1)] public float volume = 1;
     [SerializeField,Min(0f)] float remainingGrams=100f;
+    [SerializeField] SeasoningFlowMode flowMode=SeasoningFlowMode.Normal;
+    public SeasoningFlowMode FlowMode=>flowMode;
+    public float NominalGramsPerSecond=>seasoning?
+        SeasoningFlowPolicy.NominalGramsPerSecond(seasoning.strength,GramsPerDose,flowMode):0f;
+    public float ShakeAcceptedGrams {get;private set;}
     public const float GramsPerDose=SeasoningData.GramsPerDose;
     public float RemainingGrams=>remainingGrams;
     public float LastVesselAccepted {get;private set;}
@@ -37,6 +42,8 @@ public class Shaker : MonoBehaviour
     readonly List<int> batchTriangles = new(GrainLimit * VerticesPerGrain);
     AudioSource src;
     Collider body;
+    Grabbable grabbable;
+    GrabController grab;
     ParticleSystem flight;
     GameObject settledObject;
     MeshRenderer settledRenderer;
@@ -60,12 +67,14 @@ public class Shaker : MonoBehaviour
     // Used by finite supplies created on the real countertop.
     public void Configure(SeasoningData data,float stock,AudioClip clip)
     {
-        seasoning=data;remainingGrams=Mathf.Max(0f,stock);shake=clip;volume=.3f;
+        seasoning=data;remainingGrams=Mathf.Max(0f,stock);shake=clip;volume=.3f;flowMode=SeasoningFlowMode.Normal;
     }
 
     void Start()
     {
         body = GetComponent<Collider>();
+        grabbable=GetComponent<Grabbable>();
+        grab=FindAnyObjectByType<GrabController>();
         src = gameObject.AddComponent<AudioSource>();
         src.clip = shake;
         src.loop = true;
@@ -74,10 +83,23 @@ public class Shaker : MonoBehaviour
         CreateVisuals();
     }
 
+    bool HasHeldControls()
+    {
+        if(!grab)grab=FindAnyObjectByType<GrabController>();
+        return grab&&grab.InputActive&&grab.HoldsSingle(grabbable)&&body&&!body.enabled;
+    }
+
     void Update()
     {
         var keyboard = Keyboard.current;
         LastVesselAccepted=0f;LastFoodAccepted=0f;
+        // The number keys apply only to the actual held shaker; they do not
+        // change cursor sensitivity, object height, cutting, or other tools.
+        if(keyboard!=null&&HasHeldControls())
+            flowMode=SeasoningFlowPolicy.Select(flowMode,
+                keyboard.digit1Key.isPressed||keyboard.numpad1Key.isPressed,
+                keyboard.digit2Key.isPressed||keyboard.numpad2Key.isPressed,
+                keyboard.digit3Key.isPressed||keyboard.numpad3Key.isPressed);
         IsShaking = seasoning && seasoning.ValidFlavor && body && !body.enabled && keyboard != null && keyboard.spaceKey.isPressed&&remainingGrams>.001f;
         src.volume = volume;
         if (!IsShaking)
@@ -90,7 +112,7 @@ public class Shaker : MonoBehaviour
 
         if (shake && !src.isPlaying) src.Play();
         // Begin immediately; after that, fixed pulses make amount independent of frame rate.
-        if (!wasShaking) { timer = Interval; wasShaking = true; }
+        if (!wasShaking) { timer = Interval; wasShaking = true; ShakeAcceptedGrams=0f; }
         else timer += Time.deltaTime;
 
         if (timer < Interval) return;
@@ -101,6 +123,7 @@ public class Shaker : MonoBehaviour
             Spray();
             timer -= Interval;
         }
+        ShakeAcceptedGrams+=LastFoodAccepted+LastVesselAccepted;
         // A paused or very slow frame should not dump a backlog of seasoning.
         timer = Mathf.Min(timer, Interval);
     }
@@ -108,13 +131,13 @@ public class Shaker : MonoBehaviour
     void Spray()
     {
         int count = Mathf.Clamp(raysPerPulse, 8, 32);
-        float perRay = Mathf.Max(0, seasoning.strength) * Interval / count;
+        float perRay=SeasoningFlowPolicy.DosePerRay(seasoning.strength,Interval,count,flowMode);
         Vector3 position = transform.position;
         vesselHits.Clear();
         bool pepper = SeasoningVisualState.IsPepper(seasoning),chili=SeasoningVisualState.IsChili(seasoning);
         // A rotated, evenly distributed disc samples the spray cone without large random clumps.
         pulseAngle = Random01() * 2f * Mathf.PI;
-        src.pitch = 1f + Mathf.Sin(pulseAngle) * 0.05f;
+        src.pitch = SeasoningFlowPolicy.Pitch(flowMode) + Mathf.Sin(pulseAngle) * 0.05f;
         for (int i = 0; i < count; i++)
         {
             float jitter = Random01();
@@ -132,7 +155,9 @@ public class Shaker : MonoBehaviour
             float size = grainSize * (chili ? Mathf.Lerp(.28f,.86f,variation*variation) : pepper ? Mathf.Lerp(.32f,.92f,variation*variation) :
                 Mathf.Lerp(.43f,1.18f,variation*variation));
             // A sampled visible subset represents the entire gameplay spray; no GameObjects per grain.
-            bool show = Random01() < 0.5f;
+            float visualSample=Random01();
+            bool normalSample=visualSample<.5f;
+            bool show=visualSample<SeasoningFlowPolicy.VisibleSampleChance(flowMode);
             if (show) EmitFlight(origin, end, duration, size, angle, variation);
 
             if(!hitSomething)continue;
@@ -141,6 +166,7 @@ public class Shaker : MonoBehaviour
                 // In an open vessel, actual landed grains become measured
                 // components of that composition, instead of disappearing.
                 Component owner=hit.collider.GetComponent<Pan>();
+                if(!owner&&hit.collider.GetComponentInParent<FryerBasket>() is FryerBasket basket&&basket.Docked)owner=basket.Fryer;
                 if(!owner)owner=hit.collider.GetComponent<MixBowl>();
                 if(!owner)owner=hit.collider.GetComponent<EggBowl>();
                 if(!owner)owner=hit.collider.GetComponent<BreadingTray>();
@@ -173,9 +199,11 @@ public class Shaker : MonoBehaviour
             food.AddSeasoning(seasoning,dose,side);
             remainingGrams=Mathf.Max(0f,remainingGrams-dose*GramsPerDose);
             LastFoodAccepted+=dose*GramsPerDose;
-            // Preserve the original gameplay RNG call pattern; only the
-            // visual sampling threshold changes, never ray dose/compensation.
-            if (show && Random01() < .72f && settledRenderer && !food.customCooking)
+            // Preserve the original conditional RNG consumption in all modes,
+            // so changing visual density does not change subsequent ray aims.
+            // Extra coarse-flow samples use the existing independent variation.
+            float settleSample=normalSample?Random01():variation;
+            if (show && settleSample < .72f && settledRenderer && !food.customCooking)
                 SeasoningVisualState.Record(food, seasoning, side,
                     food.transform.InverseTransformPoint(hit.point), size,
                     angle * Mathf.Rad2Deg, variation, Time.time + duration);
@@ -410,6 +438,21 @@ public class Shaker : MonoBehaviour
 
     void OnGUI()
     {
+        if(!seasoning)return;
+        if(HasHeldControls())
+        {
+            // A stable screen-space hint, not a menu requiring the cursor to
+            // unlock. Actual accepted grams remain visible after key release.
+            float y=Screen.height-(CookerGameFlow.Demo!=null?204f:120f);
+            GUI.Box(new Rect(10f,y,350f,76f),"");
+            GUI.Label(new Rect(18f,y+2f,334f,23f),
+                $"{seasoning.name}  ·  {SeasoningFlowPolicy.Label(flowMode)}  (~{NominalGramsPerSecond:0.00}g/s)");
+            GUI.Label(new Rect(18f,y+23f,334f,23f),"SPACE shake  |  1 Fine · 2 Normal · 3 Coarse");
+            GUI.Label(new Rect(18f,y+45f,334f,23f),
+                $"Stock {remainingGrams:0.00}g  |  {(IsShaking?"Delivered":"Last shake")} {ShakeAcceptedGrams:0.00}g");
+            return;
+        }
+        // Preserve the existing stationary chili identifier.
         if(!SeasoningVisualState.IsChili(seasoning)||!Camera.main)return;
         Vector3 p=Camera.main.WorldToScreenPoint(transform.position+Vector3.up*.08f);
         if(p.z<=0||p.x<0||p.x>Screen.width||p.y<0||p.y>Screen.height)return;

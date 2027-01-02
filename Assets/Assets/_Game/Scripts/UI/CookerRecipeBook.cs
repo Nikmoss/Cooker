@@ -22,16 +22,16 @@ public static class CookerRecipeBook
                 "Season both broad sides of the steak. Start the skillet (H); a shallow film of oil is optional.",
                 "Sear one broad face to a good crust, flip (F), then sear the second. Add butter and hold B to baste.",
                 "Remove the steak near the lower target and allow carry-over. Cut the potato into even fries; gather with Shift + LMB.",
-                "Fry in K, remove when both core and color are right, then season. Plate both and press Enter."
+                "Drop fries into the basket, fry with K, lift by its handle and tap SPACE over the plate. Season and serve."
             },
             "For ticket seasoning: steak salt 2–5 and pepper 1.5–3 per broad face; fries each seasoning .5–1.5 total."),
         new Entry("Crispy fries", "CAMPAIGN TICKET", "Even cuts, hot oil, and a crisp golden outside.",
             "At least 80g • 88–100°C peak core • .50–1.30 crust • salt and pepper .5–1.5 each, total.",
             new[] {
                 "Use C to cut the potato; R changes the direction. Snap successive cuts through the middle for 16 even fries.",
-                "Shift + LMB gathers the neighboring fries. Place them in the fryer (K), using the valid footprint.",
-                "Watch the color and core together; smaller cuts cook much faster. Remove the batch before it burns.",
-                "Season the cooked fries, plate them and press Enter if a customer ordered fries."
+                "Shift + LMB gathers neighboring fries. Drop them into the wire basket and turn on the fryer (K).",
+                "Watch color and core; smaller cuts cook faster. Pick up the basket by its handle before they burn.",
+                "Aim the held basket at the plate and tap SPACE to tip the fries. Season and serve."
             },
             "Keep the fries together and avoid adding unrequested steak. F1 toggles the detailed game readings."),
         new Entry("Medium-well steak", "CAMPAIGN TICKET", "A darker, cooked-through center with balanced crust.",
@@ -111,14 +111,14 @@ public static class CookerRecipeBook
             },
             "An overly wet or dry ratio will not develop. Raw dough is not scored as a finished baked dish."),
         new Entry("Mayonnaise", "FREE COOKING", "Build an emulsion without flooding the yolk with oil.",
-            "18g yolk + 6g lemon juice + 60g oil. Keep cool and incorporate gradually.",
+            "18g yolk or 54g whole egg + 6g lemon + about 60g oil. Keep cool and incorporate gradually.",
             new[] {
-                "Hold an egg over the large bowl, Ctrl + X for yolk; retain the white cup for another mixture.",
-                "Add about 6g lemon juice with Space. Drop the bowl near the mixer base until it snaps in; press N from anywhere.",
-                "While the mixer runs, add oil in small pulses with Space. Between pulses allow the loose fat to incorporate.",
-                "When Mayonnaise is displayed, lift the bowl over a clean support and press P."
+                "Crack one egg into the bowl with X, or use Ctrl + X for a richer yolk-only mayonnaise.",
+                "Add about 6g lemon with SPACE. Hold shaker and choose 1/2/3 for fine/normal/coarse salt flow.",
+                "Whisk with M or dock the bowl and press N. Add oil in small SPACE pulses, mixing between each.",
+                "When Mayonnaise appears, hold G with the spoon over the bowl, SPACE over plate, then hold M and drag to style."
             },
-            "A fast unattended fat addition can split the emulsion. Do not heat the mixture."),
+            "Whole egg gives a lighter mayonnaise; yolk makes a richer one. Excess loose oil can split it; do not heat."),
         new Entry("Hollandaise", "FREE COOKING", "A gently warmed yolk-and-butter emulsion.",
             "18g yolk + 6g lemon juice + 40g butter. Aim for 60–69°C in the bowl.",
             new[] {

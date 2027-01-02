@@ -69,6 +69,15 @@ public sealed class MixBatch
             return (MixIngredient)best;
         }
     }
+    // A cold oil emulsion can retain the ordinary egg white rather than
+    // requiring separation. Yolk still supplies the emulsifier, while a
+    // realistic whole-egg white/yolk ratio and adequate oil are required.
+    // Keep this path separate from the existing warm butter emulsion.
+    static bool WholeEggMayoBase(float w,float y,float f,float s,float m,float a,float h,float b,float other)
+        =>other<.001f&&y>=1f&&w>=.17f*y&&w<=2.5f*y&&
+          f<.03f*y&&m<.12f*y&&h<.5f*y&&s<.3f*y&&
+          a/y>=.12f&&a/y<=.8f&&b<.08f*y;
+
     public MixResult Candidate
     {
         get
@@ -94,6 +103,11 @@ public sealed class MixBatch
                 if(o/y>=2 && o/y<=8 && b<.08f*y)return MixResult.Mayonnaise;
                 if(b/y>=2 && b/y<=6 && o<.08f*y)return MixResult.Hollandaise;
             }
+            // The retained white brings water/protein, so the oil range
+            // scales with both egg fractions for a lighter mayonnaise.
+            if(WholeEggMayoBase(w,y,f,s,m,a,h,b,other)&&
+                o>=2f*y+.65f*w&&o<=8f*y+1.5f*w)
+                return MixResult.Mayonnaise;
             if(other<.001f&&y>=1 && m/y>=3 && m/y<=11 && s/y>=.45f && s/y<=2.7f &&
                 w<.2f*y && f<.08f*y && (o+b)<.4f*y && a<.07f*y && h<.15f*m)
                 return MixResult.Custard;
@@ -170,7 +184,12 @@ public sealed class MixBatch
         bool emulsionBase=y>=1 && a/y>=.12f && a/y<=.8f && w<.17f*y && f<.03f*y
             && this[MixIngredient.Milk]<.12f*y && this[MixIngredient.Sugar]<.3f*y;
         bool butter=b>o;
-        if(emulsionBase && b+o>Eps)
+        // Allow the same genuine cold oil incorporation/damage progression
+        // while oil is being added to a whole egg. Do not wait until the
+        // final ratio is reached, and do not broaden the warm butter path.
+        bool wholeEggOil=!butter&&o>Eps&&WholeEggMayoBase(w,y,f,s,this[MixIngredient.Milk],
+            a,this[MixIngredient.Water],b,this[MixIngredient.RenderedFat]+this[MixIngredient.Crumbs]);
+        if((emulsionBase||wholeEggOil) && b+o>Eps)
         {
             bool correctTemp=butter?Temperature>=38&&Temperature<=73:Temperature<38;
             if(correctTemp && speed>0)

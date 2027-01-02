@@ -18,7 +18,11 @@ public class GrabController : MonoBehaviour
     float dragPlaneY;
     Vector3 pickupOffset;
     bool leftHeld = true, rightHeld = true, qHeld = true, eHeld = true, fHeld = true;
-    bool slowerHeld=true,fasterHeld=true;
+    bool slowerHeld=true,fasterHeld=true,spaceHeld=true;
+    float basketTipUntil;
+    Quaternion basketUpright;
+    string basketStatus="";
+    float basketStatusUntil;
     readonly List<(Transform t, Vector3 offset)> followers = new();
     readonly List<(Transform t, Vector3 offset)> ordered = new();
     // Real pieces resting in a held bowl travel with the vessel, not as a
@@ -97,6 +101,7 @@ public class GrabController : MonoBehaviour
         bool q = Edge(keyboard != null && keyboard.qKey.isPressed, ref qHeld);
         bool e = Edge(keyboard != null && keyboard.eKey.isPressed, ref eHeld);
         bool flip = Edge(keyboard != null && keyboard.fKey.isPressed, ref fHeld);
+        bool space=Edge(keyboard!=null&&keyboard.spaceKey.isPressed,ref spaceHeld);
 
         // Escape opens the cursor so the service overlay can offer a
         // main-menu button. A menu click must not become a pickup/relock.
@@ -139,7 +144,8 @@ public class GrabController : MonoBehaviour
         if(faster)sessionSensitivity=Mathf.Min(MaxSensitivity,sessionSensitivity+.25f);
         Vector2 delta = mouse.delta.ReadValue();
 
-        bool freeRotate = Holding && followers.Count == 0 && mouse.rightButton.isPressed;
+        bool basketHeld=Holding&&held.GetComponent<FryerBasket>();
+        bool freeRotate = Holding && !basketHeld && followers.Count == 0 && mouse.rightButton.isPressed;
         if (!freeRotate)
         {
             // Resolution-independent sensitivity; avoid placing the virtual
@@ -155,7 +161,7 @@ public class GrabController : MonoBehaviour
             if(click&&Physics.Raycast(ray,out RaycastHit hit))
             {
                 bool group=keyboard!=null&&(keyboard.leftShiftKey.isPressed||keyboard.rightShiftKey.isPressed);
-                if(hit.collider.TryGetComponent(out Grabbable item))TryPickup(item,group);
+                if(hit.collider.GetComponentInParent<Grabbable>() is Grabbable item)TryPickup(item,group);
                 else if(hit.collider.TryGetComponent(out Pan pan)&&pan.TryGetComponent(out PanMixture content))
                 {
                     var set=content.TryLiftSetPortion(hit.point);
@@ -170,9 +176,9 @@ public class GrabController : MonoBehaviour
             lift = Mathf.Clamp(lift + Mathf.Sign(scroll) * .03f, .05f, .6f);
 
         if (followers.Count > 0 && turnStack) TurnStack();
-        if (q) TurnHeld(-90f);
-        if (e) TurnHeld(90f);
-        if (flip && followers.Count == 0)
+        if (q&&!basketHeld) TurnHeld(-90f);
+        if (e&&!basketHeld) TurnHeld(90f);
+        if (flip && !basketHeld && followers.Count == 0)
             held.transform.rotation = Quaternion.AngleAxis(180f, Vector3.right) *
                                       NearestOrthogonal(held.transform.rotation);
         if (freeRotate && delta.sqrMagnitude > 0)
@@ -192,8 +198,20 @@ public class GrabController : MonoBehaviour
         }
         point += pickupOffset;
         point=SnapMixerTarget(point);
+        if(basketHeld)
+        {
+            // Tip only during a deliberate unload; manually flipping a full
+            // basket must not move its hidden cargo through the counter.
+            if(Time.unscaledTime>=basketTipUntil)held.transform.rotation=Quaternion.identity;
+            if(held.GetComponent<FryerBasket>().TryDock(point,out Vector3 dock))point=dock;
+        }
         BuildPlan(point);
         MoveHeldAbovePlan(point);
+        if(basketHeld&&space)TryTipBasket();
+        if(basketHeld&&Time.unscaledTime<basketTipUntil)
+        {
+            HideMarkers();return;
+        }
         ShowMarkers();
         if (click && canDrop && !freeRotate) CommitPlacement(true);
     }
@@ -206,6 +224,14 @@ public class GrabController : MonoBehaviour
         Collider col = item.GetComponent<Collider>();
         Renderer rend = item.GetComponent<Renderer>();
         if (!col || !col.enabled || !rend) return false;
+        var basket=item.GetComponent<FryerBasket>();
+        if(basket)
+        {
+            // Do not catch a baton mid-flight, which would otherwise preserve
+            // a floating pose in the basket. Normal cooking is much longer.
+            foreach(var food in FoodState.All)
+                if(basket.Contains(food)&&FoodDropPhysics.Moving(food))return false;
+        }
         held = item;
         followers.Clear();
         placements.Clear();
@@ -221,6 +247,12 @@ public class GrabController : MonoBehaviour
         dropPhysics?.RememberSupport(item.transform);
         dropPhysics?.Take(item.transform);
         CaptureVesselCargo(item,col);
+        if(basket)
+        {
+            pickupOffset=Vector3.zero;
+            basket.SetHeld(true);
+            basketTipUntil=0;
+        }
         col.enabled = false;
         if (group&&DemoKitchenGate.Allows(Cooker.Demo.DemoUnlock.PotatoSupply)) Gather(item);
         Physics.SyncTransforms();
@@ -319,6 +351,34 @@ public class GrabController : MonoBehaviour
 
         Physics.SyncTransforms();
         canDrop = true;
+        if(held.TryGetComponent(out FryerBasket basket))
+        {
+            bool overFryer=basket.Fryer&&Vector2.Distance(new Vector2(target.x,target.z),
+                new Vector2(basket.DockPosition.x,basket.DockPosition.z))<basket.Radius;
+            if(basket.TryDock(target,out Vector3 dock))
+            {
+                placements.Add(new Placement{t=held.transform,position=dock,center=dock,
+                    half=new Vector3(basket.Radius,.0015f,basket.Radius),rotation=Quaternion.identity,
+                    valid=true,ground=dock.y});return;
+            }
+            // If loose food prevents docking, do not place a fake tilted
+            // basket on top of it. Hover away to park on a work surface.
+            if(overFryer)
+            {
+                canDrop=false;
+                placements.Add(new Placement{t=held.transform,position=held.transform.position,center=target,
+                    half=new Vector3(basket.Radius,.0015f,basket.Radius),rotation=Quaternion.identity,
+                    valid=false,ground=basket.DockPosition.y});return;
+            }
+            Placement resting=PlanSingle(held.transform,target,Quaternion.identity,null);
+            // Never serve by placing the basket itself on food/a plate.
+            foreach(var plate in FindObjectsByType<Plate>(FindObjectsSortMode.None))
+            {
+                Vector3 d=resting.position-plate.transform.position;d.y=0;
+                if(d.magnitude<plate.GetComponent<Collider>().bounds.extents.x+basket.Radius*.6f)resting.valid=false;
+            }
+            canDrop=resting.valid;placements.Add(resting);return;
+        }
         foreach (var item in ordered)
         {
             Placement p = PlanSingle(item.t, target + item.offset, NearestOrthogonal(item.t.rotation), placements);
@@ -387,18 +447,20 @@ public class GrabController : MonoBehaviour
     void CaptureVesselCargo(Grabbable item,Collider support)
     {
         vesselCargo.Clear();
-        if(!(item.GetComponent<MixBowl>()||item.GetComponent<EggBowl>()||item.GetComponent<VesselCup>()))return;
+        var basket=item.GetComponent<FryerBasket>();
+        if(!(basket||item.GetComponent<MixBowl>()||item.GetComponent<EggBowl>()||item.GetComponent<VesselCup>()))return;
         var inverse=Quaternion.Inverse(item.transform.rotation);
         // Snapshot all directly supported pieces before disabling any.
         foreach(var food in FoodState.All)
         {
-            if(!food||!food.GetComponent<Grabbable>()||!BreadingCoating.TouchesSupport(food,support))continue;
+            if(!food||!food.GetComponent<Grabbable>()||
+                !(basket?basket.Contains(food):BreadingCoating.TouchesSupport(food,support)))continue;
             vesselCargo.Add((food,inverse*(food.transform.position-item.transform.position),
                 inverse*food.transform.rotation));
         }
         // Collect a connected stack, so lifting the bowl does not leave
         // unsupported upper pieces floating on the counter.
-        for(int i=0;i<vesselCargo.Count;i++)
+        for(int i=0;!basket&&i<vesselCargo.Count;i++)
         {
             var lower=vesselCargo[i].food;
             var lowerCollider=lower.GetComponent<Collider>();
@@ -460,9 +522,92 @@ public class GrabController : MonoBehaviour
         return count;
     }
 
+    void BasketTell(string text){basketStatus=text;basketStatusUntil=Time.unscaledTime+2.6f;}
+
+    public bool TryTipBasket()
+    {
+        if(!held||!held.TryGetComponent(out FryerBasket basket)||Time.unscaledTime<basketTipUntil)return false;
+        if(vesselCargo.Count==0){BasketTell("Basket empty");return false;}
+        Plate plate=null;
+        foreach(var candidate in FindObjectsByType<Plate>(FindObjectsSortMode.None))
+        {
+            Vector3 delta=held.transform.position-candidate.transform.position;delta.y=0;
+            if(delta.magnitude<candidate.GetComponent<Collider>().bounds.extents.x){plate=candidate;break;}
+        }
+        if(!plate){BasketTell("Aim basket over the plate");return false;}
+        var support=plate.GetComponent<Collider>();
+        Physics.SyncTransforms();
+        if(!Physics.Raycast(held.transform.position,Vector3.down,out RaycastHit aimHit,1.3f,
+            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+            (aimHit.collider!=support&&!(aimHit.collider.TryGetComponent(out FoodState actual)&&plate.SupportsFood(actual))))
+        {BasketTell("Plate obstructed - keep contents");return false;}
+        Vector3 aim=plate.transform.position;
+        // Real gravity, collision and angular movement, distributed around
+        // the intended landing point; a staggered footprint keeps launches
+        // from starting inside each other.
+        var plans=new List<(FoodState food,Vector3 start,Vector3 fallback,Quaternion rotation)>();
+        for(int i=0;i<vesselCargo.Count;i++)
+        {
+            var cargo=vesselCargo[i];if(!cargo.food)continue;
+            var food=cargo.food;
+            if(!FoodDropPhysics.CanSimulate(food)||food.GetComponent<Rigidbody>())continue;
+            Quaternion rotation=food.transform.rotation;
+            bool slender=FoodDropPhysics.IsSlenderPotato(food);
+            if(slender)rotation=FoodDropPhysics.FlatRotation(food,rotation,137.5f*i,(i%3-1)*8f);
+            var extent=Vector3.Scale(food.GetComponent<Renderer>().localBounds.extents,Abs(food.transform.lossyScale));
+            Vector3 half=Abs(rotation*new Vector3(extent.x,0,0))+Abs(rotation*new Vector3(0,extent.y,0))+
+                Abs(rotation*new Vector3(0,0,extent.z));
+            float safe=FoodDropPolicy.SafeLandingRadius(support.bounds.extents.x,new Vector2(half.x,half.z).magnitude);
+            if(safe<=.002f){BasketTell("Piece too large for this plate");return false;}
+            Vector3 d=food.transform.position-aim;d.y=0;
+            // Keep each release near the visible cargo but bias inward and
+            // add deterministic golden-angle scatter for a natural pile.
+            float angle=i*2.39996323f;
+            float radius=Mathf.Min(safe*.85f,.026f*Mathf.Sqrt(i));
+            Vector3 scatter=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*radius;
+            Vector3 target=aim+Vector3.ClampMagnitude(d*.40f+scatter,safe*.90f);
+            // Do not accidentally pour on a bowl, shaker or other tool
+            // that happens to be covering the proposed plate location.
+            if(!Physics.Raycast(new Vector3(target.x,2.5f,target.z),Vector3.down,out RaycastHit landingHit,5f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||
+                (landingHit.collider!=support&&!(landingHit.collider.TryGetComponent(out FoodState existing)&&plate.SupportsFood(existing))))
+            {BasketTell("Plate obstructed - keep contents");return false;}
+            Placement plan=PlanSingle(food.transform,target,rotation,null);
+            if(!plan.valid||plan.ground<support.bounds.max.y-.018f){BasketTell("Plate obstructed - keep contents");return false;}
+            Vector3 start=plan.position+Vector3.up*Mathf.Max(.065f,food.transform.position.y-plan.position.y);
+            // Avoid overlapping simultaneous bodies; exact per-piece volume
+            // is unaffected by staggered physical release height.
+            foreach(var old in plans)
+                if(Vector2.Distance(new Vector2(old.start.x,old.start.z),new Vector2(start.x,start.z))<
+                    Mathf.Max(half.x,half.z)*1.8f&&Mathf.Abs(start.y-old.start.y)<half.y*2f+.018f)
+                    start.y=old.start.y+half.y*2f+.022f;
+            plans.Add((food,start,plan.position,rotation));
+        }
+        if(plans.Count==0)return false;
+        basketUpright=held.transform.rotation;
+        held.transform.rotation=Quaternion.AngleAxis(-68f,Vector3.right)*basketUpright;
+        basketTipUntil=Time.unscaledTime+.36f;
+        int released=0;
+        foreach(var plan in plans)
+        {
+            if(!dropPhysics.TryBasketDrop(plan.food,plan.start,plan.fallback,plan.rotation,plate))continue;
+            vesselCargo.RemoveAll(c=>c.food==plan.food);released++;
+        }
+        Physics.SyncTransforms();BasketTell($"{released} pieces tipped onto plate");
+        return released>0;
+    }
+
     void PlaceVesselCargo()
     {
         MoveVesselCargo();
+        if(held&&held.GetComponent<FryerBasket>())
+        {
+            // The collected, settled pile remains inside the basket on
+            // lowering. Replanning each piece would snap it upright.
+            foreach(var cargo in vesselCargo)
+                if(cargo.food)cargo.food.GetComponent<Collider>().enabled=true;
+            vesselCargo.Clear();Physics.SyncTransforms();return;
+        }
         vesselCargo.RemoveAll(c=>!c.food);
         vesselCargo.Sort((a,b)=>a.food.transform.position.y.CompareTo(b.food.transform.position.y));
         Physics.SyncTransforms();
@@ -543,6 +688,7 @@ public class GrabController : MonoBehaviour
             if (physical && dropPhysics && dropPhysics.TryDrop(p.t,p.position,p.rotation)) continue;
             p.t.SetPositionAndRotation(p.position, p.rotation);
             p.t.GetComponent<Collider>().enabled = true;
+            if(p.t.TryGetComponent(out FryerBasket basket))basket.SetHeld(false);
         }
         Physics.SyncTransforms();
         PlaceVesselCargo();
@@ -647,6 +793,14 @@ public class GrabController : MonoBehaviour
         string pickupHelp=DemoKitchenGate.Allows(Cooker.Demo.DemoUnlock.PotatoSupply)
             ? "LMB pick up  ·  Shift+LMB gather  ·  C cut  ·  R change cut direction"
             : "LMB pick up";
+        if(Holding&&held.TryGetComponent(out FryerBasket basket))
+        {
+            string note=Time.unscaledTime<basketStatusUntil?"  |  "+basketStatus:"";
+            GUI.Label(new Rect(10,Screen.height-30,Screen.width-20,25),
+                $"Basket {vesselCargo.Count} pieces  ·  LMB lower/park  ·  SPACE tip over plate  ·  Wheel height{note}");
+            return;
+        }
+        if(!Holding&&FryerBasket.All.Count>0)pickupHelp+="  ·  LMB basket handle to lift";
         GUI.Label(new Rect(10, Screen.height - 30, Screen.width-20, 25), Holding
             ? $"Holding {HeldCount} | LMB drop  ·  RMB rotate  ·  Q/E turn  ·  F flip  ·  Wheel height{(CanDrop ? "" : "  |  Move over a support")}"
             : $"{pickupHelp}  ·  Cursor {sessionSensitivity:0.00}x (- / +)");
@@ -659,6 +813,7 @@ public class GrabController : MonoBehaviour
         {
             var col = held.GetComponent<Collider>();
             if (col) col.enabled = true;
+            if(held.TryGetComponent(out FryerBasket basket))basket.SetHeld(false);
             foreach (var f in followers)
                 if (f.t && f.t.TryGetComponent<Collider>(out var c)) c.enabled = true;
         }
