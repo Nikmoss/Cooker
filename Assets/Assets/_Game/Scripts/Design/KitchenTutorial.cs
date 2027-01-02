@@ -151,7 +151,11 @@ public sealed class KitchenTutorial : MonoBehaviour
         float sm = Mathf.Max(1f, steakMass), fm = Mathf.Max(1f, fryMass);
         string steakStatus = $"Steak core {steakCore/sm:0}°C  |  crust {firstCrust/sm:0.00} / {secondCrust/sm:0.00}";
         string fryStatus = $"Fries {goldenPieces}/{pieces} ready  |  core {fryCore/fm:0}°C";
-        if ((int)progress.Step >= (int)TutorialStep.CutPotato)
+        if (progress.Step == TutorialStep.SeasonSteak)
+            live = DoseSummary(steak, true);
+        else if (progress.Step == TutorialStep.SeasonAndServe)
+            live = DoseSummary(fries, false);
+        else if ((int)progress.Step >= (int)TutorialStep.CutPotato)
             live = progress.Step == TutorialStep.FryPotato && fryer != null
                 ? $"{fryStatus}   •   fryer {fryer.temperature:0}°C"
                 : $"{fryStatus}   •   steak peak {steakPeak/sm:0}°C";
@@ -167,6 +171,39 @@ public sealed class KitchenTutorial : MonoBehaviour
             potatoCut = pieces >= 4 && cutMass >= Mathf.Max(1f,fries.minAmount),
             friesReady = friedMass >= Mathf.Max(1f,fries.minAmount)
         };
+    }
+
+    // Expose approximate dose targets rather than instructing a fixed shake
+    // duration, since the actual spray depends on height and aim.
+    static string DoseSummary(Requirement r, bool bothFaces)
+    {
+        if (r.seasonings == null) return "";
+        string result = "";
+        foreach (var need in r.seasonings)
+        {
+            if (need == null || need.seasoning == null) continue;
+            float total = 0, a = 0, b = 0;
+            foreach (var food in FoodState.All)
+            {
+                if (!food || food.data != r.ingredient || food.amount <= 0f) continue;
+                total += food.amount;
+                if (bothFaces)
+                {
+                    // The initial steak's broad faces are local 0 and 1,
+                    // regardless of the player's current world rotation.
+                    a += food.Level(need.seasoning,0)*food.amount;
+                    b += food.Level(need.seasoning,1)*food.amount;
+                }
+                else
+                    for (int face=0; face<6; face++)
+                        a += food.Level(need.seasoning,face)*food.amount;
+            }
+            float mass = Mathf.Max(1f,total);
+            if (result.Length > 0) result += "     •     ";
+            string dose = bothFaces ? $"{a/mass:0.0}/{b/mass:0.0}" : $"{a/mass:0.0}";
+            result += $"{need.seasoning.name}: {dose} (target {need.min:0.#}–{need.max:0.#})";
+        }
+        return result;
     }
 
     static bool SeasonedBoth(FoodState food, Requirement requirement)
@@ -193,7 +230,7 @@ public sealed class KitchenTutorial : MonoBehaviour
             case TutorialStep.Pickup:
                 return ("Welcome, chef!", "Pick up an ingredient with LEFT CLICK; move the mouse and click again to place it at the green footprint. F flips a held steak.");
             case TutorialStep.SeasonSteak:
-                return ("Season the steak", "Grab the salt and pepper shakers. Hold SPACE over one broad face. Pick up the steak, press F to flip, drop it, and season the other face.");
+                return ("Season the steak", "Hold SPACE with salt and pepper over one broad face. Watch the two dose readings below. Pick up the steak, press F, drop it, and season the other face.");
             case TutorialStep.SearFirstFace:
                 return ("Heat the skillet (right)", $"H turns the skillet on. High heat sears best; optionally hold SPACE briefly with the oil bottle over the pan. Place steak and brown one face to {steak.minCrust:0.0} crust.");
             case TutorialStep.SearSecondFace:
@@ -205,7 +242,7 @@ public sealed class KitchenTutorial : MonoBehaviour
             case TutorialStep.FryPotato:
                 return ("Fry until golden (back)", $"K turns on the fryer. Shift+click a potato piece to gather the batch, drop at the green outlines. Remove when golden and core reaches {fries.minCore:0}°C.");
             default:
-                return ("Season and serve", "Hold SPACE with salt and pepper over the fries. Put the rested steak and fries on the dark plate, then press ENTER to serve. Read the feedback; ENTER starts the next customer.");
+                return ("Season and serve", "Season fries with SPACE and check the dose targets. Put the rested steak and fries on the dark plate. ENTER serves; read the feedback and ENTER starts the next customer.");
         }
     }
 
