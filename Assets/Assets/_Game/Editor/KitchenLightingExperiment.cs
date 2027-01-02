@@ -56,8 +56,8 @@ public static class KitchenLightingExperiment
         key.lightmapBakeType = LightmapBakeType.Mixed;
         // Real-time direct illumination and moving-object shadows remain.
         key.shadows = LightShadows.Soft;
-        SetFill("Kitchen cool bounce fill", .22f);
-        SetFill("Neutral soft fill", .14f);
+        SetFill("Kitchen cool bounce fill", .36f);
+        SetFill("Neutral soft fill", .24f);
         Record(key);
 
         var environment = GameObject.Find("KitchenEnvironment");
