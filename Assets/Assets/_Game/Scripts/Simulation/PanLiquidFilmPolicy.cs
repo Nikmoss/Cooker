@@ -32,9 +32,16 @@ public static class PanLiquidFilmPolicy
         float water=b[MixIngredient.Water],acid=b[MixIngredient.Acid],milk=b[MixIngredient.Milk];
         float oil=b[MixIngredient.Oil]+b[MixIngredient.RenderedFat]+b[MixIngredient.Butter];
         float white=b[MixIngredient.White],yolk=b[MixIngredient.Yolk],sugar=b[MixIngredient.Sugar];
-        float opacity=(.30f*water+.51f*acid+.98f*milk+.52f*oil+.53f*white+.97f*yolk+.35f*sugar+
+        float opacity=(.16f*water+.25f*acid+.98f*milk+.34f*oil+.46f*white+.97f*yolk+.24f*sugar+
             Math.Max(0,total-water-acid-milk-oil-white-yolk-sugar)*.84f)/total;
         return Unit(opacity+.3f*b.CookProgress*(white+yolk+sugar)/total);
+    }
+    // Soft optical contact line. Geometry and integrated volume profile
+    // are independent: this is only an absorption/coverage fade.
+    public static float EdgeOpacity(float fraction)
+    {
+        float t=Unit((1f-fraction)/.22f);
+        return t*t*(3f-2f*t);
     }
     public static float LitersEquivalent(MixBatch b)
     {

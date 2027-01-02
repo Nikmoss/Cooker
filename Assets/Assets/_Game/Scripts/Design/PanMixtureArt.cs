@@ -14,6 +14,7 @@ public sealed class PanMixtureArt : MonoBehaviour
     readonly List<Color> grainColors=new(PanSeasoningVisualPolicy.MaxGrains*PanSeasoningVisualPolicy.VerticesPerGrain);
     Mesh mesh;
     Material material,grainMaterial;
+    static Texture2D filmEdgeMask;
     MeshRenderer surfaceRenderer;
     float refreshAt,lastFilmTime,filmRadius,filmPhase,filmMobility;
     Vector2 filmCenter;
@@ -97,6 +98,7 @@ public sealed class PanMixtureArt : MonoBehaviour
             return;
         }
         ShowingLiquidFilm=false;filmRadius=0;VisibleFilmDepthMeters=0;
+        ClearFilmMask();
         EggVisual.Paint(material,color,Mathf.Lerp(.71f,.27f,set),alpha);
         vertices.Clear();uv.Clear();indices.Clear();
         float sy=Mathf.Max(.001f,Mathf.Abs(pan.transform.lossyScale.y));
@@ -150,9 +152,26 @@ public sealed class PanMixtureArt : MonoBehaviour
         lastFilmTime=now;ShowingLiquidFilm=true;
         float mobility=PanLiquidFilmPolicy.Mobility(batch);
         filmRadius=PanLiquidFilmPolicy.AdvanceRadius(filmRadius,authorityRadius,mobility,dt);
-        BowlLiquidSurface.Appearance(batch,out Color color,out _,out float smooth,out _);
+        // The tint in a thin coating is much weaker than a bowl full of
+        // juice. Pale neutral straw, clear gray water, warm oil; the dark
+        // skillet remains readable through the liquid.
+        Color color=Color.black;
+        for(int i=0;i<=(int)MixIngredient.Chili;i++)
+        {
+            MixIngredient ingredient=(MixIngredient)i;
+            Color tint=ingredient switch {
+                MixIngredient.Acid=>new Color(.84f,.82f,.66f),
+                MixIngredient.Water=>new Color(.79f,.84f,.86f),
+                MixIngredient.Oil=>new Color(.82f,.73f,.45f),
+                MixIngredient.Sugar=>new Color(.92f,.91f,.86f),
+                _=>BowlLiquidSurface.StreamColor(ingredient)};
+            color+=tint*(batch[ingredient]/batch.Mass);
+        }
+        BowlLiquidSurface.Appearance(batch,out _,out _,out float smooth,out _);
         if(batch.CookBrowning>.01f)color=Color.Lerp(color,new Color(.43f,.23f,.075f),Mathf.Clamp01(batch.CookBrowning*.75f));
-        EggVisual.Paint(material,color,Mathf.Lerp(smooth,.95f,mobility),PanLiquidFilmPolicy.Opacity(batch));
+        EggVisual.Paint(material,color,Mathf.Lerp(smooth,.98f,mobility),PanLiquidFilmPolicy.Opacity(batch));
+        if(material.HasProperty("_BaseMap"))material.SetTexture("_BaseMap",FilmMask());
+        else if(material.HasProperty("_MainTex"))material.SetTexture("_MainTex",FilmMask());
         vertices.Clear();uv.Clear();indices.Clear();
         float sy=Mathf.Max(.001f,Mathf.Abs(pan.transform.lossyScale.y));
         float sxz=Mathf.Abs(pan.transform.lossyScale.x*pan.transform.lossyScale.z);
@@ -213,8 +232,26 @@ public sealed class PanMixtureArt : MonoBehaviour
         mesh.RecalculateNormals();mesh.RecalculateBounds();
     }
 
-    static float FilmShape(float angle,float time)=>.94f+.032f*Mathf.Sin(3*angle+.9f)+
-        .020f*Mathf.Sin(7*angle-1.6f)+.008f*Mathf.Sin(5*angle+time*2.7f);
+    static float FilmShape(float angle,float time)=>.94f+.021f*Mathf.Sin(angle+.7f)+
+        .023f*Mathf.Sin(3*angle+.9f)+.010f*Mathf.Sin(7*angle-1.6f)+.006f*Mathf.Sin(5*angle+time*2.7f);
+
+    static Texture2D FilmMask()
+    {
+        if(filmEdgeMask)return filmEdgeMask;
+        const int n=64;
+        filmEdgeMask=new Texture2D(1,n,TextureFormat.RGBA32,false,true){
+            name="Cooker film contact-line alpha",wrapMode=TextureWrapMode.Clamp,
+            filterMode=FilterMode.Bilinear,hideFlags=HideFlags.HideAndDontSave};
+        var pixels=new Color32[n];
+        for(int i=0;i<n;i++)pixels[i]=new Color32(255,255,255,(byte)Mathf.RoundToInt(255*PanLiquidFilmPolicy.EdgeOpacity(i/(float)(n-1))));
+        filmEdgeMask.SetPixels32(pixels);filmEdgeMask.Apply(false,true);
+        return filmEdgeMask;
+    }
+    void ClearFilmMask()
+    {
+        if(material.HasProperty("_BaseMap"))material.SetTexture("_BaseMap",null);
+        else if(material.HasProperty("_MainTex"))material.SetTexture("_MainTex",null);
+    }
 
     // Purely cosmetic landing height; acceptance/path tests retain their
     // original region surface. Sample the same shape/depth profile.

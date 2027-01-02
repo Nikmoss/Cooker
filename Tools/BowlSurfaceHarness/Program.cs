@@ -56,7 +56,11 @@ Check(!PanLiquidFilmPolicy.IsFilm(Batch((MixIngredient.Flour,25),(MixIngredient.
 Check(!PanLiquidFilmPolicy.IsFilm(Batch((MixIngredient.Water,5),(MixIngredient.Sugar,30))),"Dense syrup no film");
 Check(PanLiquidFilmPolicy.Opacity(Batch((MixIngredient.Milk,20)))>.95f,"Milk opaque");
 Check(PanLiquidFilmPolicy.Opacity(Batch((MixIngredient.Water,20)))<.40f,"Water translucent");
-Check(PanLiquidFilmPolicy.Opacity(Batch((MixIngredient.Acid,20)))<.65f,"Lemon translucent");
+Check(PanLiquidFilmPolicy.Opacity(Batch((MixIngredient.Acid,20)))<.30f,"Lemon thin wet coating");
+Check(PanLiquidFilmPolicy.Opacity(Batch((MixIngredient.Water,20)))<.20f,"Water clear");
+Check(PanLiquidFilmPolicy.Opacity(Batch((MixIngredient.Oil,20)))>PanLiquidFilmPolicy.Opacity(Batch((MixIngredient.Acid,20))),"Oil more tinted than lemon");
+Check(PanLiquidFilmPolicy.EdgeOpacity(0)==1f&&PanLiquidFilmPolicy.EdgeOpacity(1)==0f,"Optical edge fades to transparent");
+for(int k=0;k<100;k++)Check(PanLiquidFilmPolicy.EdgeOpacity(k*.01f)>=PanLiquidFilmPolicy.EdgeOpacity((k+1)*.01f),"Monotonic contact-line opacity");
 Check(PanLiquidFilmPolicy.Profile(0)==1f&&PanLiquidFilmPolicy.Profile(1)==0f,"Tapered contact line");
 foreach(float fps in new[]{30f,60f,120f}) {
  float r=PanLiquidFilmPolicy.AdvanceRadius(0,.15f,1,0),previous=r;
