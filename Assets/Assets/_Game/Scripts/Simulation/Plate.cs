@@ -358,8 +358,8 @@ public class Plate : MonoBehaviour
         }
         cachedDemoHint=hint;
         cachedDemoControls=Demo.StageIndex==0?"LMB grab/drop  ·  H heat  ·  SPACE pour oil  ·  F flip  ·  B baste  ·  Enter serve":
-            Demo.StageIndex==1?"SPACE season  ·  H heat  ·  F flip  ·  T taste plated food  ·  Enter serve":
-            "C cut · R direction · K fry · M mix · G scoop · SPACE pour / plate · P portion · T taste";
+            Demo.StageIndex==1?"SPACE season · 1/2/3 shaker dose · H heat · F flip · T taste · Enter serve":
+            "C cut · R direction · K fry · LMB basket · SPACE tip/pour · G collect · M mix/style";
     }
 
     void DrawDemoCoach()

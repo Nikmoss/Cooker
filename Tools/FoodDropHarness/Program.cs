@@ -35,5 +35,13 @@ foreach(var hz in new[]{30,50,60,120}){
  while(stable<StableSeconds){elapsed+=dt;stable+=dt;}
  Check(elapsed>=StableSeconds&&elapsed<StableSeconds+dt+.0001f,$"settle delay at {hz}Hz");
 }
+Check(Slender(.03f,.12f,.03f),"16-cut baton may tumble");
+Check(Slender(.12f,.03f,.03f),"axis invariant potato baton");
+Check(Slender(.06f,.12f,.06f),"four-cut piece may tumble");
+Check(!Slender(.12f,.12f,.12f),"whole potato stays aligned");
+Check(!Slender(.03f,.12f,.12f),"broad slice stays aligned");
+Check(!Slender(0,.12f,.03f),"invalid zero shape rejected");
+Check(Near(SafeLandingRadius(.225f,.06f),.151f),"plate center radius leaves projected fry footprint margin");
+Check(Near(SafeLandingRadius(.05f,.06f),0),"too large plate rejected");
 Console.WriteLine($"Food drop policy: {passed}/{count} checks passed");
 return passed==count?0:1;

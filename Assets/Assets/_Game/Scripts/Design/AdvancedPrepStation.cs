@@ -46,6 +46,7 @@ public static class AdvancedPrepStation
         if(!InstallWorktop())return;
         MixingSupply.SpawnBowl(new Vector3(2.42f,Top+MixingSupply.BowlSize.y*.5f,-.39f));
         VesselCup.Spawn(new Vector3(2.575f,Top+.055f*.5f,-.09f));
+        VesselCup.SpawnPlatingSpoon(new Vector3(2.36f,Top+.022f*.5f,-.60f));
         MixingSupply.SpawnJar(new Vector3(2.18f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Sugar,300f);
         MixingSupply.SpawnJar(new Vector3(2.50f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Acid,100f);
     }
@@ -57,6 +58,7 @@ public static class AdvancedPrepStation
         MixingSupply.SpawnBowl(new Vector3(2.42f,Top+MixingSupply.BowlSize.y*.5f,-.39f));
         MixingSupply.SpawnMixer(new Vector3(2.42f,Top+MixingSupply.MixerSize.y*.5f,.14f));
         VesselCup.Spawn(new Vector3(2.575f,Top+.055f*.5f,-.09f));
+        VesselCup.SpawnPlatingSpoon(new Vector3(2.36f,Top+.022f*.5f,-.60f));
         MixingSupply.SpawnJar(new Vector3(2.02f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Flour,500f);
         MixingSupply.SpawnJar(new Vector3(2.18f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Sugar,300f);
         MixingSupply.SpawnJar(new Vector3(2.34f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Milk,400f);

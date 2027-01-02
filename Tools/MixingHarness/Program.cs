@@ -26,6 +26,13 @@ static class Program
         for(int i=0;i<6;i++){b.Add(MixIngredient.Oil,10);Run(b,1.3f,1.9f,fps:fps);}
         Run(b,6,1.9f,fps:fps);return b;
     }
+    static MixBatch WholeEggBase()=>Bowl((MixIngredient.White,36),(MixIngredient.Yolk,18),(MixIngredient.Acid,6.08f),(MixIngredient.Salt,.8f));
+    static MixBatch WholeEggMayo(int fps)
+    {
+        var b=WholeEggBase();
+        for(int i=0;i<6;i++){b.Add(MixIngredient.Oil,10.08f);Run(b,1.3f,1.9f,fps:fps);}
+        Run(b,6,1.9f,fps:fps);return b;
+    }
     static MixBatch Hollandaise()
     {
         var b=Base();Run(b,5f,1,69,true);
@@ -67,6 +74,38 @@ static class Program
         Check(b.Result==MixResult.Dough,"milk hydrates flour");
         b=Mayo(60);Console.WriteLine($"Mayo {b.Result} {b.Progress:0.00}, loose {b.LooseFat:0.00}");
         Check(b.Result==MixResult.Mayonnaise,"incremental oil mayo");
+        // Whole-egg recipe from actual user playtest: white and yolk,
+        // lemon and salt, gradual oil while whisking. No ingredient disappears.
+        b=WholeEggMayo(60);
+        Console.WriteLine($"Whole egg mayo {b.Result} {b.Progress:0.00}, loose {b.LooseFat:0.00}");
+        Check(b.Result==MixResult.Mayonnaise,"actual whole egg + lemon + oil + salt emulsifies");
+        Near(b.Mass,121.36f,.001f,"whole-egg mayo total physical mass");
+        p=b.Take(40);
+        Check(p.Result==MixResult.Mayonnaise&&b.Result==MixResult.Mayonnaise,"whole mayonnaise retains work in both portions");
+        Near(b[MixIngredient.White]+p[MixIngredient.White],36,.001f,"whole white conserved");
+        Near(b[MixIngredient.Yolk]+p[MixIngredient.Yolk],18,.001f,"whole yolk conserved");
+        Near(b[MixIngredient.Oil]+p[MixIngredient.Oil],60.48f,.001f,"whole oil conserved");
+        Near(b[MixIngredient.Acid]+p[MixIngredient.Acid],6.08f,.001f,"whole lemon conserved");
+        Near(b[MixIngredient.Salt]+p[MixIngredient.Salt],.8f,.001f,"whole salt conserved");
+        var wholeDump=WholeEggBase();wholeDump.Add(MixIngredient.Oil,60.48f);
+        Run(wholeDump,25,0);
+        Check(wholeDump.Result==MixResult.Split,"whole-egg oil dumped unattended splits just as yolk-only");
+        b=WholeEggBase();b.Add(MixIngredient.Oil,60.48f);Run(b,20,1);
+        Check(b.Result==MixResult.Mayonnaise,"prompt active whisking also rescues whole-oil addition");
+        b=WholeEggBase();b.Add(MixIngredient.Oil,45);Run(b,30,1);
+        Check(b.Candidate!=MixResult.Mayonnaise,"whole egg too little oil stays distinct");
+        b=WholeEggBase();b.Add(MixIngredient.Oil,220);Run(b,30,1);
+        Check(b.Result!=MixResult.Mayonnaise,"whole egg excessive oil does not yield finished mayo");
+        b=Bowl((MixIngredient.White,54),(MixIngredient.Yolk,18),(MixIngredient.Acid,6),(MixIngredient.Oil,72));Run(b,25,1);
+        Check(b.Result!=MixResult.Mayonnaise,"unbalanced white/yolk ratio rejected");
+        b=Bowl((MixIngredient.White,36),(MixIngredient.Oil,60),(MixIngredient.Acid,6));Run(b,25,1);
+        Check(b.Result!=MixResult.Mayonnaise,"white/oil/lemon without yolk not mayo");
+        b=Bowl((MixIngredient.White,36),(MixIngredient.Yolk,18),(MixIngredient.Oil,60));Run(b,25,1);
+        Check(b.Result!=MixResult.Mayonnaise,"whole egg without acid not stable mayo");
+        b=WholeEggBase();b.Add(MixIngredient.Butter,60);Run(b,40,1,69,true);
+        Check(b.Result!=MixResult.Hollandaise&&b.Result!=MixResult.Mayonnaise,"warm whole egg butter not either emulsion recipe");
+        b=WholeEggBase();b.Add(MixIngredient.Oil,60.48f,90);Run(b,30,1,70,true);
+        Check(b.Result!=MixResult.Mayonnaise,"hot whole egg oil cannot establish cold mayo");
         var skipped=Base();skipped.Add(MixIngredient.Oil,60);Run(skipped,25,0);
         Check(skipped.Result==MixResult.Split,"dumped unattended oil splits");
         b=Bowl((MixIngredient.Yolk,18),(MixIngredient.Oil,60));Run(b,30,2);Check(!b.Finished,"no acid no stable mayo");
@@ -86,6 +125,7 @@ static class Program
         {
             b=Meringue();Run(b,18,1,fps:fps);Check(b.Result==MixResult.Meringue,$"meringue {fps} fps");
             b=Mayo(fps);Check(b.Result==MixResult.Mayonnaise,$"mayo {fps} fps");
+            b=WholeEggMayo(fps);Check(b.Result==MixResult.Mayonnaise,$"whole-egg mayo {fps} fps");
             b=Custard();Run(b,40,1,82,true,fps);
             Check(b.Result==MixResult.Custard,$"custard {fps} fps");
         }

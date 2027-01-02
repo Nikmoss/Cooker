@@ -84,6 +84,8 @@ namespace UnityEngine.InputSystem{
 
 // Presentation-only smooth liquid geometry is exercised in actual Unity.
 public static class PanLiquidArt { public static void Apply(UnityEngine.GameObject visual) {} public static void Setup(object pan) {} public static void UpdateLayer(UnityEngine.GameObject visual,object pan,bool fat) {} }
+// The scene-installed basket and all of its actual colliders are native Unity coverage.
+public static class FryerBasket { public static void Install(object pan) {} }
 
 
 // Native PanMixture geometry is exercised in actual Unity, not this thermal-only fixture.

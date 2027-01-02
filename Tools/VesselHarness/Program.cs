@@ -44,5 +44,21 @@ for(int k=0;k<600;k++)sugar.AdvanceCooking(.1f,180,0,true);
 Check(sugar.CookProgress>.8f&&sugar.CookBrowning>0,"plain sugar caramel proxy");
 Check(sugar.TransferTo(sugar,5)==0&&Near(sugar.Mass,70),"self transfer blocked");
 Check(sugar.Receive(odd,float.NaN)==0,"invalid request blocked");
+// Same proportional batch protocol as plating spoon: finished mayo from
+// actual measured yolk, lemon, salt and gradually emulsified oil. Serving
+// and drawing a visible shape must never mutate its composition or taste.
+var mayo=new MixBatch();mayo.Add(MixIngredient.Yolk,18);mayo.Add(MixIngredient.Acid,6);mayo.Add(MixIngredient.Salt,.8f);
+for(int i=0;i<6;i++) {mayo.Add(MixIngredient.Oil,10);for(int k=0;k<78;k++)mayo.Advance(1f/60,1.9f);}
+for(int k=0;k<360;k++)mayo.Advance(1f/60,1.9f);
+Check(mayo.Result==MixResult.Mayonnaise,"actual salted mayonnaise recognized");
+var before=components.ToDictionary(i=>i,i=>mayo[i]);
+var spoon=new MixBatch(20);Check(Near(mayo.TransferTo(spoon,80),20)&&Near(spoon.Mass,20),"spoon exact bounded capacity");
+Check(spoon.Result==MixResult.Mayonnaise&&Near(spoon.Emulsion,mayo.Emulsion),"spoon preserves emulsification");
+var served=spoon.Take(20);Check(served!=null&&Near(served.Mass,20)&&spoon.Mass==0,"one physical serving consumes spoonful");
+Check(served.Result==MixResult.Mayonnaise,"served mayonnaise retains identity");
+Check(Near(served.TransferTo(spoon,7),7)&&Near(served.Mass,13)&&Near(spoon.Mass,7),"scoop back from plate conserves actual mass");
+Check(components.All(i=>Near(mayo[i]+served[i]+spoon[i],before[i])),"spoon serving and recovery preserves every constituent");
+Check(Near(spoon.TransferTo(mayo,7),7)&&spoon.Mass==0,"return plating spoon to bowl");
+Check(components.All(i=>Near(mayo[i]+served[i],before[i])),"repeat sauce handling conservative");
 Console.WriteLine($"Vessel model: {passed}/{total} checks passed");
 return passed==total?0:1;

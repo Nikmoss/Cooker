@@ -67,6 +67,10 @@ public sealed class VesselReceiver
     {
         if(!hit)return false;
         if(hit==Body||hit.GetComponentInParent(Owner.GetType())==Owner)return true;
+        // A docked wire basket lets liquid pass to its own pan. No other
+        // parked utensil or obstruction earns this exception.
+        if(Owner is Pan fryer&&hit.GetComponentInParent<FryerBasket>() is FryerBasket basket&&basket.Docked&&basket.Fryer==fryer)
+            return true;
         if(hit.TryGetComponent(out FoodState food))
         {
             if(Owner is Pan pan)return pan.Contains(food);
@@ -231,7 +235,11 @@ public static class VesselTransfer
         float mass=Mathf.Min(source.Mass,nominal);
         if(source.Mass<nominal+10)mass=source.Mass;
         MixResult result=source.Result;
-        Vector3 size=MixingSupply.PortionSize(result,mass);
+        var preview=source.Preview(mass);
+        if(preview==null)return null;
+        bool saucy=SaucePlating.CanPlate(preview);
+        var style=SaucePlating.DefaultStyle(preview);
+        Vector3 size=saucy?SaucePlating.Size(preview,style):MixingSupply.PortionSize(result,mass);
         // Start at the aim, then examine small rings, permitting the player
         // to aim broadly at the meal. Each candidate passes the original
         // five-ray support/overlap checks on the actual plate collider.
@@ -249,7 +257,10 @@ public static class VesselTransfer
                 if(rx<=0||rz<=0||d.x*d.x/(rx*rx)+d.z*d.z/(rz*rz)>=1f)continue;
                 if(!MixingSupply.TrySupportedCenter(p,size,true,out Vector3 center,support))continue;
                 var part=source.Take(mass);
-                return part==null?null:MixingSupply.SpawnPortion(center,size,result,part);
+                if(part==null)return null;
+                var serving=MixingSupply.SpawnPortion(center,size,result,part);
+                if(saucy)SaucePlating.Apply(serving,part,style);
+                return serving;
             }
         }
         return null;
@@ -261,9 +272,24 @@ public static class VesselTransfer
         float mass=Mathf.Min(source.Mass,nominal);
         if(source.Mass<nominal+10)mass=source.Mass;
         MixResult result=source.Result;
-        Vector3 size=MixingSupply.PortionSize(result,mass);
-        if(!MixingSupply.TrySupportedCenter(desired,size,true,out Vector3 center))return null;
+        var preview=source.Preview(mass);
+        if(preview==null)return null;
+        // P still requires a clear supported surface at the exact aim. Use
+        // the sauce footprint only if that surface is physically a plate;
+        // a board portion stays the ordinary grabbable cooking shape.
+        Collider plate=null;
+        Vector3 ray=desired;ray.y=2.5f;
+        Physics.SyncTransforms();
+        if(SaucePlating.CanPlate(preview)&&Physics.Raycast(ray,Vector3.down,out RaycastHit hit,5f,
+            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&hit.collider.GetComponent<Plate>())
+            plate=hit.collider;
+        var style=SaucePlating.DefaultStyle(preview);
+        Vector3 size=plate?SaucePlating.Size(preview,style):MixingSupply.PortionSize(result,mass);
+        if(!MixingSupply.TrySupportedCenter(desired,size,true,out Vector3 center,plate))return null;
         var part=source.Take(mass);
-        return part==null?null:MixingSupply.SpawnPortion(center,size,result,part);
+        if(part==null)return null;
+        var serving=MixingSupply.SpawnPortion(center,size,result,part);
+        if(plate)SaucePlating.Apply(serving,part,style);
+        return serving;
     }
 }

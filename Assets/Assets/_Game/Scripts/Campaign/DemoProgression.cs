@@ -83,8 +83,8 @@ namespace Cooker.Demo
                 case DemoOrderKey.SweetSourFries:
                     if (!observed.SweetInputAdded || !observed.SourInputAdded) return "Try sugar and lemon together in the new mixing area.";
                     if (!observed.MixtureCombined) return "Mix the sweet and sour ingredients into a sauce.";
-                    if (!observed.HasHeatedFood) return "Cut your potato into fries and cook them.";
-                    if (!observed.Plated) return "Plate golden fries. Hold G over bowl, then tap SPACE over plate to serve sauce.";
+                    if (!observed.HasHeatedFood) return "Cut the potato, gather fries and drop them into the basket. Start the fryer (K).";
+                    if (!observed.Plated) return "Lift the basket by its handle, aim at the plate and tap SPACE to tip the golden fries.";
                     if (!observed.SaucePlated) return "Fries plated! Hold G over the mixed bowl, then tap SPACE over the plate.";
                     return "Check your plate, then serve whenever you're ready.";
                 default: return "";
