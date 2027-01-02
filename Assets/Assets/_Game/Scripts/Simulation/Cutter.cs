@@ -292,6 +292,7 @@ public class Cutter : MonoBehaviour
         copy.isCut[cutSide] = true;
         copy.InheritDoneness(src, cutSide);
         foreach (var d in copy.seasonings) d.sides[cutSide] = 0;
+        SeasoningVisualState.InheritCut(src, copy, a, from, to, cutSide);
 
         copy.InheritFatSlice(src, a, from, to);
         copy.meltInitialized = false;

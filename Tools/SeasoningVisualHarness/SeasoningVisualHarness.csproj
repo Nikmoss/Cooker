@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../ThermalHarness/UnityStubs.cs" Link="UnityStubs.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/SeasoningAppearance.cs" Link="SeasoningAppearance.cs" />
+  </ItemGroup>
+</Project>

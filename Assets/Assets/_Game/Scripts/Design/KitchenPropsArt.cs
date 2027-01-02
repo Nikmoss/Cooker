@@ -102,8 +102,8 @@ public static class KitchenPropsArt
         if (ingredient.canMelt)
             return Create("ButterFood", Color.white, 0, .30f, "ButterGrain");
         if (ingredient.protein > .1f && ingredient.starch < .05f)
-            return Create("MeatFood", Color.white, 0, .30f, "MeatGrain", "MeatNormal", .35f);
-        return Create("VegetableFood", Color.white, 0, .25f, "PotatoGrain", "PotatoNormal", .30f);
+            return Create("MeatFood", Color.white, 0, .36f, "MeatGrain", "MeatNormal", .75f);
+        return Create("VegetableFood", Color.white, 0, .25f, "PotatoGrain", "PotatoNormal", .60f);
     }
 
     static Material MaterialFor(string name)
@@ -133,7 +133,8 @@ public static class KitchenPropsArt
                            string normal = null, float strength = 1)
     {
         if (materials.TryGetValue(name, out var cached) && cached) return cached;
-        Shader shader = name == "MeatFood" ? Resources.Load<Shader>("CookerArt/SteakFat") : null;
+        bool organic = name == "MeatFood" || name == "VegetableFood";
+        Shader shader = organic ? Resources.Load<Shader>("CookerArt/SteakFat") : null;
         if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = Shader.Find("Standard");
         var m = new Material(shader) { name = name + " (Cooker Art)" };
@@ -153,6 +154,19 @@ public static class KitchenPropsArt
                 m.SetTexture("_BumpMap", tex);
                 m.SetFloat("_BumpScale", strength);
                 m.EnableKeyword("_NORMALMAP");
+            }
+        }
+        if (organic && m.HasProperty("_CrustMap"))
+        {
+            bool meat = name == "MeatFood";
+            string prefix = meat ? "Meat" : "Potato";
+            m.SetTexture("_CrustMap", Resources.Load<Texture2D>(TexturePath + prefix + "CrustMap"));
+            m.SetTexture("_CrustNormal", Resources.Load<Texture2D>(TexturePath + prefix + "CrustNormal"));
+            m.SetFloat("_CrustBumpScale", meat ? .95f : .85f);
+            if (!meat)
+            {
+                m.SetTexture("_SkinMap", Resources.Load<Texture2D>(TexturePath + "PotatoSkinMap"));
+                m.SetTexture("_SkinNormal", Resources.Load<Texture2D>(TexturePath + "PotatoSkinNormal"));
             }
         }
         materials[name] = m;

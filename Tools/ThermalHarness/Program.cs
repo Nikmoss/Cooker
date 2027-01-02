@@ -590,7 +590,40 @@ static class Program {
             "water still has independent conserved evaporation");
     }
 
+    static void GrayBandTests(float step)
+    {
+        Init(step);
+        Check(steak.GrayBandDepth(0)==0 && steak.GrayBandDepth(1)==0,"raw steak has no gray band");
+        while(t<70f)Tick(false);
+        float depth=steak.GrayBandDepth(1), upper=steak.GrayBandDepth(0);
+        Console.WriteLine($"GRAY BAND first sear: {depth*1000:F2}mm | opposite {upper*1000:F2}mm | core {steak.core:F1}");
+        Check(depth>.0015f && depth<.006f && depth>upper+.001f,
+            "a fast sear creates a narrow gray band on the hot face, not the opposite face");
+        while(t<140f)Tick(false);
+        float longer=steak.GrayBandDepth(1);
+        Check(longer>depth+.0005f && longer<.010f,"prolonged hot contact thickens the gray band");
+        steak.transform.position=new(1,.1f,0);float restStart=t;
+        while(t<restStart+60f)Tick(false);
+        Check(steak.GrayBandDepth(1)>=longer,"gray band persists through carryover and cooling");
+        var slice=Food(steakD,steak.amount*.5f,new(.125f,.08f,.15f),2);
+        slice.InheritFatSlice(steak,0,-.5f,0f);
+        Check(Math.Abs(slice.GrayBandDepth(1)-steak.GrayBandDepth(1))<.00001f &&
+            slice.GrayBandDepth(3)<.00001f,"cross cut preserves the cooked broad surfaces, not phantom crust on new face");
+        // A slice parallel to and just inside the original browned face
+        // exposes denatured flesh if it intersects the historical band.
+        var thin=Food(steakD,steak.amount*.95f,new(.25f,.076f,.15f),3);
+        float retainedDistance=steak.transform.localScale.y*.02f;
+        thin.InheritFatSlice(steak,1,-.48f,.5f);
+        Check(Math.Abs(thin.GrayBandDepth(1)-Math.Max(0,steak.GrayBandDepth(1)-retainedDistance))<.00001f,
+            "cut plane offsets inherited penetration in physical meters");
+        var potato=Food(new IngredientData{starch=.2f,water=.75f},100,new(.12f,.12f,.12f),4);
+        potato.surfaceTemp[0]=170;Time.deltaTime=step;Time.frameCount++;
+        potato.TryBeginCooking();foodLate.Invoke(potato,null);
+        Check(potato.GrayBandDepth(0)==0,"potato does not use meat denaturation band");
+    }
+
     static void Main(string[] args){
+        if(args.Length>0&&args[0]=="gray-band"){GrayBandTests(1f/60);return;}
         if(args.Length>0&&args[0]=="rest-trace"){RestTrace();return;}
         ServiceTests();
         CombinedMealTest();
@@ -617,6 +650,7 @@ static class Program {
             RestingSkill(step);
             FatRendering(step);
             FatEdgeRecipe(step);
+            GrayBandTests(step);
         }
     }
 }
