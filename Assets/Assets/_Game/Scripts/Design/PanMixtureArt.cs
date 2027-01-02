@@ -127,7 +127,7 @@ public sealed class PanMixtureArt : MonoBehaviour
             indices.Add(a);indices.Add(b);indices.Add(a+Segments);
             indices.Add(b);indices.Add(b+Segments);indices.Add(a+Segments);
         }
-        mesh.Clear();mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(indices,0,false);
+        mesh.Clear(false);mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(indices,0,false);
         mesh.RecalculateNormals();mesh.RecalculateBounds();
     }
 
@@ -206,7 +206,7 @@ public sealed class PanMixtureArt : MonoBehaviour
                 indices.Add(first);indices.Add(first+1);indices.Add(first+2);
             }
         }
-        mesh.Clear();mesh.SetVertices(vertices);mesh.SetColors(grainColors);mesh.SetTriangles(indices,0,false);
+        mesh.Clear(false);mesh.SetVertices(vertices);mesh.SetColors(grainColors);mesh.SetTriangles(indices,0,false);
         mesh.RecalculateNormals();mesh.RecalculateBounds();
     }
 
