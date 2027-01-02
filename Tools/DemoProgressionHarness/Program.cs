@@ -35,8 +35,60 @@ static class Program
         Check(session.CurrentResult==result&&session.Phase==DemoPhase.Judged,"immutable current judgment");
         Check(!session.Submit(result),"duplicate submit rejected");
     }
+    static void Tutorial()
+    {
+        var first=new DemoTutorialProgress(0);
+        Check(first.Step==DemoTutorialStep.Pickup&&first.Count==8&&first.Visible&&!first.Reviewing,"intro coach begins at pickup");
+        Check(!first.Steps.Contains(DemoTutorialStep.SeasonSteak)&&!first.Steps.Contains(DemoTutorialStep.CutPotato)&&!first.Steps.Contains(DemoTutorialStep.Taste),"intro never teaches locked seasonings, knife or taste");
+        Check(first.Observe(new DemoTutorialObservation{Picked=true})&&first.Step==DemoTutorialStep.HeatSkillet,"pickup real observation");
+        first.Observe(new DemoTutorialObservation{Heated=true});Check(first.Step==DemoTutorialStep.SearFirst,"heat real observation");
+        first.Observe(new DemoTutorialObservation{FirstSear=true});Check(first.Step==DemoTutorialStep.FlipSear,"first sear observation");
+        first.Observe(new DemoTutorialObservation{BothSeared=true});Check(first.Step==DemoTutorialStep.Baste,"second sear observation");
+        first.Observe(new DemoTutorialObservation{Basted=true});Check(first.Step==DemoTutorialStep.Rest,"actual baste gesture");
+        first.Observe(new DemoTutorialObservation{Rested=true});Check(first.Step==DemoTutorialStep.PlateSteak,"rested actual ready mass");
+        first.Observe(new DemoTutorialObservation{MainPlated=true});Check(first.Step==DemoTutorialStep.Serve&&!first.Completed,"serve remains advisory");
+        first.Observe(new DemoTutorialObservation{Served=true});Check(first.Completed&&!first.Reviewing,"real judged plate completes tutorial");
+        var skip=new DemoTutorialProgress(0);
+        skip.Observe(new DemoTutorialObservation{BothSeared=true,Rested=true,MainPlated=true});
+        Check(skip.Step==DemoTutorialStep.Serve&&skip.Observed(DemoTutorialStep.Baste),"dry-cooked finished steak can skip optional butter and prior tips");
+        skip.Observe(default);Check(skip.Step==DemoTutorialStep.Serve,"observed milestones never regress on movement");
+        skip.Previous();Check(skip.Reviewing&&skip.Step==DemoTutorialStep.PlateSteak,"manual review earlier tip");
+        skip.ToggleVisible();Check(!skip.Visible&&skip.Reviewing,"hide preserves review");
+        skip.Next();Check(!skip.Reviewing&&skip.Step==DemoTutorialStep.Serve,"next resumes actual progress");
+        skip.ToggleVisible();Check(skip.Visible,"show restores coach");
+        var middle=new DemoTutorialProgress(1);
+        Check(middle.Step==DemoTutorialStep.SeasonSteak&&middle.Steps.Contains(DemoTutorialStep.Taste)&&!middle.Steps.Contains(DemoTutorialStep.CutPotato),"second ticket teaches only unlocked seasonings and real tasting");
+        middle.Observe(new DemoTutorialObservation{BothSeared=true,Rested=true,MainPlated=true});
+        Check(middle.Step==DemoTutorialStep.SeasonSteak,"steak cooked first may season afterward");
+        middle.Observe(new DemoTutorialObservation{SteakSeasoned=true});Check(middle.Step==DemoTutorialStep.Taste,"out-of-order seasoning completes only its own tip");
+        middle.Observe(new DemoTutorialObservation{Tasted=true});Check(middle.Step==DemoTutorialStep.Serve,"actual taste preview advances");
+        var late=new DemoTutorialProgress(2);Check(late.Step==DemoTutorialStep.CutPotato&&late.Count==10,"third ticket starts potato and basket progression");
+        late.Observe(new DemoTutorialObservation{SauceCombined=true,SauceCollected=true,SaucePlated=true});
+        Check(late.Step==DemoTutorialStep.CutPotato&&late.Observed(DemoTutorialStep.PlateSauce),"prepare sauce first without switching away from uncooked fries");
+        late.Observe(new DemoTutorialObservation{PotatoCut=true});Check(late.Step==DemoTutorialStep.LoadBasket,"cut actual potatoes");
+        late.Observe(new DemoTutorialObservation{BasketLoaded=true});Check(late.Step==DemoTutorialStep.FryPotato,"actual basket loading");
+        late.Observe(new DemoTutorialObservation{FriesReady=true,BasketLifted=true});Check(late.Step==DemoTutorialStep.TipBasket,"lifted but not plated isn't a completed tip");
+        late.Observe(new DemoTutorialObservation{MainPlated=true});Check(late.Step==DemoTutorialStep.ReturnBasket,"real settled plating");
+        late.Observe(new DemoTutorialObservation{BasketReturned=true});Check(late.Step==DemoTutorialStep.SeasonFries,"basket restored");
+        late.Observe(new DemoTutorialObservation{FriesSeasoned=true});Check(late.Step==DemoTutorialStep.Taste,"previously plated sauce tips skipped correctly");
+        late.Observe(new DemoTutorialObservation{Tasted=true});Check(late.Step==DemoTutorialStep.Serve,"third real taste");
+        var direct=new DemoTutorialProgress(2);
+        direct.Observe(new DemoTutorialObservation{MainPlated=true,BasketReturned=true,FriesSeasoned=true,SauceCombined=true});
+        Check(direct.Step==DemoTutorialStep.PlateSauce,"real hand-plated fries can skip basket steps; mixed but unplated sauce needs guidance");
+        direct.Observe(new DemoTutorialObservation{SaucePlated=true});Check(direct.Step==DemoTutorialStep.Taste,"direct bowl plating also completes sauce step");
+        var review=new DemoTutorialProgress(2);review.Next();Check(review.Reviewing&&review.Step==DemoTutorialStep.LoadBasket,"manual skip only changes review, not observations");
+        review.Observe(new DemoTutorialObservation{PotatoCut=true});Check(review.AutomaticIndex==1&&review.Reviewing,"real observations continue during manual review");
+        review.FollowAutomatic();Check(!review.Reviewing&&review.Step==DemoTutorialStep.LoadBasket,"follow actual observations again");
+        var early=new DemoTutorialProgress(0);early.Observe(new DemoTutorialObservation{Served=true});Check(early.Completed&&early.ObservedCount==1,"valid actual serve never gated by tutorial");
+        var session=new DemoSession();session.BeginCooking();
+        Check(session.TryRetry(false,out _)&&session.StageIndex==0,"retry same stage");
+        var retry=new DemoTutorialProgress(session.StageIndex);
+        Check(retry.Step==DemoTutorialStep.Pickup&&retry.Visible&&!retry.Reviewing&&retry.ObservedCount==0,"retry fresh real observations");
+        Check(session.TryRestart(false,out _)&&new DemoTutorialProgress(session.StageIndex).Step==DemoTutorialStep.Pickup,"restart fresh introductory coach");
+    }
     static void Main()
     {
+        Tutorial();
         var stages=DemoCatalog.Stages;
         Check(stages.Count==3,"three short customer stages");
         var first=DemoUnlock.SteakStation;

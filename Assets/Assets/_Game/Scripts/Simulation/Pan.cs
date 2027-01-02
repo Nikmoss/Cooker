@@ -56,6 +56,43 @@ public class Pan : MonoBehaviour
     private Transform waterVisual, fatVisual;
     private MaterialPropertyBlock fatProperties;
     private bool initialized;
+    readonly NativeLiquidThermalState thermal=new();
+    public float WaterTemperature { get {EnsureMixture();return thermal.Water;} }
+    public float FatTemperature { get {EnsureMixture();return thermal.Fat;} }
+    public float MixtureHeatCapacity {get;set;}
+    float PanHeatCapacity=>Mathf.Max(1f,panThermalMass*.9f);
+    float WaterHeatCapacity=>waterAmount*MixBatch.SpecificHeat(MixIngredient.Water);
+    float FatHeatCapacity=>oilAmount*MixBatch.SpecificHeat(MixIngredient.Oil)+
+        butterAmount*MixBatch.SpecificHeat(MixIngredient.Butter)+renderedFatAmount*MixBatch.SpecificHeat(MixIngredient.RenderedFat);
+    float WaterMaximumTemperature=>waterLiquid?waterLiquid.maxTemp:100f;
+    public float ContactTemperatureAt(Vector3 point)
+    {
+        return TryLiquidTemperatureAt(point,out float value,out _)?value:temperature;
+    }
+    public bool TryLiquidTemperatureAt(Vector3 point,out float value,out LiquidData phase)
+    {
+        EnsureMixture();
+        Vector3 p=transform.InverseTransformPoint(point);
+        phase=null;value=temperature;
+        if(p.x*p.x+p.z*p.z>=.48f*.48f)return false;
+        if(HasFat&&LocalFatDepth(p.x,p.z)>VisibleFilmDepth){phase=DominantFat;value=FatTemperature;return phase!=null;}
+        if(HasWater&&LocalWaterDepth(p.x,p.z)>VisibleFilmDepth){phase=waterLiquid;value=WaterTemperature;return phase!=null;}
+        return false;
+    }
+    public float AccountMixtureHeat(Vector3 point,float joules,float mixtureTemperature,float mixtureCapacity)
+    {
+        bool native=TryLiquidTemperatureAt(point,out float sourceTemperature,out LiquidData phase);
+        float sourceCapacity=native?(phase==waterLiquid?WaterHeatCapacity:FatHeatCapacity):PanHeatCapacity;
+        // Limit a finite exchange against the exact shared equilibrium, so
+        // a huge mixture cannot freeze a tiny film in one integration step.
+        float equilibrium=(sourceTemperature-mixtureTemperature)*sourceCapacity*mixtureCapacity/
+            Mathf.Max(.001f,sourceCapacity+mixtureCapacity);
+        float bounded=joules>=0?Mathf.Min(joules,Mathf.Max(0,equilibrium)):Mathf.Max(joules,Mathf.Min(0,equilibrium));
+        if(native)return thermal.TakeHeat(phase==waterLiquid,sourceCapacity,bounded,
+            phase==waterLiquid?WaterMaximumTemperature:FatMaximumTemperature);
+        float actual=Mathf.Clamp(bounded,(temperature-240f)*PanHeatCapacity,(temperature+5f)*PanHeatCapacity);
+        temperature-=actual/PanHeatCapacity;return actual;
+    }
     private bool heatKeyWasDown;
     private float reactionIntensity, evaporatedWater;
     private Vector3 reactionPosition;
@@ -104,7 +141,7 @@ public class Pan : MonoBehaviour
                                     WaterDepth <= 0.002f;
 
     // Basting is an active finishing technique in a shallow layer of fat.
-    public bool IsBasting => HasBastingButter && temperature >= 100f &&
+    public bool IsBasting => HasBastingButter && FatTemperature >= 100f &&
                              Keyboard.current != null && Keyboard.current.bKey.isPressed;
     public bool IsBastingFood(FoodState food) => IsBasting && !food.data.canMelt;
     public bool BastesSide(FoodState food, int side) =>
@@ -142,6 +179,7 @@ public class Pan : MonoBehaviour
             else if (liquid == renderedFatLiquid) renderedFatAmount = grams;
         }
         RefreshMixture();
+        thermal.Initialize(temperature,waterAmount,FatAmount,WaterMaximumTemperature,FatMaximumTemperature);
         waterField.SetUniform(WaterDepth);
         fatField.SetUniform(FatDepth);
         reactionPosition = transform.position;
@@ -250,13 +288,18 @@ public class Pan : MonoBehaviour
         float dt = Time.deltaTime;
         float speed = !on ? 12f : heatLevel == HeatIntensity.Low ? 9f :
                       heatLevel == HeatIntensity.Medium ? 18f : 30f;
-        temperature = Mathf.MoveTowards(temperature, TargetTemperature, speed * dt);
+        float target=TargetTemperature;
+        // A boiling water thermostat needs modest metal headroom to deliver
+        // latent heat at 100 C. Lower settings remain 85/95 C.
+        if(on&&HasWater&&!HasFat&&heatLevel==HeatIntensity.High)target+=6f;
+        thermal.Advance(ref temperature,PanHeatCapacity,waterAmount,FatHeatCapacity,
+            WaterMaximumTemperature,FatMaximumTemperature,target,speed,on,dt,MixtureHeatCapacity);
 
         UpdateEvaporation(dt);
         waterField.MatchMean(WaterDepth);
         fatField.MatchMean(FatDepth);
         waterField.Advance(dt,13f);
-        fatField.Advance(dt,Mathf.Lerp(5f,12f,Mathf.InverseLerp(30f,130f,temperature)));
+        fatField.Advance(dt,Mathf.Lerp(5f,12f,Mathf.InverseLerp(30f,130f,FatTemperature)));
         impactCooldown=Mathf.Max(0f,impactCooldown-dt);
         impactAge+=dt;
         impactIntensity*=Mathf.Exp(-2.2f*dt);
@@ -280,7 +323,7 @@ public class Pan : MonoBehaviour
                     {
                         float strength=Mathf.Clamp01(food.amount/180f)*Mathf.InverseLerp(.002f,.065f,depth);
                         NotifyLiquidImpact(contact,strength,true);
-                        if(temperature>95f) StimulateReaction(contact,strength*.32f);
+                        if(ContactTemperatureAt(contact)>95f) StimulateReaction(contact,strength*.32f);
                     }
                 }
             }
@@ -299,7 +342,7 @@ public class Pan : MonoBehaviour
     public float AddLiquid(LiquidData source, float grams, float sourceTemperature, Vector3 contactPoint, bool pouring=true)
     {
         EnsureMixture();
-        if (source == null || grams <= 0f ||
+        if (source == null || grams <= 0f || float.IsNaN(grams)||float.IsInfinity(grams)||float.IsNaN(sourceTemperature)||float.IsInfinity(sourceTemperature)||
             (source != butterLiquid && source != oilLiquid && source != waterLiquid && source != renderedFatLiquid)) return 0f;
 
         float freeDepth = FreeLiquidDepth;
@@ -309,15 +352,22 @@ public class Pan : MonoBehaviour
         float accepted = Mathf.Min(grams, freeDepth / DepthPerGram(source));
         if (accepted <= 0.000001f) return 0f;
 
-        float oldTemperature = temperature;
+        float oldTemperature = HasFat?FatTemperature:HasWater?WaterTemperature:temperature;
         bool waterIntoFat = source == waterLiquid && HasFat;
         bool fatIntoWater = source != waterLiquid && HasWater;
         bool butterIntoOil = source == butterLiquid && (oilAmount + renderedFatAmount) > .001f;
         bool oilIntoButter = (source == oilLiquid || source == renderedFatLiquid) && butterAmount > 0f;
 
-        float oldHeatMass = Mathf.Max(1f, panThermalMass + TotalLiquidAmount);
-        temperature = (temperature * oldHeatMass + sourceTemperature * accepted) /
-                      (oldHeatMass + accepted);
+        // A cold addition mixes only with its actual receiving phase.
+        // Metal remains hot until subsequent finite conduction.
+        if(source==waterLiquid)
+            thermal.AddWater(waterAmount,accepted,Mathf.Clamp(sourceTemperature,-5f,WaterMaximumTemperature));
+        else
+        {
+            float specific=MixBatch.SpecificHeat(source==butterLiquid?MixIngredient.Butter:
+                source==oilLiquid?MixIngredient.Oil:MixIngredient.RenderedFat);
+            thermal.AddFat(FatHeatCapacity,accepted*specific,Mathf.Clamp(sourceTemperature,-5f,220f));
+        }
 
         if (source == butterLiquid) butterAmount += accepted;
         else if (source == oilLiquid) oilAmount += accepted;
@@ -392,6 +442,7 @@ public class Pan : MonoBehaviour
         waterAmount-=portion.Water;oilAmount-=portion.Oil;
         butterAmount-=portion.Butter;renderedFatAmount-=portion.RenderedFat;
         RefreshMixture();
+        thermal.ClearEmpty(waterAmount,FatHeatCapacity);
         waterField.MatchMean(WaterDepth);
         fatField.MatchMean(FatDepth);
         RefreshVisuals();
@@ -411,9 +462,9 @@ public class Pan : MonoBehaviour
     {
         if(mass<=0f)return;
         EnsureMixture();
-        float oldTemperature=temperature;
-        float oldHeatMass=Mathf.Max(1f,panThermalMass+TotalLiquidAmount+existingMixtureMass);
-        temperature=(temperature*oldHeatMass+sourceTemperature*mass)/(oldHeatMass+mass);
+        // The accepted MixBatch already owns its incoming sensible heat.
+        // No second instantaneous average with the cookware.
+        float oldTemperature=HasFat?FatTemperature:temperature;
         if(pouring&&waterMass>.001f)
         {
             NotifyLiquidImpact(point,Mathf.Clamp01(.08f+waterMass*.025f),false);
@@ -470,15 +521,15 @@ public class Pan : MonoBehaviour
         if (reactionIntensity < 0.0001f) reactionIntensity = 0f;
         if (!HasWater || dt <= 0f) return;
 
-        float simmer = Mathf.InverseLerp(85f, 100f, temperature);
-        float steam = HasFat ? Mathf.InverseLerp(100f, 175f, temperature) : 0f;
+        float simmer = Mathf.InverseLerp(85f, 100f, WaterTemperature);
+        float steam = HasFat ? Mathf.InverseLerp(100f,175f,FatTemperature)*Mathf.InverseLerp(60f,95f,WaterTemperature) : 0f;
         float rate = ordinaryEvaporationRate * simmer + hotFatEvaporationRate * steam;
-        float evaporated = Mathf.Min(waterAmount, rate * dt);
+        float evaporated = thermal.Evaporate(waterAmount,FatHeatCapacity,rate*dt,steam>0f);
         if (evaporated <= 0f) return;
 
         waterAmount -= evaporated;
         evaporatedWater += evaporated;
-        temperature = Mathf.Max(20f, temperature - evaporated * 0.16f);
+        thermal.ClearEmpty(waterAmount,FatHeatCapacity);
         if (steam > 0f)
             StimulateReaction(reactionIntensity > 0.02f ? reactionPosition : transform.position,
                 evaporated * 0.035f);
@@ -578,8 +629,7 @@ public class Pan : MonoBehaviour
 
     public float LiquidTemperature(LiquidData contact) =>
         contact == null ? temperature :
-        contact == waterLiquid ? Mathf.Min(temperature, waterLiquid.maxTemp) :
-        Mathf.Min(temperature, FatMaximumTemperature);
+        contact == waterLiquid ? WaterTemperature : FatTemperature;
 
     public float LiquidHeatTransfer(LiquidData contact) =>
         contact == null ? 1f : contact == waterLiquid ? waterLiquid.heatTransfer : FatHeatTransfer;
@@ -620,12 +670,13 @@ public class Pan : MonoBehaviour
         int x = 10 + (key == Key.H ? 0 : key == Key.J ? 250 : 500);
         string basting = HasBastingButter ? (IsBasting ? " | BASTING" : " | Hold B") : "";
         GUI.Label(new Rect(x, 10, 250, 24),
-            $"{name} {temperature:0}°C | {key}: {(on ? heatLevel.ToString() : "Off")}{basting}");
+            $"{name} body {temperature:0}°C | {key}: {(on ? heatLevel.ToString() : "Off")}{basting}");
         string contents = "";
         if (oilAmount > 0.1f) contents += $"Oil {oilAmount:0}g ";
         if (butterAmount > 0.1f) contents += $"Butter {butterAmount:0}g ";
         if (renderedFatAmount > 0.1f) contents += $"Fat {renderedFatAmount:0.0}g ";
-        if (waterAmount > 0.1f) contents += $"Water {waterAmount:0}g";
+        if (HasFat) contents += $"@ {FatTemperature:0}°C ";
+        if (waterAmount > 0.1f) contents += $"Water {waterAmount:0}g @ {WaterTemperature:0}°C ";
         if(!string.IsNullOrEmpty(MixtureSummary))contents+=MixtureSummary;
         if (contents.Length == 0) contents = "Dry";
         if (reactionIntensity > 0.25f) contents += " | ! SPLASH";

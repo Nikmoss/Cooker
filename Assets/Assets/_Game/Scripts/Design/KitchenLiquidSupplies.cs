@@ -11,6 +11,7 @@ public class KitchenLiquidSupplies : MonoBehaviour
 
     void Start()
     {
+        KitchenThermometer.InstallOriginalCounter();
         if(CookerGameFlow.IsDemo)
         {
             // Steak needs the real native oil/heat path. Water and mixing

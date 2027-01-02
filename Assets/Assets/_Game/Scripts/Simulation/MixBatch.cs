@@ -35,6 +35,18 @@ public sealed class MixBatch
     public float this[MixIngredient ingredient] => grams[(int)ingredient];
     public float Mass { get { float sum=0; foreach(float g in grams)sum+=g;return sum; } }
     public float Room=>Math.Max(0,MaxCapacity-Mass);
+    // Approximate specific sensible heat (J/g C); used for finite transfers
+    // without changing the existing composition/work/recipe ledger.
+    public static float SpecificHeat(MixIngredient ingredient)=>ingredient switch {
+        MixIngredient.Water=>4.18f,MixIngredient.Acid=>3.9f,MixIngredient.Milk=>3.9f,
+        MixIngredient.White=>3.65f,MixIngredient.Yolk=>3.0f,
+        MixIngredient.Oil=>1.95f,MixIngredient.RenderedFat=>2.05f,MixIngredient.Butter=>2.45f,
+        MixIngredient.Flour=>1.55f,MixIngredient.Sugar=>1.25f,MixIngredient.Salt=>.86f,
+        MixIngredient.Crumbs=>1.75f,_=>1.55f};
+    public float HeatCapacity
+    {
+        get {float sum=0;for(int i=0;i<grams.Length;i++)sum+=grams[i]*SpecificHeat((MixIngredient)i);return sum;}
+    }
     static bool Finite(float v)=>!float.IsNaN(v)&&!float.IsInfinity(v);
     static float Clamp(float v,float a,float b)=>Math.Max(a,Math.Min(b,v));
     static float Unit(float v)=>Clamp(v,0,1);
@@ -43,8 +55,9 @@ public sealed class MixBatch
         if ((int)ingredient<0||(int)ingredient>=grams.Length||!Finite(request)||!Finite(temperature)||request<=0)return 0;
         float old=Mass,accepted=Math.Min(Room,request);
         if(accepted<=0)return 0;
+        float oldHeat=HeatCapacity, addedHeat=accepted*SpecificHeat(ingredient);
         grams[(int)ingredient]+=accepted;
-        Temperature=(Temperature*old+Clamp(temperature,-5,200)*accepted)/(old+accepted);
+        Temperature=(Temperature*oldHeat+Clamp(temperature,-5,200)*addedHeat)/(oldHeat+addedHeat);
         // Existing work is retained but diluted proportionally by new input.
         float keep=old/(old+accepted);
         Aeration*=keep;EggMixing*=keep;Kneading*=keep;BatterMixing*=keep;Thickening*=keep;CookProgress*=keep;CookBrowning*=keep;
@@ -296,7 +309,8 @@ public sealed class MixBatch
         var portion=offered.Preview(Math.Min(Room,requested));
         if(portion==null||portion.Mass<=Eps)return 0;
         float old=Mass,accepted=portion.Mass,total=old+accepted,keep=old/total,add=accepted/total;
-        Temperature=Temperature*keep+portion.Temperature*add;
+        float oldHeat=HeatCapacity,addedHeat=portion.HeatCapacity;
+        Temperature=(Temperature*oldHeat+portion.Temperature*addedHeat)/(oldHeat+addedHeat);
         Aeration=Aeration*keep+portion.Aeration*add;
         EggMixing=EggMixing*keep+portion.EggMixing*add;
         Kneading=Kneading*keep+portion.Kneading*add;

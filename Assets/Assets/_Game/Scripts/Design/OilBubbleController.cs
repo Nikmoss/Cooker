@@ -83,10 +83,10 @@ public class OilBubbleController : MonoBehaviour
         bool water = pan.liquid.keepsWet;
         float startTemp = water ? Mathf.Max(minimumOilTemperature, pan.liquid.maxTemp - 10f)
                                 : minimumOilTemperature;
-        float heat = Mathf.InverseLerp(startTemp, pan.liquid.maxTemp, pan.temperature);
+        float heat = Mathf.InverseLerp(startTemp, pan.liquid.maxTemp, pan.LiquidTemperature(pan.liquid));
         heat = heat * heat * (3f - 2f * heat); // smooth onset near boiling/frying temperature
         float butterFoam=Mathf.Clamp01(pan.butterAmount/12f)*
-            Mathf.InverseLerp(85f,125f,pan.temperature)*(1f-Mathf.InverseLerp(165f,195f,pan.temperature));
+            Mathf.InverseLerp(85f,125f,pan.FatTemperature)*(1f-Mathf.InverseLerp(165f,195f,pan.FatTemperature));
         if (heat <= 0f && pan.ReactionIntensity <= 0f && butterFoam<=.001f)
         {
             ambientRate = foodRate = reactionRate = ambientDebt = foodDebt = reactionDebt = 0f;
