@@ -62,6 +62,7 @@ public class Pan : MonoBehaviour
     public float FatCoverage => fatField.Coverage(.00015f);
     public float LocalWaterDepth(float x,float z)=>waterField.Sample(x,z);
     public float LocalFatDepth(float x,float z)=>fatField.Sample(x,z);
+    public bool LocalLayerSpreading(bool fat)=>fat?fatField.IsSpreading:waterField.IsSpreading;
     public float LocalLiquidSurfaceY(Vector3 worldPoint)
     {
         Vector3 p=transform.InverseTransformPoint(worldPoint);

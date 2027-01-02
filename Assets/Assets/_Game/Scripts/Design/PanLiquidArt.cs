@@ -29,9 +29,13 @@ public sealed class PanLiquidLayer : MonoBehaviour
     readonly List<Vector2> uv=new(14000);
     readonly List<int> indices=new(14000);
     readonly List<Vector3> clipped=new(4);
-    float nextUpdate,phaseTime;
+    float nextUpdate,phaseTime,panScaleY,impactX,impactZ,impactAge,impactStrength,ambient,cap;
+    float lastMean=-1f,lastLower=-1f;
+    bool lastMoving;
+    int lastImpact=-1;
     Pan pan;
     bool fat;
+    readonly Sample[] samples=new Sample[1+Rings*Segments];
     struct Sample { public float x,z,depth; }
 
     void Awake()
@@ -44,8 +48,17 @@ public sealed class PanLiquidLayer : MonoBehaviour
     {
         pan=source;fat=isFat;
         transform.localScale=Vector3.one;transform.localPosition=Vector3.zero;
+        bool moving=source.on || source.LiquidImpactIntensity>.004f || source.LocalLayerSpreading(isFat) || (isFat && source.LocalLayerSpreading(false));
+        float mean=isFat?source.FatDepth:source.WaterDepth,lower=isFat?source.WaterDepth:0f;
+        if(!moving && !lastMoving && lastImpact==source.LiquidImpactSequence &&
+            Mathf.Abs(lastMean-mean)<.000001f && Mathf.Abs(lastLower-lower)<.000001f && mesh.vertexCount>0)return;
         if(Time.unscaledTime<nextUpdate && mesh.vertexCount>0)return;
-        nextUpdate=Time.unscaledTime+.045f;phaseTime=Time.time;
+        nextUpdate=Time.unscaledTime+.065f;phaseTime=Time.time;lastMean=mean;lastLower=lower;lastMoving=moving;
+        lastImpact=source.LiquidImpactSequence;
+        panScaleY=Mathf.Max(.001f,source.transform.lossyScale.y);
+        Vector3 p=source.transform.InverseTransformPoint(source.LiquidImpactPosition);
+        impactX=p.x;impactZ=p.z;impactAge=source.LiquidImpactAge;impactStrength=source.LiquidImpactIntensity;
+        ambient=source.on?1f:0f;cap=source.maxLiquidLevel+.001f;
         Rebuild();
     }
 
@@ -63,33 +76,59 @@ public sealed class PanLiquidLayer : MonoBehaviour
         // Two small waves: slow ambient motion and a damped travelling ring
         // spreading from the most recent impact. In very thin films the
         // amplitude cannot exceed a fraction of the existing local depth.
-        Vector3 p=pan.transform.InverseTransformPoint(pan.LiquidImpactPosition);
-        float distance=Vector2.Distance(new Vector2(x,z),new Vector2(p.x,p.z));
-        float age=pan.LiquidImpactAge;
-        float ring=distance-age*.85f;
-        float envelope=Mathf.Exp(-ring*ring*42f)*pan.LiquidImpactIntensity;
-        float ripple=Mathf.Sin(distance*43f-age*29f)*envelope*.0032f;
-        float shimmer=Mathf.Sin(x*22f+z*13f+phaseTime*2.7f)*.00035f*(pan.on?1f:.3f);
+        float dx=x-impactX,dz=z-impactZ;
+        float distance=Mathf.Sqrt(dx*dx+dz*dz);
+        float ring=distance-impactAge*.85f;
+        float envelope=Mathf.Exp(-ring*ring*42f)*impactStrength;
+        float ripple=Mathf.Sin(distance*43f-impactAge*29f)*envelope*.0032f;
+        float shimmer=Mathf.Sin(x*22f+z*13f+phaseTime*2.7f)*.00035f*ambient;
         float wave=Mathf.Clamp(ripple+shimmer,-depth*.30f,depth*.30f);
-        return Mathf.Clamp(lower+depth+wave,0,pan.maxLiquidLevel+.001f);
+        return Mathf.Clamp(lower+depth+wave,0,cap);
     }
 
+    int Index(int ring,int segment)=>ring==0?0:1+(ring-1)*Segments+segment%Segments;
     void Rebuild()
     {
         vertices.Clear();normals.Clear();uv.Clear();indices.Clear();
-        for(int i=0;i<Segments;i++)
+        samples[0]=Point(0,0);
+        bool full=samples[0].depth>=Pan.VisibleFilmDepth;
+        for(int r=1;r<=Rings;r++)for(int i=0;i<Segments;i++)
         {
-            Clip(Point(0,0),Polar(1,i+1),Polar(1,i));
-            for(int r=1;r<Rings;r++)
+            Sample p=Polar(r,i);samples[Index(r,i)]=p;full&=p.depth>=Pan.VisibleFilmDepth;
+        }
+        // Deep uniform vessels use shared indexed vertices, not duplicated
+        // clipped triangle vertices. Narrow puddles use the same grid and a
+        // clipped boundary; both share the exact same depth field.
+        if(full)
+        {
+            foreach(var p in samples)Vertex(new Vector3(p.x,0,p.z));
+            for(int i=0;i<Segments;i++)
             {
-                Sample a=Polar(r,i),b=Polar(r,i+1),c=Polar(r+1,i),d=Polar(r+1,i+1);
-                Clip(a,b,c);Clip(b,d,c);
+                Triangle(0,Index(1,i+1),Index(1,i));
+                for(int r=1;r<Rings;r++)
+                {
+                    int a=Index(r,i),b=Index(r,i+1),c=Index(r+1,i),d=Index(r+1,i+1);
+                    Triangle(a,b,c);Triangle(b,d,c);
+                }
+            }
+        }
+        else
+        {
+            for(int i=0;i<Segments;i++)
+            {
+                Clip(samples[0],samples[Index(1,i+1)],samples[Index(1,i)]);
+                for(int r=1;r<Rings;r++)
+                {
+                    Sample a=samples[Index(r,i)],b=samples[Index(r,i+1)],c=samples[Index(r+1,i)],d=samples[Index(r+1,i+1)];
+                    Clip(a,b,c);Clip(b,d,c);
+                }
             }
         }
         mesh.Clear(false);
         mesh.SetVertices(vertices);mesh.SetNormals(normals);mesh.SetUVs(0,uv);mesh.SetTriangles(indices,0,false);
         mesh.RecalculateBounds();
     }
+    void Triangle(int a,int b,int c){indices.Add(a);indices.Add(b);indices.Add(c);}
 
     void AddClipped(Sample a,Sample b)
     {
@@ -108,20 +147,19 @@ public sealed class PanLiquidLayer : MonoBehaviour
         AddClipped(a,b);AddClipped(b,c);AddClipped(c,a);
         for(int i=1;i+1<clipped.Count;i++)
         {
-            Vertex(clipped[0]);Vertex(clipped[i]);Vertex(clipped[i+1]);
+            int first=vertices.Count;Vertex(clipped[0]);Vertex(clipped[i]);Vertex(clipped[i+1]);Triangle(first,first+1,first+2);
         }
     }
 
     void Vertex(Vector3 p)
     {
-        float scaleY=Mathf.Max(.001f,pan.transform.lossyScale.y);
+        float scaleY=panScaleY;
         float h=Surface(p.x,p.z);
         const float epsilon=.008f;
         float dx=(Surface(p.x+epsilon,p.z)-Surface(p.x-epsilon,p.z))/(2f*epsilon*scaleY);
         float dz=(Surface(p.x,p.z+epsilon)-Surface(p.x,p.z-epsilon))/(2f*epsilon*scaleY);
         // Keep the normals sane along the circular vessel wall.
         if(p.x*p.x+p.z*p.z>.222f){dx=0;dz=0;}
-        indices.Add(vertices.Count);
         vertices.Add(new Vector3(p.x,1f+h/scaleY,p.z));
         normals.Add(new Vector3(-dx,1,-dz).normalized);
         uv.Add(new Vector2(p.x+.5f,p.z+.5f));

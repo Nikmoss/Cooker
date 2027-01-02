@@ -29,6 +29,7 @@ public sealed class LiquidSurfaceField
     static float Coord(int i)=>i*Spacing-Radius;
     static float Clamp(float v,float a,float b)=>Math.Max(a,Math.Min(b,v));
     public int CellCount=>count;
+    public bool IsSpreading=>spreading;
     public float MeanDepth
     {
         get { double sum=0;for(int i=0;i<cells.Length;i++)sum+=cells[i];return (float)(sum/count); }
