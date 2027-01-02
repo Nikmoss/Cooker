@@ -27,6 +27,16 @@ public class Pan : MonoBehaviour
     public float waterAmount;
     public LiquidData renderedFatLiquid;
     public float renderedFatAmount;
+    [Header("Pan sauce")]
+    public LiquidData stockLiquid;
+    [Range(.01f, .25f)] public float stockSolidsFraction = .08f;
+    public float stockSolids;
+    public float scorchedStockSolids;
+    private MaterialPropertyBlock sauceProperties;
+
+    public bool HasSauce => stockSolids > .000001f;
+    public SaucePortion Sauce => new SaucePortion(waterAmount, stockSolids, butterAmount,
+        oilAmount, renderedFatAmount, scorchedStockSolids, temperature);
 
     [Header("Cooking Tuning")]
     [Min(0f)] public float dryCoreRate = 0.0008f;
@@ -52,14 +62,14 @@ public class Pan : MonoBehaviour
     public Vector3 ReactionPosition => reactionPosition;
     public float EvaporatedWater => evaporatedWater;
     public float FatAmount => butterAmount + oilAmount + renderedFatAmount;
-    public float TotalLiquidAmount => FatAmount + waterAmount;
-    public float WaterDepth => Depth(waterAmount, waterLiquid);
+    public float TotalLiquidAmount => FatAmount + waterAmount + stockSolids;
+    public float WaterDepth => Depth(waterAmount + stockSolids, waterLiquid);
     public float FatDepth => Depth(butterAmount, butterLiquid) + Depth(oilAmount, oilLiquid) +
                              Depth(renderedFatAmount, renderedFatLiquid);
     public bool HasWater => waterAmount > 0.001f;
     public bool HasFat => FatAmount > 0.001f;
     public bool MixedWaterAndFat => HasWater && HasFat;
-    public bool HasBastingButter => butterAmount >= minBastingButter &&
+    public bool HasBastingButter => !HasSauce && butterAmount >= minBastingButter &&
                                     FatDepth > 0f && level <= 0.06f &&
                                     WaterDepth <= 0.002f;
 
@@ -151,7 +161,7 @@ public class Pan : MonoBehaviour
         waterAmount = Mathf.Max(0f, waterAmount);
         renderedFatAmount = Mathf.Max(0f, renderedFatAmount);
         level = WaterDepth + FatDepth;
-        liquid = HasFat ? DominantFat : HasWater ? waterLiquid : null;
+        liquid = HasSauce ? stockLiquid : HasFat ? DominantFat : HasWater ? waterLiquid : null;
     }
 
     void HandleHeatInput()
@@ -176,6 +186,15 @@ public class Pan : MonoBehaviour
         get
         {
             if (!on) return 20f;
+            // A wet reduction simmers; once nearly dry, the residue can scorch.
+            if (HasSauce && HasWater)
+            {
+                float wetTarget = heatLevel == HeatIntensity.Low ? 94f :
+                                  heatLevel == HeatIntensity.Medium ? 100f : 108f;
+                return Mathf.Lerp(wetTarget, heatLevel == HeatIntensity.Low ? 110f :
+                    heatLevel == HeatIntensity.Medium ? 155f : 200f,
+                    Mathf.InverseLerp(.42f, .95f, Sauce.Concentration));
+            }
             if (HasWater && !HasFat)
                 return heatLevel == HeatIntensity.Low ? 85f :
                        heatLevel == HeatIntensity.Medium ? 95f : waterLiquid.maxTemp;
@@ -208,6 +227,13 @@ public class Pan : MonoBehaviour
         temperature = Mathf.MoveTowards(temperature, TargetTemperature, speed * dt);
 
         UpdateEvaporation(dt);
+        if (HasSauce && dt > 0f)
+        {
+            float risk = Mathf.InverseLerp(.32f,.60f,Sauce.Concentration) *
+                         Mathf.InverseLerp(98f,145f,temperature);
+            scorchedStockSolids = Mathf.Min(stockSolids, scorchedStockSolids +
+                stockSolids * risk * .09f * dt);
+        }
         RefreshVisuals();
 
         var foods = FoodState.All.ToArray();
@@ -227,19 +253,21 @@ public class Pan : MonoBehaviour
     public float AddLiquid(LiquidData source, float grams, float sourceTemperature, Vector3 contactPoint)
     {
         EnsureMixture();
+        bool isStock = source != null && source == stockLiquid;
         if (source == null || grams <= 0f ||
-            (source != butterLiquid && source != oilLiquid && source != waterLiquid && source != renderedFatLiquid)) return 0f;
+            (isStock ? key != Key.H || waterLiquid == null :
+                source != butterLiquid && source != oilLiquid && source != waterLiquid && source != renderedFatLiquid)) return 0f;
 
         float freeDepth = Mathf.Max(0f, maxLiquidLevel - level);
         // Treat floating-point surface-depth residue as full, not as room
         // for an invisible trace of fat to leave the solid ingredient.
         if (freeDepth <= 0.0000001f) return 0f;
-        float accepted = Mathf.Min(grams, freeDepth / DepthPerGram(source));
+        float accepted = Mathf.Min(grams, freeDepth / DepthPerGram(isStock ? waterLiquid : source));
         if (accepted <= 0.000001f) return 0f;
 
         float oldTemperature = temperature;
-        bool waterIntoFat = source == waterLiquid && HasFat;
-        bool fatIntoWater = source != waterLiquid && HasWater;
+        bool waterIntoFat = (source == waterLiquid || isStock) && HasFat;
+        bool fatIntoWater = source != waterLiquid && !isStock && HasWater;
         bool butterIntoOil = source == butterLiquid && (oilAmount + renderedFatAmount) > .001f;
         bool oilIntoButter = (source == oilLiquid || source == renderedFatLiquid) && butterAmount > 0f;
 
@@ -247,7 +275,13 @@ public class Pan : MonoBehaviour
         temperature = (temperature * oldHeatMass + sourceTemperature * accepted) /
                       (oldHeatMass + accepted);
 
-        if (source == butterLiquid) butterAmount += accepted;
+        if (isStock)
+        {
+            float solids = accepted * Mathf.Clamp(stockSolidsFraction,.01f,.25f);
+            stockSolids += solids;
+            waterAmount += accepted - solids;
+        }
+        else if (source == butterLiquid) butterAmount += accepted;
         else if (source == oilLiquid) oilAmount += accepted;
         else if (source == renderedFatLiquid) renderedFatAmount += accepted;
         else waterAmount += accepted;
@@ -279,7 +313,7 @@ public class Pan : MonoBehaviour
     public float AddRenderedFat(LiquidData source, float grams, float sourceTemperature, Vector3 contactPoint)
     {
         if (source == null || grams <= 0f ||
-            source == waterLiquid || source == oilLiquid || source == butterLiquid) return 0f;
+            source == waterLiquid || source == oilLiquid || source == butterLiquid || source == stockLiquid) return 0f;
         if (renderedFatLiquid != null && renderedFatLiquid != source && renderedFatAmount > .001f)
             return 0f;
         renderedFatLiquid = source;
@@ -304,6 +338,14 @@ public class Pan : MonoBehaviour
         float simmer = Mathf.InverseLerp(85f, 100f, temperature);
         float steam = HasFat ? Mathf.InverseLerp(100f, 175f, temperature) : 0f;
         float rate = ordinaryEvaporationRate * simmer + hotFatEvaporationRate * steam;
+        if (HasSauce)
+        {
+            // Game-time reduction: a low simmer is controllable, high heat
+            // finishes faster but can quickly over-reduce the same stock.
+            float reduction = !on ? .25f : heatLevel == HeatIntensity.Low ? .65f :
+                              heatLevel == HeatIntensity.Medium ? 1.65f : 2.85f;
+            rate = reduction * Mathf.InverseLerp(82f, 94f, temperature);
+        }
         float evaporated = Mathf.Min(waterAmount, rate * dt);
         if (evaporated <= 0f) return;
 
@@ -316,9 +358,40 @@ public class Pan : MonoBehaviour
         RefreshMixture();
     }
 
+    public SaucePortion TakeSauce(float grams)
+    {
+        EnsureMixture();
+        if (!HasSauce || grams <= 0f) return default;
+        SaucePortion removed = Sauce.Fraction(grams / Mathf.Max(.000001f, TotalLiquidAmount));
+        waterAmount = Mathf.Max(0f, waterAmount - removed.Water);
+        stockSolids = Mathf.Max(0f, stockSolids - removed.Solids);
+        butterAmount = Mathf.Max(0f, butterAmount - removed.Butter);
+        oilAmount = Mathf.Max(0f, oilAmount - removed.Oil);
+        renderedFatAmount = Mathf.Max(0f, renderedFatAmount - removed.BeefFat);
+        scorchedStockSolids = Mathf.Max(0f, scorchedStockSolids - removed.ScorchedSolids);
+        RefreshMixture();
+        RefreshVisuals();
+        return removed;
+    }
+
     void RefreshVisuals()
     {
+        if (HasSauce)
+        {
+            // One visible sauce surface, but the original component amounts
+            // still own heat, reduction and mass. No hidden ingredient losses.
+            UpdateLayer(ref waterVisual, "Water layer", level, 0f, stockLiquid);
+            UpdateLayer(ref fatVisual, "Fat layer", 0f, 0f, null);
+            if (waterVisual)
+            {
+                sauceProperties ??= new MaterialPropertyBlock();
+                sauceProperties.SetColor("_BaseColor", Sauce.Color);
+                waterVisual.GetComponent<Renderer>().SetPropertyBlock(sauceProperties);
+            }
+            return;
+        }
         UpdateLayer(ref waterVisual, "Water layer", WaterDepth, 0f, waterLiquid);
+        if (waterVisual) waterVisual.GetComponent<Renderer>().SetPropertyBlock(null);
         UpdateLayer(ref fatVisual, "Fat layer", FatDepth, WaterDepth, DominantFat);
         if (!fatVisual) return;
         Renderer renderer = fatVisual.GetComponent<Renderer>();
@@ -448,6 +521,7 @@ public class Pan : MonoBehaviour
         if (butterAmount > 0.1f) contents += $"Butter {butterAmount:0}g ";
         if (renderedFatAmount > 0.1f) contents += $"Fat {renderedFatAmount:0.0}g ";
         if (waterAmount > 0.1f) contents += $"Water {waterAmount:0}g";
+        if (HasSauce) contents = $"Sauce {Sauce.Grams:0}g | {Sauce.Stage} | {Sauce.Quality*100:0}%";
         if (contents.Length == 0) contents = "Dry";
         if (reactionIntensity > 0.25f) contents += " | ! SPLASH";
         GUI.Label(new Rect(x, 32, 250, 24), contents);

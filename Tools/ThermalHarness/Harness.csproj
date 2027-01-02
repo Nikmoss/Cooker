@@ -11,5 +11,6 @@
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/PlateJudge.cs" Link="Game/PlateJudge.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/ServiceSession.cs" Link="Game/ServiceSession.cs" />
     <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/FatMaskGeometry.cs" Link="Game/FatMaskGeometry.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/SaucePortion.cs" Link="Game/SaucePortion.cs" />
   </ItemGroup>
 </Project>

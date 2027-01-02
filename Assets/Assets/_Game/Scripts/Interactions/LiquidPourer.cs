@@ -86,6 +86,7 @@ public class LiquidPourer : MonoBehaviour
         foreach (Pan pan in Pan.All)
         {
             if (pan == null || !pan.CanReceivePour(transform.position)) continue;
+            if (contents != null && contents.liquidName == "Beef stock" && pan.stockLiquid != contents) continue;
             if (pan.LiquidSurfaceY > highest)
             {
                 best = pan;
@@ -103,7 +104,7 @@ public class LiquidPourer : MonoBehaviour
     void OnGUI()
     {
         if (!IsHeld || contents == null) return;
-        string action = target == null ? "Move above a pan" :
+        string action = target == null ? (contents.liquidName == "Beef stock" ? "Move above skillet (H)" : "Move above a pan") :
             remainingGrams <= 0.001f ? "Empty" :
             target.level >= target.maxLiquidLevel - 0.00001f ? "Pan full" :
             lastAccepted > 0f ? $"Pouring into {target.name}" : $"Hold SPACE over {target.name}";

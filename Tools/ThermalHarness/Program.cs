@@ -590,7 +590,72 @@ static class Program {
             "water still has independent conserved evaporation");
     }
 
+    static void SauceTests(float step)
+    {
+        Init(step); FoodState.All.Clear();
+        var stock = new LiquidData {liquidName="Beef stock",maxTemp=100,heatTransfer=3,keepsWet=true};
+        Vector3 point = new(0,.1f,0);
+        pan = NewPan(null,0f,175); pan.stockLiquid=stock;
+        pan.AddRenderedFat(renderedFatL,12,175,point);
+        pan.AddLiquid(butterL,8,30,point);
+        Check(pan.AddLiquid(stock,100,20,point)==100 && Math.Abs(pan.TotalLiquidAmount-120)<.001f,
+            "stock adds water and solids with conserved liquid mass");
+        Check(Math.Abs(pan.stockSolids-8)<.001f && Math.Abs(pan.waterAmount-92)<.001f &&
+            pan.HasSauce && !pan.HasBastingButter,"stock solids are nonvolatile and sauce is not basting fat");
+        Check(pan.Sauce.Stage=="Thin" && pan.Sauce.Quality<.05f,"unreduced stock is thin");
+        pan.heatLevel=HeatIntensity.Medium;
+        while(t<100 && pan.Sauce.Concentration<.21f) Tick(false);
+        Console.WriteLine($"SAUCE MEDIUM t={t:F1}s | {pan.Sauce.Grams:F1}g | {pan.Sauce.Concentration:P1} | Quality={pan.Sauce.Quality:P1}");
+        Check(t>25 && t<50 && pan.Sauce.Stage=="Silky" && pan.Sauce.Quality>.99f,
+            "medium reduction has a controllable timing window for silky sauce");
+        Check(Math.Abs(pan.TotalLiquidAmount+pan.EvaporatedWater-120)<.025f &&
+            Math.Abs(pan.stockSolids-8)<.001f && Math.Abs(pan.FatAmount-20)<.001f,
+            "only water evaporates during sauce reduction");
+        pan.on=false;
+        var before=pan.Sauce;
+        var scoop=pan.TakeSauce(20);
+        Check(Math.Abs(scoop.Grams-20)<.001f && Math.Abs(pan.TotalLiquidAmount+scoop.Grams-before.Grams)<.001f,
+            "scoop removes the exact mass from the pan");
+        Check(Math.Abs(scoop.Concentration-before.Concentration)<.001f &&
+            Math.Abs(scoop.Quality-before.Quality)<.001f &&
+            Math.Abs(scoop.BeefFat+pan.renderedFatAmount-12)<.001f &&
+            Math.Abs(scoop.Butter+pan.butterAmount-8)<.001f,
+            "scoop preserves each constituent and sauce quality");
+        var poured=scoop.Fraction(.3f);
+        var remainder=scoop.Fraction(.7f);
+        var recombined=poured.Plus(remainder);
+        Check(Math.Abs(recombined.Grams-scoop.Grams)<.001f && Math.Abs(recombined.Solids-scoop.Solids)<.001f &&
+            Math.Abs(recombined.Quality-scoop.Quality)<.001f,"partial spoon pours conserve mass and quality");
+        var all=pan.TakeSauce(9999);
+        Check(!pan.HasSauce && pan.TotalLiquidAmount<.00001f && pan.TakeSauce(1).Grams==0,
+            "empty pan cannot yield phantom sauce");
+        Check(Math.Abs(all.Grams+scoop.Grams+pan.EvaporatedWater-120)<.025f,"pan evaporation and transfers balance");
+        // High heat reaches the same result sooner, but unattended stock scorches.
+        Init(step); FoodState.All.Clear(); pan=NewPan(null,0,180);pan.stockLiquid=stock;
+        pan.AddLiquid(stock,100,20,point);
+        while(t<60 && pan.Sauce.Concentration<.21f) Tick(false);
+        Console.WriteLine($"SAUCE HIGH t={t:F1}s | {pan.Sauce.Grams:F1}g | {pan.Sauce.Quality:P1}");
+        Check(t>10 && t<25 && pan.Sauce.Quality>.99f,"high heat reduces faster");
+        while(t<75) Tick(false);
+        Check(pan.Sauce.Burnt>.7f && pan.Sauce.Quality<.1f && pan.stockSolids>7.99f,
+            "unattended high heat scorches but does not destroy stock solids");
+        float burnt=pan.Sauce.Burnt;
+        pan.AddLiquid(waterL,30,20,point);
+        Check(pan.Sauce.Burnt>=burnt-.0001f && pan.Sauce.Quality<.3f,
+            "dilution cannot undo burnt stock");
+        Init(step); FoodState.All.Clear(); pan=NewPan(null,0,20); pan.stockLiquid=stock;
+        pan.heatLevel=HeatIntensity.Low; pan.AddLiquid(stock,100,20,point);
+        while(t<35)Tick(false);
+        Check(pan.Sauce.Concentration<.14f && pan.Sauce.Burnt==0f,"low heat reduces more slowly");
+        pan=NewPan(oilL,.18f,180);pan.stockLiquid=stock;pan.key=Key.K;
+        Check(pan.AddLiquid(stock,100,20,point)==0 && !pan.HasSauce,"stock cannot be poured into fryer");
+        pan=NewPan(waterL,.22f,100);pan.stockLiquid=stock;
+        Check(pan.AddLiquid(stock,100,20,point)==0 && !pan.HasSauce,
+            "full vessel does not consume stock");
+    }
+
     static void Main(string[] args){
+        if(args.Length>0&&args[0]=="sauce"){SauceTests(1f/60);return;}
         if(args.Length>0&&args[0]=="rest-trace"){RestTrace();return;}
         ServiceTests();
         CombinedMealTest();
@@ -617,6 +682,7 @@ static class Program {
             RestingSkill(step);
             FatRendering(step);
             FatEdgeRecipe(step);
+            SauceTests(step);
         }
     }
 }

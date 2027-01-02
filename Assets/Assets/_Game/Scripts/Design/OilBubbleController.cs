@@ -70,7 +70,7 @@ public class OilBubbleController : MonoBehaviour
 
     void Update()
     {
-        if (pan == null || pan.liquid == null || pan.level <= 0f)
+        if (pan == null || pan.liquid == null || pan.level <= 0f || (pan.HasSauce && !pan.HasWater))
         {
             ambientRate = foodRate = reactionRate = ambientDebt = foodDebt = reactionDebt = 0f;
             sources.Clear();
@@ -80,7 +80,7 @@ public class OilBubbleController : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt <= 0f) return;
 
-        bool water = pan.liquid.keepsWet;
+        bool water = pan.HasSauce || pan.liquid.keepsWet;
         float startTemp = water ? Mathf.Max(minimumOilTemperature, pan.liquid.maxTemp - 10f)
                                 : minimumOilTemperature;
         float heat = Mathf.InverseLerp(startTemp, pan.liquid.maxTemp, pan.temperature);

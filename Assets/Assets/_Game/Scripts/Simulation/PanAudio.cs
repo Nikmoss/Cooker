@@ -19,7 +19,7 @@ public class PanAudio : MonoBehaviour
 
     void RefreshClip()
     {
-        bool onlyWater = pan.liquid != null && pan.liquid.keepsWet;
+        bool onlyWater = pan.liquid != null && pan.liquid.keepsWet && (!pan.HasSauce || pan.HasWater);
         AudioClip clip = onlyWater ? boil : sizzle;
         if (src.clip == clip && src.isPlaying) return;
         src.Stop();
@@ -31,7 +31,7 @@ public class PanAudio : MonoBehaviour
     {
         RefreshClip();
         float target = 0f;
-        bool onlyWater = pan.liquid != null && pan.liquid.keepsWet;
+        bool onlyWater = pan.liquid != null && pan.liquid.keepsWet && (!pan.HasSauce || pan.HasWater);
         if (onlyWater)
             target = Mathf.InverseLerp(80f, 100f, pan.temperature) * 0.6f;
         else

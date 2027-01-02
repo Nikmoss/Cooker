@@ -43,8 +43,25 @@ public static class KitchenPropsArt
         foreach (var bottle in Object.FindObjectsByType<LiquidPourer>(FindObjectsSortMode.None))
         {
             var size = bottle.GetComponent<Renderer>().bounds.size;
-            Replace(bottle.transform, bottle.name.ToLowerInvariant().Contains("water") ? "WaterBottle" : "OilBottle", size, 0);
+            bool stock = bottle.contents != null && bottle.contents.liquidName == "Beef stock";
+            Replace(bottle.transform, stock || bottle.name.ToLowerInvariant().Contains("water") ? "WaterBottle" : "OilBottle", size, 0);
+            if (stock)
+            {
+                foreach (var renderer in bottle.GetComponentsInChildren<MeshRenderer>())
+                {
+                    var mats = renderer.sharedMaterials;
+                    for (int i=0;i<mats.Length;i++)
+                    {
+                        if (mats[i] == null || !mats[i].name.Contains("WaterGlass")) continue;
+                        var block = new MaterialPropertyBlock();
+                        block.SetColor("_BaseColor",new Color(.62f,.32f,.11f));
+                        renderer.SetPropertyBlock(block,i);
+                    }
+                }
+            }
         }
+        foreach (var spoon in Object.FindObjectsByType<SauceSpoon>(FindObjectsSortMode.None))
+            Replace(spoon.transform,"Spoon",Vector3.one*.30f,0);
     }
 
     static void Replace(Transform root, string asset, Vector3 size, float topOffset)
