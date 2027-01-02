@@ -80,6 +80,20 @@ public sealed class ServiceSession
         return true;
     }
 
+    // Used only by the separate demo's explicit voluntary retry. An ordinary
+    // story session cannot erase its accepted evidence by calling this.
+    public bool RetryDemoCurrent()
+    {
+        if(Campaign!=null||Phase==ServicePhase.Finished)return false;
+        if(Phase==ServicePhase.Judged)
+        {
+            if(results.Count!=OrderIndex+1)return false;
+            results.RemoveAt(results.Count-1);
+        }
+        CampaignArrival=null;Phase=ServicePhase.Arriving;
+        return true;
+    }
+
     public int AverageScore
     {
         get

@@ -22,9 +22,9 @@ public static class AdvancedPrepStation
         return obj?obj.GetComponent<Renderer>()?.sharedMaterial:null;
     }
 
-    public static void Install()
+    static bool InstallWorktop()
     {
-        if(GameObject.Find("Advanced prep counter") || !GameObject.Find("Right prep counter"))return;
+        if(GameObject.Find("Advanced prep counter") || !GameObject.Find("Right prep counter"))return false;
         Material top=MaterialOf("Right prep counter"), cabinet=MaterialOf("Right prep cabinet carcass");
         Material front=MaterialOf("Right prep cabinet top drawer"), pulls=MaterialOf("Right prep warm metal pull");
         Box("Advanced prep counter",new Vector3(CenterX,0,.084f),new Vector3(Width,.1f,1.48f),top,true);
@@ -38,6 +38,21 @@ public static class AdvancedPrepStation
         // Camera orientation, input, and physical support logic stay unchanged.
         if(Camera.main)Camera.main.transform.position=new Vector3(.80f,2.40f,-1.35f);
 
+        return true;
+    }
+
+    public static void InstallDemo()
+    {
+        if(!InstallWorktop())return;
+        MixingSupply.SpawnBowl(new Vector3(2.42f,Top+MixingSupply.BowlSize.y*.5f,-.39f));
+        VesselCup.Spawn(new Vector3(2.575f,Top+.055f*.5f,-.09f));
+        MixingSupply.SpawnJar(new Vector3(2.18f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Sugar,300f);
+        MixingSupply.SpawnJar(new Vector3(2.50f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Acid,100f);
+    }
+
+    public static void Install()
+    {
+        if(!InstallWorktop())return;
         BreadingSupply.Install(new Vector3(2.05f,Top,-.43f),new Vector3(2.05f,Top,-.17f),new Vector3(2.05f,Top,.09f));
         MixingSupply.SpawnBowl(new Vector3(2.42f,Top+MixingSupply.BowlSize.y*.5f,-.39f));
         MixingSupply.SpawnMixer(new Vector3(2.42f,Top+MixingSupply.MixerSize.y*.5f,.14f));
@@ -46,10 +61,10 @@ public static class AdvancedPrepStation
         MixingSupply.SpawnJar(new Vector3(2.18f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Sugar,300f);
         MixingSupply.SpawnJar(new Vector3(2.34f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Milk,400f);
         MixingSupply.SpawnJar(new Vector3(2.50f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Acid,100f);
-        SpawnChili();
+        SpawnChili(new Vector3(2.58f,Top+.065f,.35f));
     }
 
-    static void SpawnChili()
+    public static void SpawnChili(Vector3 center)
     {
         var data=Resources.Load<SeasoningData>("CookerArt/Chili");
         if(!data||GameObject.Find("Chili shaker"))return;
@@ -62,7 +77,7 @@ public static class AdvancedPrepStation
         var root=GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         root.name="Chili shaker";
         root.transform.localScale=size;
-        root.transform.position=new Vector3(2.58f,Top+size.y,.35f);
+        root.transform.position=center;
         root.GetComponent<Renderer>().sharedMaterial=EggVisual.CreateMaterial("Red chili powder",data.color,.24f);
         root.AddComponent<Grabbable>();
         var shaker=root.AddComponent<Shaker>();

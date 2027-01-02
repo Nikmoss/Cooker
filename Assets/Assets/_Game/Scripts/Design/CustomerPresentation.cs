@@ -267,12 +267,12 @@ public sealed class CustomerPresentation
                 if (service.Phase==ServicePhase.Arriving || service.Phase==ServicePhase.Judged)
                 {
                     LastLayout=default;
-                    DrawFrontCounter(service,order,name,portrait,aspect,w,h,arrivalProgress);
+                    DrawFrontCounter(service,order,name,portrait,aspect,w,h,arrivalProgress,notice);
                 }
                 else
                 {
                     // Project the existing counter only during actual cooking.
-                    Vector3 world=new Vector3(1.31f,.05f,.824f);
+                    Vector3 world=new Vector3(CookerGameFlow.IsDemo&&CookerGameFlow.Demo.StageIndex==0?.70f:1.31f,.05f,.824f);
                     Vector3 screen=Camera.main?Camera.main.WorldToScreenPoint(world):new Vector3(Screen.width*.67f,Screen.height*.76f,1f);
                     float rearY=(Screen.height-screen.y)/s;
                     float anchorX=screen.x/s;
@@ -376,7 +376,7 @@ public sealed class CustomerPresentation
         GUI.Label(l.Header,"COOKER  /  THE COUNTER",frontMasthead);
     }
 
-    void DrawFrontCounter(ServiceSession service,Order order,string name,Texture2D portrait,float aspect,float w,float h,float progress)
+    void DrawFrontCounter(ServiceSession service,Order order,string name,Texture2D portrait,float aspect,float w,float h,float progress,string notice)
     {
         bool judged=service.Phase==ServicePhase.Judged;
         PlateResult result=judged?service.LastResult:null;
@@ -422,7 +422,9 @@ public sealed class CustomerPresentation
             GUI.Label(new Rect(l.Score.x+12f,l.Score.y+78f,l.Score.width-24f,20f),"CUSTOMER SCORE",frontScoreLabel);
             GUI.Label(new Rect(l.Detail.x,l.Detail.y-23f,l.Detail.width,19f),"PLATE BREAKDOWN  ·  ACTUAL EVALUATION",lightEyebrow);
             DrawFrontFeedback(l.Detail,result.Feedback);
-            GUI.Label(l.Footer,service.OrderIndex+1==service.OrderCount?"ENTER   VIEW SHIFT RESULTS":"ENTER   NEXT CUSTOMER",lightEyebrow);
+            GUI.Label(l.Footer,CookerGameFlow.IsDemo
+                ? (!string.IsNullOrEmpty(notice)?notice:(service.OrderIndex+1==service.OrderCount?"ENTER  FINISH DEMO  ·  R RETRY":"ENTER  CONTINUE  ·  R RETRY"))
+                : service.OrderIndex+1==service.OrderCount?"ENTER   VIEW SHIFT RESULTS":"ENTER   NEXT CUSTOMER",lightEyebrow);
         }
         else
         {
@@ -436,6 +438,11 @@ public sealed class CustomerPresentation
                 GUI.Label(new Rect(l.Detail.x,l.Detail.y-23f,l.Detail.width,19f),arrival.IsReveal?"THE OWNER  ·  REVEAL":"CUSTOMER NOTE",lightEyebrow);
                 GUI.Label(l.Detail,arrival.Dialogue,frontNote);
                 VisibleCampaignDialogue=arrival.Dialogue;ShowingCampaignReveal=arrival.IsReveal;CampaignDialogueRect=l.Detail;
+            }
+            else if(CookerGameFlow.IsDemo)
+            {
+                GUI.Label(new Rect(l.Detail.x,l.Detail.y-23f,l.Detail.width,19f),"KITCHEN UNLOCK",lightEyebrow);
+                GUI.Label(l.Detail,CookerGameFlow.Demo.Stage.UnlockMessage,frontNote);
             }
             else GUI.Label(l.Detail,"A fresh order, prepared to the customer's request.",frontNote);
             GUI.Label(l.Footer,"ENTER TO START COOKING   ·   OR WAIT",lightEyebrow);
@@ -500,11 +507,11 @@ public sealed class CustomerPresentation
 
     void DrawSummary(float w,float h,ServiceSession service,IReadOnlyList<Order> tickets)
     {
-        float panelW=Mathf.Min(560f,w-24f),panelH=Mathf.Min(390f,h-36f);
+        float panelW=Mathf.Min(560f,w-24f),panelH=Mathf.Min(CookerGameFlow.IsDemo?440f:390f,h-36f);
         Rect panel=new Rect((w-panelW)*.5f,(h-panelH)*.5f,panelW,panelH);
         GUI.Box(panel,GUIContent.none,dark);
-        GUI.Label(new Rect(panel.x+20f,panel.y+18f,panel.width-40f,20f),CookerGameFlow.IsTasteChallenge?"COOKER  ·  TASTE CHALLENGE":"COOKER  ·  DAY 01",lightEyebrow);
-        GUI.Label(new Rect(panel.x+20f,panel.y+42f,panel.width-155f,40f),"Shift complete",lightTitle);
+        GUI.Label(new Rect(panel.x+20f,panel.y+18f,panel.width-40f,20f),CookerGameFlow.IsDemo?"COOKER  ·  DEMO":CookerGameFlow.IsTasteChallenge?"COOKER  ·  TASTE CHALLENGE":"COOKER  ·  DAY 01",lightEyebrow);
+        GUI.Label(new Rect(panel.x+20f,panel.y+42f,panel.width-155f,40f),CookerGameFlow.IsDemo?"Demo complete":"Shift complete",lightTitle);
         Rect grade=new Rect(panel.xMax-124f,panel.y+20f,104f,68f);
         RectFill(grade,GradeColor(service.AverageScore));
         GUI.Label(grade,$"{service.AverageScore}/100",scoreText);
@@ -522,8 +529,14 @@ public sealed class CustomerPresentation
             Rect r=new Rect(panel.xMax-95f,y+4f,66f,34f);
             RectFill(r,GradeColor(result.Score));GUI.Label(r,$"{result.Score}/100",smallScore);
         }
+        if(CookerGameFlow.IsDemo)
+        {
+            var hook=CookerGameFlow.Demo.FinishHook;
+            var hookRect=new Rect(panel.x+20f,panel.y+270f,panel.width-40f,Mathf.Max(28f,panel.height-310f));
+            GUI.Label(hookRect,hook,FitTasteText(frontNote,hook,hookRect));
+        }
         GUI.Label(new Rect(panel.x+20f,panel.yMax-36f,panel.width-40f,23f),
-            "ENTER  START A NEW SHIFT  ·  ESC  MAIN MENU",lightEyebrow);
+            CookerGameFlow.IsDemo?"ENTER  REPLAY DEMO  ·  ESC  MAIN MENU":"ENTER  START A NEW SHIFT  ·  ESC  MAIN MENU",lightEyebrow);
     }
 
     public void Dispose()

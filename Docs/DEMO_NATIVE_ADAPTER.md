@@ -1,0 +1,14 @@
+# Cooker demo vertical slice – native Unity integration
+
+Separate menu mode using PR #26's cumulative stage model, independent of legacy campaign, Taste Challenge and Free Cooking. Base #25 and stable tuned food art; optional baked variant is not the default.
+
+- Stage 0: first counter, skillet H, real oil, butter, steak and plate. No salt/pepper/chili, potato, pot/fryer, cutter, right/advanced counter or unrelated ingredients/supplies. Intro steak order has real doneness/crust/quantity and no locked seasoning.
+- Stage 1: retains first station, opens right prep worktop and salt/pepper, real red chili shaker on reachable counter support; no eggs, potato, fryer or mixing. Actual spicy steak uses the validated taste order.
+- Stage 2: retains prior tools, opens actual potato, fryer and cutter, additional worktop, water, sugar, lemon, reusable bowl and scoop cup. Actual sweet-sour fries uses an open taste brief and recognizes a real served composition. Unrelated stand mixer, breading, eggs, milk/flour and other foods remain locked in this slice.
+- Gate deactivates whole known scene roots (including colliders), cuts the pertinent decorative hob roots and disables cutter until stage 3. Runtime factories consult the same mask before creating supplies. No hidden obstacles or duplicate generated supplies intended; native test must examine.
+- Stage changes occur at clean scene reloads between served tickets. The same DemoSession and ServiceSession continue; retry R preserves finalized results, Backspace restarts stage 1, Enter serves/advances. Demo holds or unsettled drops block transition. Escape releases cursor to menu; a held item must be placed before leaving. Front counter displays actual unlock cue and grade; a short original sound plays on real new unlock.
+- During cooking, a small measured-state hint is updated 4 times per second; control strip and actual core target for steak teach without F1. T on a cooked, physically plated flavor brief previews qualitative real taste (no grade change, no fabricated input, no raw-food taste). The player can adjust before serving. Summary shows actual results and evidence-only hook; no mandatory success grind. Stage timing target 10–15 minutes is a design estimate; human playtesting is required to judge enjoyment and confusion.
+
+Baseline laptop comparison in the matched standalone D3D11 test: stable vs optional baked 1080p active median 202.26 vs 198.19 FPS, 1% lows 82.42 vs 83.40, GPU median 4.594 vs 4.874 ms. Hidden alternate desktop, uncapped VSync0, four matched cases, not worst-case mature relief. Stable visuals chosen for the demo.
+
+Native verification must exercise all three real stages and their physical supplies, cooking and taste, voluntary retry, restart, blocked held transitions, actual graphical UI and legacy mode regressions. Independent progression harness validates state machine only, not scene gating.

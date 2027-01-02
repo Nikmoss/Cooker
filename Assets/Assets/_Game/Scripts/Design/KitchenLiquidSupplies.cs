@@ -11,6 +11,18 @@ public class KitchenLiquidSupplies : MonoBehaviour
 
     void Start()
     {
+        if(CookerGameFlow.IsDemo)
+        {
+            // Steak needs the real native oil/heat path. Water and mixing
+            // supplies only exist once their stage mask is unlocked.
+            CreateBottle(oil,oilPosition);
+            if(DemoKitchenGate.Allows(Cooker.Demo.DemoUnlock.SweetSourInputs))CreateBottle(water,waterPosition);
+            KitchenPropsArt.Install();
+            if(DemoKitchenGate.Allows(Cooker.Demo.DemoUnlock.Chili))
+                AdvancedPrepStation.SpawnChili(new Vector3(1.73f,.115f,.37f));
+            if(DemoKitchenGate.Allows(Cooker.Demo.DemoUnlock.MixingCounter))AdvancedPrepStation.InstallDemo();
+            return; // Never create eggs or the unrelated advanced catalog in this demo.
+        }
         CreateBottle(oil, oilPosition);
         CreateBottle(water, waterPosition);
         KitchenPropsArt.Install();

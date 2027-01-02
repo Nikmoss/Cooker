@@ -96,6 +96,13 @@ static class Program
         Check(fromProvider.Evidence.Select(e=>(e.Ingredient,e.Technique,e.Intent)).SequenceEqual(legacyResult.Evidence.Select(e=>(e.Ingredient,e.Technique,e.Intent))),"taste does not invent or remove factual recipe evidence");
         var session=new ServiceSession(1,enableCampaign:false);
         Check(session.Arrive()&&session.Submit(fromProvider)&&session.LastResult.Taste.Passed,"service stores immutable taste result");
+        var demoService=new ServiceSession(3,enableCampaign:false);
+        Check(demoService.Arrive()&&demoService.Submit(legacyResult),"demo accepts first actual-score fixture");
+        Check(demoService.Advance()&&demoService.OrderIndex==1,"demo next ticket keeps first result");
+        Check(demoService.Arrive()&&demoService.Submit(spicyFail)&&demoService.RetryDemoCurrent(),"demo judged retry clears only the current result");
+        Check(demoService.Results.Count==1&&demoService.OrderIndex==1&&demoService.Phase==ServicePhase.Arriving,"previous finalized grade survives retry");
+        Check(demoService.Arrive()&&demoService.RetryDemoCurrent()&&demoService.Results.Count==1,"demo cooking retry keeps completed grades");
+        Check(!new ServiceSession(3,enableCampaign:true).RetryDemoCurrent(),"legacy storyteller cannot use the demo retry");
         for(int i=0;i<100;i++)
         {
             float core=40+i*.5f;

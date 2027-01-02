@@ -52,7 +52,7 @@ public class GrabController : MonoBehaviour
     public bool HoldsSingle(Grabbable item) => item && held == item && followers.Count == 0;
     public int PreviewCount => placements.Count;
     public bool CanDrop => Holding && canDrop;
-    public bool InputActive => Cursor.lockState == CursorLockMode.Locked || Application.isBatchMode;
+    public bool InputActive => (Cursor.lockState == CursorLockMode.Locked || Application.isBatchMode) && (!CookerGameFlow.IsDemo || ServiceSession.KitchenHudVisible);
 
     public bool TryGetPreviewPosition(int index, out Vector3 position)
     {

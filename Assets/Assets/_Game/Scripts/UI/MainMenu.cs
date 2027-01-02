@@ -17,9 +17,10 @@ public sealed class MainMenu : MonoBehaviour
     int RecipeGroupCount=>Mathf.CeilToInt(CookerRecipeBook.Entries.Length/(float)RecipeGroupSize);
     bool transitioning;
 
-    static readonly string[] Titles = { "Campaign", "Free cooking", "Taste challenge", "Recipe book", "Controls", "Quit" };
+    static readonly string[] Titles = { "Demo", "Campaign", "Free cooking", "Taste challenge", "Recipe book", "Controls", "Quit" };
     static readonly string[] Subtitles =
     {
+        "Your first three customers. Unlock the kitchen.",
         "Take orders. Perfect every plate.",
         "Your own station, your own pace.",
         "Two customers, two real flavor briefs.",
@@ -56,7 +57,7 @@ public sealed class MainMenu : MonoBehaviour
             Top = (H - 720f) * .5f;
             PageRect = new Rect((W-1040f)*.5f,(H-670f)*.5f,1040f,670f);
         }
-        public Rect HomeRow(int i) => new Rect(Left, Top+212f+i*67f, 515f, 61f);
+        public Rect HomeRow(int i) => new Rect(Left, Top+205f+i*58f, 515f, 54f);
         public Rect RecipeTab(int i) => new Rect(PageRect.x+24f+i*148f,PageRect.y+123f,146f,31f);
         public Rect RecipeRow(int i) => new Rect(PageRect.x+24f,PageRect.y+164f+i*44f,294f,40f);
         public Rect Back => new Rect(PageRect.x+24f,PageRect.yMax-52f,160f,34f);
@@ -172,12 +173,13 @@ public sealed class MainMenu : MonoBehaviour
     {
         switch(i)
         {
-            case 0: transitioning=true;CookerGameFlow.StartCampaign();break;
-            case 1: transitioning=true;CookerGameFlow.StartFreeCooking();break;
-            case 2: transitioning=true;CookerGameFlow.StartTasteChallenge();break;
-            case 3: page=Page.Recipes;recipeIndex=0;break;
-            case 4: page=Page.Controls;break;
-            case 5: OpenQuit();break;
+            case 0: transitioning=true;CookerGameFlow.StartDemo();break;
+            case 1: transitioning=true;CookerGameFlow.StartCampaign();break;
+            case 2: transitioning=true;CookerGameFlow.StartFreeCooking();break;
+            case 3: transitioning=true;CookerGameFlow.StartTasteChallenge();break;
+            case 4: page=Page.Recipes;recipeIndex=0;break;
+            case 5: page=Page.Controls;break;
+            case 6: OpenQuit();break;
         }
     }
 
@@ -271,9 +273,9 @@ public sealed class MainMenu : MonoBehaviour
             Fill(r,focus||hover?RowFocused:Row);
             Outline(r,focus?Brass:hover?BrassMuted:new Color(.37f,.31f,.23f,.65f),focus?1.8f:1f);
             if(focus)Fill(new Rect(r.x,r.y,4f,r.height),Brass);
-            GUI.Label(new Rect(r.x+18f,r.y+4f,430f,31f),Titles[i],rowTitle);
-            GUI.Label(new Rect(r.x+19f,r.y+35f,432f,24f),Subtitles[i],detail);
-            if(focus)GUI.Label(new Rect(r.xMax-46f,r.y+4f,32f,58f),">",stepNumber);
+            GUI.Label(new Rect(r.x+18f,r.y+1f,430f,28f),Titles[i],rowTitle);
+            GUI.Label(new Rect(r.x+19f,r.y+28f,432f,24f),Subtitles[i],detail);
+            if(focus)GUI.Label(new Rect(r.xMax-46f,r.y+2f,32f,50f),">",stepNumber);
         }
         Line(new Rect(x,top+623f,515f,1f),BrassMuted);
         GUI.Label(new Rect(x,top+635f,515f,27f),"↑ ↓  /  Tab select     Enter confirm     Esc quit",detail);

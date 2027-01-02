@@ -14,6 +14,13 @@ public class Restart : MonoBehaviour
         backspaceHeld = pressed;
         if (!edge) return;
 
+        if(CookerGameFlow.IsDemo)
+        {
+            var plate=FindAnyObjectByType<Plate>();
+            if(plate)plate.RestartDemo();
+            return;
+        }
+
         Plate.ClearContinuation();
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
