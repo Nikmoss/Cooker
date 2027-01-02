@@ -636,7 +636,52 @@ static class Program {
         Check(steak.VisualOilFilm(1)<.01f,"water contact removes visual oil film");
     }
 
+    static void FluidFieldTests(float step)
+    {
+        var field=new LiquidSurfaceField();
+        field.SetUniform(0);
+        field.Deposit(.0005f,-.21f,.14f);
+        float initialCoverage=field.Coverage(.00015f);
+        float initialLocal=field.Sample(-.21f,.14f);
+        Check(initialCoverage>0f && initialCoverage<.20f && initialLocal>.0005f &&
+            field.Sample(.22f,-.14f)<.000001f,"a small melt starts locally instead of covering the entire pan");
+        for(float t=0;t<3f;t+=step)field.Advance(step,11f);
+        Check(Math.Abs(field.MeanDepth-.0005f)<.000002f &&
+            field.Coverage(.00015f)>initialCoverage && field.Sample(-.21f,.14f)<initialLocal,
+            "spreading conserves depth and grows wet coverage progressively");
+        field.Deposit(.0003f,.23f,-.16f);
+        Check(Math.Abs(field.MeanDepth-.0008f)<.000002f && field.Sample(.23f,-.16f)>.0005f,
+            "a second pour creates a distinct spatial deposit without losing volume");
+        for(float t=0;t<13f;t+=step)field.Advance(step,10f);
+        Check(Math.Abs(field.MeanDepth-.0008f)<.000002f && field.Coverage(.00015f)>.99f,
+            "larger liquid amount settles into an even shallow layer");
+        field.MatchMean(.0004f);
+        Check(Math.Abs(field.MeanDepth-.0004f)<.000002f,"mean matching conserves evaporation reduction");
+        field.SetUniform(0);field.Deposit(.0001f,0,0);
+        for(float t=0;t<14f;t+=step)field.Advance(step,7f);
+        Check(field.Coverage(.00012f)>0f && field.Coverage(.00012f)<.95f &&
+            Math.Abs(field.MeanDepth-.0001f)<.000002f,"trace butter remains a visible localized puddle");
+        Init(step);FoodState.All.Clear();
+        pan=NewPan(null,0,25);pan.on=false;
+        Check(pan.AddLiquid(oilL,5,20,new(-.10f,.12f,.07f))==5f &&
+            pan.FatCoverage<.2f && pan.LiquidImpactSequence==1,
+            "cool bottle pour enters local fat layer and triggers impact");
+        Check(pan.LocalLiquidSurfaceY(new(-.1f,.12f,.07f))>pan.LocalLiquidSurfaceY(new(.1f,.12f,-.07f)),
+            "local surface rises at impact before spreading");
+        pan=NewPan(waterL,.05f,20);pan.on=false;
+        steak=Food(steakD,350,new(.25f,.08f,.15f),0);
+        Tick(false);
+        Check(pan.LiquidImpactSequence==1 && pan.LiquidImpactIntensity>0f,
+            "cold water reacts to new food immersion");
+        for(float t=0;t<.5f;t+=step)Tick(false);
+        Check(pan.LiquidImpactSequence==1,"stationary submerged food does not repeatedly trigger splash");
+        steak.transform.position=new(1,.1f,0);Tick(false);
+        steak.transform.position=new(0,.13f,0);Tick(false);
+        Check(pan.LiquidImpactSequence==2,"removed and returned food creates a fresh splash");
+    }
+
     static void Main(string[] args){
+        if(args.Length>0&&args[0]=="fluid"){FluidFieldTests(1f/60);return;}
         if(args.Length>0&&args[0]=="gray-band"){GrayBandTests(1f/60);return;}
         if(args.Length>0&&args[0]=="rest-trace"){RestTrace();return;}
         ServiceTests();
@@ -665,6 +710,7 @@ static class Program {
             FatRendering(step);
             FatEdgeRecipe(step);
             GrayBandTests(step);
+            FluidFieldTests(step);
         }
     }
 }

@@ -47,6 +47,28 @@ public class Pan : MonoBehaviour
     private bool heatKeyWasDown;
     private float reactionIntensity, evaporatedWater;
     private Vector3 reactionPosition;
+    // Two independent conserved local-depth fields. Global grams/depth still
+    // define capacity and total heat mass.
+    readonly LiquidSurfaceField waterField=new(), fatField=new();
+    readonly HashSet<FoodState> wetLastFrame=new(), wetThisFrame=new();
+    float impactIntensity, impactAge=10f, impactCooldown;
+    Vector3 impactPosition;
+    int impactSequence;
+    public float LiquidImpactIntensity => impactIntensity;
+    public float LiquidImpactAge => impactAge;
+    public Vector3 LiquidImpactPosition => impactPosition;
+    public int LiquidImpactSequence => impactSequence;
+    public float WaterCoverage => waterField.Coverage(.00015f);
+    public float FatCoverage => fatField.Coverage(.00015f);
+    public float LocalWaterDepth(float x,float z)=>waterField.Sample(x,z);
+    public float LocalFatDepth(float x,float z)=>fatField.Sample(x,z);
+    public float LocalLiquidSurfaceY(Vector3 worldPoint)
+    {
+        Vector3 p=transform.InverseTransformPoint(worldPoint);
+        return Bottom+Mathf.Min(maxLiquidLevel,LocalWaterDepth(p.x,p.z)+LocalFatDepth(p.x,p.z));
+    }
+    public float BottomY=>Bottom;
+    public const float VisibleFilmDepth=.00012f;
 
     public float ReactionIntensity => reactionIntensity;
     public Vector3 ReactionPosition => reactionPosition;
@@ -83,6 +105,7 @@ public class Pan : MonoBehaviour
     void Start()
     {
         EnsureMixture();
+        PanLiquidArt.Setup(this);
         RefreshVisuals();
     }
 
@@ -100,7 +123,10 @@ public class Pan : MonoBehaviour
             else if (liquid == renderedFatLiquid) renderedFatAmount = grams;
         }
         RefreshMixture();
+        waterField.SetUniform(WaterDepth);
+        fatField.SetUniform(FatDepth);
         reactionPosition = transform.position;
+        impactPosition = transform.position;
     }
 
     static float DepthPerGram(LiquidData data) =>
@@ -208,23 +234,50 @@ public class Pan : MonoBehaviour
         temperature = Mathf.MoveTowards(temperature, TargetTemperature, speed * dt);
 
         UpdateEvaporation(dt);
+        waterField.MatchMean(WaterDepth);
+        fatField.MatchMean(FatDepth);
+        waterField.Advance(dt,13f);
+        fatField.Advance(dt,Mathf.Lerp(5f,12f,Mathf.InverseLerp(30f,130f,temperature)));
+        impactCooldown=Mathf.Max(0f,impactCooldown-dt);
+        impactAge+=dt;
+        impactIntensity*=Mathf.Exp(-2.2f*dt);
+        wetThisFrame.Clear();
         RefreshVisuals();
 
         var foods = FoodState.All.ToArray();
         foreach (var food in foods)
         {
             if (food == null) continue;
+            if (Contains(food))
+            {
+                int down=food.DownSide();
+                Vector3 contact=food.transform.TransformPoint(FoodState.Sides[down]*.5f);
+                Vector3 local=transform.InverseTransformPoint(contact);
+                float depth=LocalWaterDepth(local.x,local.z)+LocalFatDepth(local.x,local.z);
+                if(depth>.002f && contact.y<=Bottom+depth+ContactTolerance)
+                {
+                    wetThisFrame.Add(food);
+                    if(!wetLastFrame.Contains(food))
+                    {
+                        float strength=Mathf.Clamp01(food.amount/180f)*Mathf.InverseLerp(.002f,.065f,depth);
+                        NotifyLiquidImpact(contact,strength,true);
+                        if(temperature>95f) StimulateReaction(contact,strength*.32f);
+                    }
+                }
+            }
             if (Contains(food) && food.TryBeginCooking())
             {
                 foreach (var rule in rules)
                     rule.Apply(food, this, dt);
             }
         }
+        wetLastFrame.Clear();
+        foreach(var food in wetThisFrame)wetLastFrame.Add(food);
     }
 
     // Both poured and melted liquids use the same mass and capacity contract.
     // Return the amount accepted; callers retain any unaccepted supply.
-    public float AddLiquid(LiquidData source, float grams, float sourceTemperature, Vector3 contactPoint)
+    public float AddLiquid(LiquidData source, float grams, float sourceTemperature, Vector3 contactPoint, bool pouring=true)
     {
         EnsureMixture();
         if (source == null || grams <= 0f ||
@@ -252,7 +305,13 @@ public class Pan : MonoBehaviour
         else if (source == renderedFatLiquid) renderedFatAmount += accepted;
         else waterAmount += accepted;
 
+        Vector3 local=transform.InverseTransformPoint(contactPoint);
+        if(source==waterLiquid)waterField.Deposit(Depth(accepted,source),local.x,local.z);
+        else fatField.Deposit(Depth(accepted,source),local.x,local.z);
         RefreshMixture();
+        // Bottle impact is reactive even when cold; melting/rendering grows
+        // a quiet local puddle instead of throwing a splash for every gram.
+        if(pouring)NotifyLiquidImpact(contactPoint,Mathf.Clamp01(.14f+accepted*.025f),false);
 
         // Game VFX/temperature response, not a real-world cooking instruction.
         if (waterIntoFat || fatIntoWater)
@@ -270,7 +329,7 @@ public class Pan : MonoBehaviour
                                      float sourceTemperature, Vector3 contactPoint)
     {
         if (ingredient == null || ingredient.meltedLiquid == null) return 0f;
-        return AddLiquid(ingredient.meltedLiquid, grams, sourceTemperature, contactPoint);
+        return AddLiquid(ingredient.meltedLiquid, grams, sourceTemperature, contactPoint,false);
     }
 
     // Rendering solid fat enters the same conserved liquid capacity as
@@ -283,7 +342,20 @@ public class Pan : MonoBehaviour
         if (renderedFatLiquid != null && renderedFatLiquid != source && renderedFatAmount > .001f)
             return 0f;
         renderedFatLiquid = source;
-        return AddLiquid(source, grams, sourceTemperature, contactPoint);
+        return AddLiquid(source, grams, sourceTemperature, contactPoint,false);
+    }
+
+    void NotifyLiquidImpact(Vector3 point,float strength,bool discrete)
+    {
+        if(strength<=0f)return;
+        if(!discrete && impactCooldown>0f)return;
+        impactCooldown=.095f;
+        Vector3 local=transform.InverseTransformPoint(point);
+        float radius=new Vector2(local.x,local.z).magnitude;
+        if(radius>.455f){local.x*=.455f/radius;local.z*=.455f/radius;}
+        impactPosition=transform.TransformPoint(local);
+        impactIntensity=Mathf.Clamp01(Mathf.Max(impactIntensity*.5f,strength));
+        impactAge=0f;impactSequence++;
     }
 
     void StimulateReaction(Vector3 point, float strength)
@@ -370,9 +442,9 @@ public class Pan : MonoBehaviour
         if (data.material != null && renderer.sharedMaterial != data.material)
             renderer.sharedMaterial = data.material;
 
-        Vector3 s = transform.lossyScale;
-        visual.localScale = new Vector3(0.96f, depth / (2f * s.y), 0.96f);
-        visual.localPosition = new Vector3(0f, (s.y + offset + depth / 2f) / s.y, 0f);
+        // Each layer owns its local height mesh, rather than a full-vessel disk
+        // that appeared as soon as the first drop melted.
+        PanLiquidArt.UpdateLayer(visual.gameObject,this,visualName=="Fat layer");
     }
 
     public bool CanReceivePour(Vector3 point)
@@ -388,7 +460,9 @@ public class Pan : MonoBehaviour
         Vector3 point = f.transform.TransformPoint(FoodState.Sides[side] * 0.5f);
         Vector3 localPoint = transform.InverseTransformPoint(point);
         bool insideHorizontal = localPoint.x * localPoint.x + localPoint.z * localPoint.z < 0.48f * 0.48f;
-        return insideHorizontal && point.y >= Bottom - ContactTolerance && point.y <= LiquidSurfaceY;
+        float depth=LocalWaterDepth(localPoint.x,localPoint.z)+LocalFatDepth(localPoint.x,localPoint.z);
+        return insideHorizontal && depth>VisibleFilmDepth &&
+            point.y>=Bottom-ContactTolerance && point.y<=Bottom+Mathf.Min(maxLiquidLevel,depth);
     }
 
     public LiquidData LiquidAtSide(FoodState food, int side)
@@ -396,8 +470,10 @@ public class Pan : MonoBehaviour
         if (!Submerged(food, side)) return null;
         Vector3 point = food.transform.TransformPoint(FoodState.Sides[side] * 0.5f);
         // Water forms the lower phase; oil and melted butter form the upper fat phase.
-        if (HasWater && point.y <= Bottom + WaterDepth) return waterLiquid;
-        return HasFat ? DominantFat : waterLiquid;
+        Vector3 local=transform.InverseTransformPoint(point);
+        float water=LocalWaterDepth(local.x,local.z),fat=LocalFatDepth(local.x,local.z);
+        if(water>VisibleFilmDepth && point.y<=Bottom+water)return waterLiquid;
+        return fat>VisibleFilmDepth?DominantFat:water>VisibleFilmDepth?waterLiquid:null;
     }
 
     public float LiquidTemperature(LiquidData contact) =>
@@ -435,7 +511,7 @@ public class Pan : MonoBehaviour
         if (new Vector2(d.x, d.z).magnitude >= transform.lossyScale.x * 0.5f) return false;
         Bounds bounds = f.GetComponent<Renderer>().bounds;
         return bounds.min.y >= Bottom - ContactTolerance &&
-               bounds.min.y <= LiquidSurfaceY + ContactTolerance;
+               bounds.min.y <= Mathf.Max(LiquidSurfaceY,LocalLiquidSurfaceY(f.transform.position)) + ContactTolerance;
     }
 
     void OnGUI()
