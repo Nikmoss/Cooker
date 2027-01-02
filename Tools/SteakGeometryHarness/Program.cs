@@ -64,8 +64,39 @@ static class Program
         }
         for(int i=0;i<triangles.Length;i+=3){int a=triangles[i]+1,b=triangles[i+1]+1,c=triangles[i+2]+1;writer.WriteLine($"f {a}//{a} {b}//{b} {c}//{c}");}
     }
+    static void GenericProfiles()
+    {
+        // Actual production profile metrics/mesh builder with two entirely
+        // different data-authored shapes and original-coordinate pigments.
+        var tomato=new IngredientAppearanceProfile{gridResolution=29,shape=new[]{new IngredientAppearanceProfile.ShapeLobe{
+            center=V(.5f,.5f,.5f),radius=V(.485f,.5f,.485f),power=2.1f,lobes=6,lobing=.032f,exteriorTint=new Color(.78f,.075f,.037f)}},
+            pigments=new[]{new IngredientAppearanceProfile.PigmentVolume{center=V(.5f,.5f,.5f),radius=V(.14f,.35f,.2f),exterior=false,interior=true,tint=new Color(1.2f,3.5f,2.4f)}}};
+        var mushroom=new IngredientAppearanceProfile{gridResolution=29,anchor=V(.5f,.48f,.5f),shape=new[]{
+            new IngredientAppearanceProfile.ShapeLobe{center=V(.5f,.70f,.5f),radius=V(.49f,.30f,.49f),power=2.25f,exteriorTint=new Color(.61f,.45f,.28f)},
+            new IngredientAppearanceProfile.ShapeLobe{center=V(.5f,.33f,.5f),radius=V(.17f,.33f,.17f),power=2.35f,exteriorTint=new Color(.91f,.85f,.74f)}}};
+        var state=new FoodState();state.transform.localScale=V(.074f,.064f,.074f);
+        Mesh whole=FoodArtMesh.Build(state,.065f,FoodAppearance.Potato,tomato);
+        Check(whole.subMeshCount==6&&whole.vertices.Length==6*29*29&&whole.colors.Length==whole.vertices.Length,"generic authored profile uses actual six-face mesh and vertex pigment buffer");
+        Check(BoundsSafe(whole.vertices)&&whole.normals.All(n=>Near(n.magnitude,1f,.002f)),"whole profiled tomato stays within physical proxy with valid normals");
+        Check(whole.vertices.Min(v=>v.y)<-.49f&&whole.vertices.Max(v=>v.y)>.49f,"tomato reaches real support and proxy top");
+        Check(tomato.Tint(V(.5f,.5f,.5f),false).g>2f&&tomato.Tint(V(.5f,.5f,.5f),true).g<.1f,"same original volume separates interior and peel pigments");
+        var cut=new FoodState{FatMaskMin=V(.5f,0,0),FatMaskSize=V(.5f,1,1)};cut.transform.localScale=V(.037f,.064f,.074f);cut.isCut[2]=true;
+        Mesh half=FoodArtMesh.Build(cut,.065f,FoodAppearance.Potato,tomato);
+        Check(BoundsSafe(half.vertices)&&half.colors.Any(v=>v.g>1.5f)&&half.uv1.Where((_,i)=>i%2==0).Any(v=>v==0f),"fresh tomato slice exposes authored original-volume interior while retaining real peel");
+        Check(half.vertices.Length==whole.vertices.Length&&half.triangles.Length>0,"cut uses same authored resolution and bounded valid topology");
+        state.transform.localScale=V(.064f,.054f,.062f);Mesh button=FoodArtMesh.Build(state,.065f,FoodAppearance.Potato,mushroom);
+        float stem=button.vertices.Where(p=>p.y<-.18f).Max(p=>MathF.Abs(p.x));
+        float cap=button.vertices.Where(p=>p.y>.10f).Max(p=>MathF.Abs(p.x));
+        Check(cap>stem*1.8f&&button.vertices.Min(p=>p.y)<-.49f,"mushroom cap/stem is a distinct shaped solid, not a rescaled tomato");
+        Check(button.colors.Any(p=>p.r>.85f)&&button.colors.Any(p=>p.r<.65f)&&BoundsSafe(button.vertices),"authored cap and stem skin tint distinguish the same ingredient");
+        var capSlice=new FoodState{FatMaskMin=V(.2f,.60f,0),FatMaskSize=V(.6f,.40f,1)};capSlice.transform.localScale=V(.0384f,.0216f,.062f);capSlice.isCut[1]=true;
+        Mesh capCut=FoodArtMesh.Build(capSlice,.065f,FoodAppearance.Potato,mushroom);
+        Check(BoundsSafe(capCut.vertices)&&capCut.triangles.Length>0&&capCut.uv1.Where((_,i)=>i%2==0).Any(v=>v==0f),"asymmetric cap slice finds real original volume and fresh cut interior");
+        Check(FoodArtMesh.Build(state,.065f,FoodAppearance.Potato).colors.Length==0,"legacy profile-less mesh path does not acquire generic pigments");
+    }
     static void Main(string[] args)
     {
+        GenericProfiles();
         Check(SteakReliefMath.GridSize(dimensions)==33,"full steak receives denser 33x33 mesh grid");
         Check(SteakReliefMath.GridSize(V(.01f,.03f,.06f))==17,"small slices retain 17x17 floor");
         Check(SteakReliefMath.GridSize(V(.17f,.08f,.13f))==23,"medium steak resolution is bounded and odd");

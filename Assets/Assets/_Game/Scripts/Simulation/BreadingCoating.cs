@@ -13,12 +13,14 @@ public sealed class BreadingCoating : MonoBehaviour
 
     public static bool CanCoat(FoodState food)
     {
+        if(food)food.InitializePhysical();
         if(!food||!food.data||food.customCooking||food.data.canMelt||
            !food.edible||food.amount<=.001f)return false;
         // New coatings go on raw/uncooked pieces, not onto browned, steaming
         // dishes where the existing crust history would instantly cook them.
         if(food.DonenessCore>48f||food.temperature>58f)return false;
         for(int i=0;i<6;i++)if(food.browning[i]>.20f||food.DonenessSurface(i)>65f)return false;
+        if(food.PhysicalProfile!=null)return food.PhysicalProfile.canCoat;
         switch(food.data.Appearance)
         {
             case FoodAppearance.Steak:

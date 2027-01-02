@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ff793030ef566f4ca3ca3314b23370c, type: 3}
+  m_Name: TomatoData
+  m_EditorClassIdentifier: Assembly-CSharp::IngredientData
+  water: 0.94
+  fat: 0.002
+  protein: 0.009
+  starch: 0.004
+  sugar: 0.034
+  taste: {sweet: 0.8, sour: 0.45, salty: 0, bitter: 0.03, umami: 0.35, chiliHeat: 0, richness: 0.04}
+  tasteSavoryPotential: 0.18
+  displayName: Tomato
+  appearance: 0
+  appearanceProfile: {fileID: 11400000, guid: a9565d68df1f400db811635203e037f5, type: 2}
+  skin: {r: 1, g: 1, b: 1, a: 1}
+  raw: {r: 0.76, g: 0.18, b: 0.115, a: 1}
+  mid: {r: 0.8, g: 0.24, b: 0.14, a: 1}
+  cooked: {r: 0.61, g: 0.14, b: 0.075, a: 1}
+  golden: {r: 0.81, g: 0.27, b: 0.12, a: 1}
+  browned: {r: 0.35, g: 0.095, b: 0.035, a: 1}
+  midTemp: 64
+  doneTemp: 90
+  canMelt: 0
+  renderedFat: {fileID: 0}
+  physicalProfile:
+    enabled: 1
+    version: 1
+    stableId: tomato
+    referenceMassGrams: 155
+    referenceDimensions: {x: 0.074, y: 0.064, z: 0.074}
+    densityGramsPerLiter: 800
+    geometryFillFraction: 0.55
+    specificHeat: 3.9
+    thermalConductivity: 0.55
+    surfaceHeatMultiplier: 0.95
+    coreHeatMultiplier: 0.95
+    dryContactMultiplier: 1
+    wetContactMultiplier: 1
+    evaporationGramsPerSecond: 1.2
+    waterRetentionFraction: 0.3
+    waterReleaseGramsPerSecond: 1.15
+    waterReleaseStartTemperature: 64
+    browningStartTemperature: 100
+    browningMultiplier: 0.75
+    burnStartTemperature: 170
+    burnRate: 0.72
+    softeningStartTemperature: 64
+    softeningFullTemperature: 90
+    softeningRate: 0.085
+    surfaceSetStartTemperature: 55
+    surfaceSetFullTemperature: 95
+    surfaceSetRate: 0.09
+    shrinkMultiplier: 0.73
+    initialSurfaceMoisture: 0.5
+    retainSurfaceWater: 1
+    canCut: 1
+    canCoat: 1
+    allowSeasoning: 1
+    edible: 1
+    allowSlenderTumble: 0
+    grayBand: 0
+    uniformRenderFat: 0
+    aromaticReleaseRate: 0.02
+    aromaticReleaseStartTemperature: 70
+    aromaticReleaseFraction: 0.2

@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ff793030ef566f4ca3ca3314b23370c, type: 3}
+  m_Name: ParsleyData
+  m_EditorClassIdentifier: Assembly-CSharp::IngredientData
+  water: 0.86
+  fat: 0.006
+  protein: 0.031
+  starch: 0.044
+  sugar: 0.012
+  taste: {sweet: 0.07, sour: 0.05, salty: 0, bitter: 0.32, umami: 0.18, chiliHeat: 0, richness: 0.025}
+  tasteSavoryPotential: 0.18
+  displayName: Parsley
+  appearance: 0
+  appearanceProfile: {fileID: 11400000, guid: e9dc79a8213c4858ad413fe7ddec8858, type: 2}
+  skin: {r: 1, g: 1, b: 1, a: 1}
+  raw: {r: 0.25, g: 0.6, b: 0.12, a: 1}
+  mid: {r: 0.23, g: 0.51, b: 0.11, a: 1}
+  cooked: {r: 0.14, g: 0.36, b: 0.07, a: 1}
+  golden: {r: 0.46, g: 0.39, b: 0.09, a: 1}
+  browned: {r: 0.2, g: 0.12, b: 0.028, a: 1}
+  midTemp: 48
+  doneTemp: 80
+  canMelt: 0
+  renderedFat: {fileID: 0}
+  physicalProfile:
+    enabled: 1
+    version: 1
+    stableId: parsley
+    referenceMassGrams: 8
+    referenceDimensions: {x: 0.085, y: 0.024, z: 0.065}
+    densityGramsPerLiter: 600
+    geometryFillFraction: 0.1
+    specificHeat: 3.7
+    thermalConductivity: 0.48
+    surfaceHeatMultiplier: 1.1
+    coreHeatMultiplier: 1.25
+    dryContactMultiplier: 1
+    wetContactMultiplier: 1
+    evaporationGramsPerSecond: 0.1
+    waterRetentionFraction: 0.35
+    waterReleaseGramsPerSecond: 0.03
+    waterReleaseStartTemperature: 48
+    browningStartTemperature: 105
+    browningMultiplier: 0.55
+    burnStartTemperature: 145
+    burnRate: 1.2
+    softeningStartTemperature: 48
+    softeningFullTemperature: 80
+    softeningRate: 0.13
+    surfaceSetStartTemperature: 55
+    surfaceSetFullTemperature: 95
+    surfaceSetRate: 0.09
+    shrinkMultiplier: 0.62
+    initialSurfaceMoisture: 0.26
+    retainSurfaceWater: 1
+    canCut: 1
+    canCoat: 0
+    allowSeasoning: 1
+    edible: 1
+    allowSlenderTumble: 0
+    grayBand: 0
+    uniformRenderFat: 0
+    aromaticReleaseRate: 0.14
+    aromaticReleaseStartTemperature: 65
+    aromaticReleaseFraction: 0.45

@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ff793030ef566f4ca3ca3314b23370c, type: 3}
+  m_Name: MushroomData
+  m_EditorClassIdentifier: Assembly-CSharp::IngredientData
+  water: 0.92
+  fat: 0.003
+  protein: 0.035
+  starch: 0.022
+  sugar: 0.014
+  taste: {sweet: 0.12, sour: 0.025, salty: 0, bitter: 0.025, umami: 0.85, chiliHeat: 0, richness: 0.055}
+  tasteSavoryPotential: 0.32
+  displayName: Mushroom
+  appearance: 0
+  appearanceProfile: {fileID: 11400000, guid: 09ed9b1a3d734846bc2f9607fa20d956, type: 2}
+  skin: {r: 1, g: 1, b: 1, a: 1}
+  raw: {r: 0.91, g: 0.86, b: 0.74, a: 1}
+  mid: {r: 0.83, g: 0.74, b: 0.57, a: 1}
+  cooked: {r: 0.67, g: 0.52, b: 0.36, a: 1}
+  golden: {r: 0.68, g: 0.37, b: 0.135, a: 1}
+  browned: {r: 0.27, g: 0.13, b: 0.043, a: 1}
+  midTemp: 56
+  doneTemp: 88
+  canMelt: 0
+  renderedFat: {fileID: 0}
+  physicalProfile:
+    enabled: 1
+    version: 1
+    stableId: mushroom
+    referenceMassGrams: 32
+    referenceDimensions: {x: 0.064, y: 0.054, z: 0.062}
+    densityGramsPerLiter: 330
+    geometryFillFraction: 0.45
+    specificHeat: 3.6
+    thermalConductivity: 0.42
+    surfaceHeatMultiplier: 0.95
+    coreHeatMultiplier: 0.95
+    dryContactMultiplier: 1
+    wetContactMultiplier: 1
+    evaporationGramsPerSecond: 0.8
+    waterRetentionFraction: 0.25
+    waterReleaseGramsPerSecond: 0.7
+    waterReleaseStartTemperature: 56
+    browningStartTemperature: 100
+    browningMultiplier: 1.1
+    burnStartTemperature: 174
+    burnRate: 0.85
+    softeningStartTemperature: 56
+    softeningFullTemperature: 88
+    softeningRate: 0.1
+    surfaceSetStartTemperature: 55
+    surfaceSetFullTemperature: 95
+    surfaceSetRate: 0.09
+    shrinkMultiplier: 0.7
+    initialSurfaceMoisture: 0.5
+    retainSurfaceWater: 1
+    canCut: 1
+    canCoat: 1
+    allowSeasoning: 1
+    edible: 1
+    allowSlenderTumble: 0
+    grayBand: 0
+    uniformRenderFat: 0
+    aromaticReleaseRate: 0.035
+    aromaticReleaseStartTemperature: 72
+    aromaticReleaseFraction: 0.22

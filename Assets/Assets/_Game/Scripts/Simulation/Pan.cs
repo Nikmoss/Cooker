@@ -95,6 +95,12 @@ public class Pan : MonoBehaviour
     }
     private bool heatKeyWasDown;
     private float reactionIntensity, evaporatedWater;
+    // Actual exudate from opt-in solid profiles, not water poured by the
+    // player. A shallow sauté film does not turn the metal thermostat into
+    // a stockpot; its water phase is still capped and paid by latent heat.
+    float profiledExudedWater;
+    public float ProfileExudedWater=>profiledExudedWater;
+    bool ShallowProfileExudate=>HasWater&&!HasFat&&WaterDepth<.003f&&profiledExudedWater>=waterAmount-.001f;
     private Vector3 reactionPosition;
     // Two independent conserved local-depth fields. Global grams/depth still
     // define capacity and total heat mass.
@@ -259,7 +265,7 @@ public class Pan : MonoBehaviour
         get
         {
             if (!on) return 20f;
-            if (HasWater && !HasFat)
+            if (HasWater && !HasFat && !ShallowProfileExudate)
                 return heatLevel == HeatIntensity.Low ? 85f :
                        heatLevel == HeatIntensity.Medium ? 95f : waterLiquid.maxTemp;
 
@@ -291,7 +297,7 @@ public class Pan : MonoBehaviour
         float target=TargetTemperature;
         // A boiling water thermostat needs modest metal headroom to deliver
         // latent heat at 100 C. Lower settings remain 85/95 C.
-        if(on&&HasWater&&!HasFat&&heatLevel==HeatIntensity.High)target+=6f;
+        if(on&&HasWater&&!HasFat&&!ShallowProfileExudate&&heatLevel==HeatIntensity.High)target+=6f;
         thermal.Advance(ref temperature,PanHeatCapacity,waterAmount,FatHeatCapacity,
             WaterMaximumTemperature,FatMaximumTemperature,target,speed,on,dt,MixtureHeatCapacity);
 
@@ -394,6 +400,18 @@ public class Pan : MonoBehaviour
         return accepted;
     }
 
+    public float AddProfileReleasedWater(float grams,float sourceTemperature,Vector3 contactPoint)
+    {
+        float accepted=AddLiquid(waterLiquid,grams,sourceTemperature,contactPoint,false);
+        profiledExudedWater=Mathf.Min(waterAmount,profiledExudedWater+accepted);
+        return accepted;
+    }
+    void DebitProfileExudate(float removed,float previousWater)
+    {
+        if(previousWater>0&&removed>0)profiledExudedWater*=Mathf.Clamp01(1f-removed/previousWater);
+        if(waterAmount<=.000001f)profiledExudedWater=0;
+    }
+
     const float ScoopRadius=.23f;
     bool ScoopLocation(Vector3 point,out Vector3 local)
     {
@@ -439,7 +457,9 @@ public class Pan : MonoBehaviour
         float actual=field.Withdraw(volume,local.x,local.z,ScoopRadius);
         if(actual<=0f)return default;
         var portion=preview.Scaled(Mathf.Clamp01(actual/Mathf.Max(.000000001f,volume)));
+        float previousWater=waterAmount;
         waterAmount-=portion.Water;oilAmount-=portion.Oil;
+        DebitProfileExudate(portion.Water,previousWater);
         butterAmount-=portion.Butter;renderedFatAmount-=portion.RenderedFat;
         RefreshMixture();
         thermal.ClearEmpty(waterAmount,FatHeatCapacity);
@@ -527,7 +547,9 @@ public class Pan : MonoBehaviour
         float evaporated = thermal.Evaporate(waterAmount,FatHeatCapacity,rate*dt,steam>0f);
         if (evaporated <= 0f) return;
 
+        float previousWater=waterAmount;
         waterAmount -= evaporated;
+        DebitProfileExudate(evaporated,previousWater);
         evaporatedWater += evaporated;
         thermal.ClearEmpty(waterAmount,FatHeatCapacity);
         if (steam > 0f)

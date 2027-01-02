@@ -31,6 +31,121 @@ public class FoodState : MonoBehaviour
     [SerializeField, HideInInspector] Vector3 fatMaskMin = Vector3.zero;
     [SerializeField, HideInInspector] Vector3 fatMaskSize = Vector3.one;
 
+    [SerializeField, HideInInspector] float initialWaterGrams=-1f,remainingWaterGrams,evaporatedWaterGrams,releasedWaterGrams;
+    [SerializeField, HideInInspector] float initialFlavorBasisGrams,flavorBasisGrams,releasedFlavorBasisGrams;
+    [SerializeField, HideInInspector] float softening;
+    [SerializeField, HideInInspector] float[] burn=new float[6];
+    public IngredientPhysicalProfile PhysicalProfile=>data!=null?data.PhysicalProfile:null;
+    public float InitialWaterGrams {get{InitializePhysical();return initialWaterGrams<0?0:initialWaterGrams;}}
+    public float RemainingWaterGrams {get{InitializePhysical();return remainingWaterGrams;}}
+    public float EvaporatedWaterGrams {get{InitializePhysical();return evaporatedWaterGrams;}}
+    public float ReleasedWaterGrams {get{InitializePhysical();return releasedWaterGrams;}}
+    public float AvailableWaterGrams {get{InitializePhysical();return PhysicalProfile!=null?
+        IngredientPhysicalPolicy.AvailableWater(initialWaterGrams,remainingWaterGrams,PhysicalProfile.waterRetentionFraction):0;}}
+    public float Softening=>Mathf.Clamp01(softening);
+    public float Burn(int side)=>burn!=null&&side>=0&&side<burn.Length?Mathf.Clamp01(burn[side]):0;
+    public float InitialFlavorBasisGrams{get{InitializePhysical();return PhysicalProfile!=null?initialFlavorBasisGrams:amount;}}
+    public float FlavorBasisGrams{get{InitializePhysical();return PhysicalProfile!=null?flavorBasisGrams:amount;}}
+    public float ReleasedFlavorBasisGrams{get{InitializePhysical();return releasedFlavorBasisGrams;}}
+    public float AvailableAromaticFlavorBasisGrams{get{InitializePhysical();return PhysicalProfile!=null&&PhysicalProfile.aromaticReleaseRate>0?
+        Mathf.Min(flavorBasisGrams,Mathf.Max(0,initialFlavorBasisGrams*PhysicalProfile.aromaticReleaseFraction-releasedFlavorBasisGrams)):0;}}
+    public float CookingFlavorBasisGrams=>PhysicalProfile!=null?InitialFlavorBasisGrams:amount;
+    public float FreshCutMoisture=>PhysicalProfile!=null?PhysicalProfile.initialSurfaceMoisture*
+        (InitialWaterGrams>.001f?Mathf.Clamp01(RemainingWaterGrams/InitialWaterGrams):0f):.3f;
+
+    // Lazy because runtime supplies assign data/amount after AddComponent.
+    // Unity clones carry the parent ledger until the cut partitions it.
+    public void InitializePhysical()
+    {
+        var p=PhysicalProfile;
+        if(p==null||initialWaterGrams>=0f||amount<=0)return;
+        InitializeFat();
+        initialWaterGrams=Mathf.Max(0,amount*Mathf.Clamp01(data.water));
+        remainingWaterGrams=initialWaterGrams;
+        initialFlavorBasisGrams=Mathf.Max(0,amount-(HasRenderableFat?remainingFatGrams:0f));
+        flavorBasisGrams=initialFlavorBasisGrams;
+        evaporatedWaterGrams=releasedWaterGrams=releasedFlavorBasisGrams=0;
+        softening=0;burn=new float[6];
+        edible=p.edible;allowSeasoning=p.allowSeasoning;
+        if(moisture!=null)for(int i=0;i<moisture.Length;i++)moisture[i]=p.initialSurfaceMoisture;
+    }
+
+    // Only actual lost water changes solid mass. For a released fraction call
+    // this AFTER the destination accepts it; rejected/full vessels retain it.
+    // Water is flavor-neutral in phase 1; retained extensive taste concentrates.
+    public float RemoveProfileWater(float requested,bool released)
+    {
+        InitializePhysical();
+        if(PhysicalProfile==null||requested<=0||float.IsNaN(requested)||float.IsInfinity(requested))return 0;
+        float actual=Mathf.Min(requested,AvailableWaterGrams,amount);
+        if(actual<=0)return 0;
+        float previous=amount;
+        remainingWaterGrams-=actual;
+        if(released)releasedWaterGrams+=actual;else evaporatedWaterGrams+=actual;
+        amount=Mathf.Max(0,amount-actual);
+        if(initialWaterGrams>.001f)juice=Mathf.Clamp01(remainingWaterGrams/initialWaterGrams);
+        ShrinkForLostMass(previous,PhysicalProfile.shrinkMultiplier);
+        return actual;
+    }
+
+    // Flavor extent is separate from food grams. Phase 2 must debit only the
+    // amount an actual receiving liquid accepts; no unbacked self-infusion.
+    public float RemoveAromaticFlavorBasis(float requested)
+    {
+        if(requested<=0||float.IsNaN(requested)||float.IsInfinity(requested)||PhysicalProfile==null)return 0;
+        float actual=Mathf.Min(requested,AvailableAromaticFlavorBasisGrams);
+        flavorBasisGrams-=actual;releasedFlavorBasisGrams+=actual;return actual;
+    }
+    public void AdvanceProfileSoftening(float dt)
+    {
+        var p=PhysicalProfile;if(p==null||dt<=0)return;
+        InitializePhysical();
+        softening=IngredientPhysicalPolicy.Progress(softening,p.softeningRate,
+            IngredientPhysicalPolicy.Exposure(core,p.softeningStartTemperature,p.softeningFullTemperature),dt);
+    }
+    public void AddProfileBurn(int side,float increment)
+    {
+        if(PhysicalProfile==null||side<0||side>=6||increment<=0)return;
+        if(burn==null||burn.Length!=6)burn=new float[6];
+        burn[side]=Mathf.Clamp01(burn[side]+increment);
+    }
+    public void RemoveProfileMelted(float actual)
+    {
+        InitializePhysical();
+        if(PhysicalProfile==null||actual<=0||amount<=0)return;
+        float fraction=Mathf.Clamp01(actual/amount),water=remainingWaterGrams*fraction;
+        remainingWaterGrams-=water;releasedWaterGrams+=water;
+        float flavor=flavorBasisGrams*fraction;
+        flavorBasisGrams-=flavor;releasedFlavorBasisGrams+=flavor;
+    }
+    void ShrinkForLostMass(float previous,float multiplier)
+    {
+        if(previous<=.001f||multiplier<=0)return;
+        var rend=GetComponent<Renderer>();
+        float oldBottom=rend!=null?rend.bounds.min.y:transform.position.y;
+        transform.localScale*=Mathf.Pow(Mathf.Max(.001f,amount/previous),multiplier/3f);
+        if(rend!=null)transform.position+=Vector3.up*(oldBottom-rend.bounds.min.y);
+    }
+    void InheritProfileSlice(FoodState source,int axis,float from,float to)
+    {
+        if(source.PhysicalProfile==null)return;
+        source.InitializePhysical();
+        float fraction=Mathf.Clamp01(to-from);
+        initialWaterGrams=source.initialWaterGrams*fraction;
+        remainingWaterGrams=source.remainingWaterGrams*fraction;
+        evaporatedWaterGrams=source.evaporatedWaterGrams*fraction;
+        releasedWaterGrams=source.releasedWaterGrams*fraction;
+        initialFlavorBasisGrams=source.initialFlavorBasisGrams*fraction;
+        flavorBasisGrams=source.flavorBasisGrams*fraction;
+        releasedFlavorBasisGrams=source.releasedFlavorBasisGrams*fraction;
+        softening=source.Softening;juice=source.juice;
+        edible=source.edible;allowSeasoning=source.allowSeasoning;
+        burn=new float[6];for(int i=0;i<6;i++)burn[i]=source.Burn(i);
+        int plus=axis==0?3:axis==1?0:4,minus=axis==0?2:axis==1?1:5;
+        if(from>-.499999f)burn[minus]=0;
+        if(to<.499999f)burn[plus]=0;
+    }
+
     public bool HasRenderableFat => data != null && data.renderedFat != null && data.fat > 0f && !data.canMelt;
     public Vector3 FatMaskMin => fatMaskMin;
     public Vector3 FatMaskSize => fatMaskSize;
@@ -76,7 +191,8 @@ public class FoodState : MonoBehaviour
 
     void AdvanceGrayBand(float dt)
     {
-        if (dt <= 0f || data == null || data.protein <= .1f || data.starch >= .05f || data.canMelt)
+        if (dt <= 0f || data == null || data.canMelt ||
+            (PhysicalProfile!=null?!PhysicalProfile.grayBand:data.protein<=.1f||data.starch>=.05f))
             return;
         // A compressed-time diffusion proxy, not a second heat/score system.
         // Gray band starts around 62 C; peak heat and time both matter.
@@ -110,6 +226,7 @@ public class FoodState : MonoBehaviour
     public bool TryBeginCooking()
     {
         if (customCooking || lastCookingFrame == Time.frameCount) return false;
+        InitializePhysical();
         lastCookingFrame = Time.frameCount;
         return true;
     }
@@ -118,6 +235,7 @@ public class FoodState : MonoBehaviour
     {
         // Custom ingredients write the shared temperatures/doneness themselves.
         if (customCooking) { RecordDoneness(); return; }
+        InitializePhysical();
         // Exactly one thermal step per frame: the pan owns contact heating.
         if (lastCookingFrame != Time.frameCount)
         {
@@ -126,6 +244,7 @@ public class FoodState : MonoBehaviour
         }
         RecordDoneness();
         AdvanceGrayBand(Time.deltaTime);
+        AdvanceProfileSoftening(Time.deltaTime);
     }
 
     void AdvanceRest(float dt)
@@ -149,6 +268,7 @@ public class FoodState : MonoBehaviour
         // Exchange heat between shell and core using the *old* core. The
         // weighted core gain equals heat lost by the shell (before ambient loss).
         // Limiting the exponential by the core's capacity keeps large steps stable.
+        if(PhysicalProfile!=null){conduction*=IngredientPhysicalPolicy.CoreFactor(PhysicalProfile);ambientRate*=IngredientPhysicalPolicy.Diffusion(PhysicalProfile);}
         float exchange = CoreHeatCapacity * (1f - Mathf.Exp(-conduction * dt / CoreHeatCapacity));
         float cooling = 1f - Mathf.Exp(-ambientRate * dt);
         float oldCore = core;
@@ -166,7 +286,7 @@ public class FoodState : MonoBehaviour
 
         // A moist center below boiling spends any excess energy evaporating
         // water rather than jumping past its in-game boiling limit.
-        if (data != null && data.water >= 0.5f && oldCore <= 100f)
+        if (data != null && oldCore <= 100f && (PhysicalProfile!=null?PhysicalProfile.moistCoreLimit&&RemainingWaterGrams>amount*.05f:data.water>=.5f))
             next = Mathf.Min(next, 100f);
 
         core = next;
@@ -203,6 +323,7 @@ public class FoodState : MonoBehaviour
     // The proxy shrinks slightly with lost mass, keeping its contact floor.
     public float RemoveRenderedFat(float grams)
     {
+        InitializePhysical();
         InitializeFat();
         if (!HasRenderableFat || grams <= 0f || amount <= .001f) return 0f;
         float lost = Mathf.Min(Mathf.Min(grams, remainingFatGrams), amount);
@@ -211,11 +332,7 @@ public class FoodState : MonoBehaviour
         remainingFatGrams = Mathf.Max(0f, remainingFatGrams - lost);
         amount = Mathf.Max(0f, amount - lost);
         fatLeft = RemainingFatFraction;
-        var rend = GetComponent<Renderer>();
-        float oldBottom = rend != null ? rend.bounds.min.y : transform.position.y;
-        transform.localScale *= Mathf.Pow(Mathf.Max(.001f, amount / oldAmount), 1f/3f);
-        if (rend != null)
-            transform.position += Vector3.up * (oldBottom - rend.bounds.min.y);
+        ShrinkForLostMass(oldAmount,PhysicalProfile!=null?PhysicalProfile.shrinkMultiplier:1f);
         return lost;
     }
 
@@ -224,18 +341,20 @@ public class FoodState : MonoBehaviour
     // split non-fat mass by volume. Their sum conserves the parent's mass.
     public void InheritFatSlice(FoodState source, int axis, float from, float to)
     {
+        source.InitializePhysical();
         source.InitializeFat();
         InheritGrayBand(source, axis, from, to);
         FatMaskGeometry.Slice(source.fatMaskMin, source.fatMaskSize, axis, from, to,
             out fatMaskMin, out fatMaskSize);
         float volumeRatio = Mathf.Clamp01(to - from);
+        InheritProfileSlice(source,axis,from,to);
         if (!source.HasRenderableFat)
         {
             amount = source.amount * volumeRatio;
             return;
         }
         float parentWeight = FatMaskGeometry.Weight(source.fatMaskMin, source.fatMaskSize);
-        float ratio = parentWeight > .000001f
+        float ratio = source.PhysicalProfile!=null&&source.PhysicalProfile.uniformRenderFat?volumeRatio:parentWeight > .000001f
             ? Mathf.Clamp01(FatMaskGeometry.Weight(fatMaskMin, fatMaskSize) / parentWeight)
             : volumeRatio;
         initialFatGrams = source.initialFatGrams * ratio;
@@ -259,6 +378,7 @@ public class FoodState : MonoBehaviour
         }
         RecordDoneness();
         InitializeFat();
+        InitializePhysical();
     }
 
     void OnEnable() => All.Add(this);
@@ -291,6 +411,7 @@ public class FoodState : MonoBehaviour
 
     public void AddSeasoning(SeasoningData s, float amount, int side, bool mirrorOnly = false)
     {
+        InitializePhysical();
         if (!allowSeasoning) return;
         var dose = seasonings.Find(d => d.type == s);
         if (dose == null) seasonings.Add(dose = new Dose { type = s });
