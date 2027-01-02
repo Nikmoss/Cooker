@@ -94,3 +94,12 @@ MixBowl can fill the wash tray via SPACE, just like the original egg bowl.
 The wash receives only proportional white/yolk mass; shell waste is retained
 on the source. These interactions deliberately share ingredients rather than
 creating separate recipe-specific flour/egg supplies.
+
+## Integrated validation
+The integrated breading harness passed 134 checks, including six shared-ingredient
+checks. Unity compiled and rendered the real workstation, finite flour/wash/crumbs,
+cut inheritance and golden fried chicken. Actual generic beaten egg transferred
+54g into the wash tray and retained 6g shell waste; a raw chicken breast received
+9.5625g flour, 16.3125g wash and 19.125g crumb, then cut and fried to 83.53°C core
+and 0.603 crust. Reset restored fresh trays and sources. Actual service regression
+retained 100/0/100.

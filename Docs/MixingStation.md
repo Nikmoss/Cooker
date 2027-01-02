@@ -59,3 +59,14 @@ thresholds; visual portions are simple procedural food meshes, not finished art.
 Tests component mass / capacity / invalid inputs / retained shell waste / actual
 portion extraction / all five mixture outputs / plain beaten egg / contamination,
 ratio and heat failures / 30, 60 and 120 fps.
+
+## Integrated validation
+The full advanced-mixing candidate passed 698 deterministic checks across thermal,
+egg, liquid trajectory, customer layout, seasoning, breading, and mixture systems.
+An isolated Unity 6000.3.19f1 checkout compiled and ran 87/87 native runtime checks
+with zero warnings/errors; the 27/27 full campaign service regression retained
+100/0/100 scores and reset the real mixer, jars and trays. The warm-water recipe
+fixtures used actual pot/bowl coupling but a controlled water temperature.
+Meringue took 16.7s of actual whisking, dough 12.1s, hollandaise 10.9s at 66.99°C
+and custard 21.5s at 79.88°C once staged over the bath; mayo reached full emulsion
+while oil was metered into the running mixer. These are gameplay seconds.
