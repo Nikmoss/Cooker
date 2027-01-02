@@ -356,9 +356,9 @@ public sealed class MainMenu : MonoBehaviour
         {"RMB • move","Free rotate a single item; rotate held groups."},
         {"Q / E • F","Turn by 90°; F flips the held item."},
         {"R • C • Ctrl","Set knife direction, cut, or make a precise free cut."},
-        {"Space","Pour liquids, add ingredients, fill egg wash, or season."},
+        {"Space / G","Pour any contents; G with scoop collects from a vessel."},
         {"Shift/Ctrl + X","Separate white / yolk into the large bowl; retain the other."},
-        {"P","Portion a finished mixture onto a clear support."},
+        {"P","Portion any bowl or scoop mixture onto a clear support."},
         {"Esc • click","Release / recapture the kitchen cursor."}
     };
     static readonly string[,] CookKeys=
@@ -367,7 +367,7 @@ public sealed class MainMenu : MonoBehaviour
         {"Shift + H/J/K","Cycle high, medium and low heat."},
         {"B (hold)","Baste when shallow hot butter is present."},
         {"X","Crack raw eggs; peel / halve cooked boiled eggs."},
-        {"M (hold)","Whisk or knead a bowl; stir unset egg in a skillet."},
+        {"M (hold)","Whisk a bowl, stir an open pan mixture or unset egg."},
         {"N","Start or stop the mixer once the bowl snaps onto its base."},
         {"Enter","Serve the active campaign plate; advance results."},
         {"Backspace","Reset the current station."},

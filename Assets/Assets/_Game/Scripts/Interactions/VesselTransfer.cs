@@ -1,0 +1,214 @@
+using UnityEngine;
+
+// A content-owning source offers a proportional immutable preview, then
+// relinquishes exactly the accepted quantity. Geometry and capacity, not a
+// named recipe, determine whether vessels can exchange their contents.
+public sealed class VesselReceiver
+{
+    public readonly Component Owner;
+    public VesselReceiver(Component owner){Owner=owner;}
+    public bool IsPan=>Owner is Pan;
+    public bool AcceptsSolid=>Owner is Pan||Owner is MixBowl||Owner is EggBowl||Owner is BreadingTray||Owner is VesselCup;
+    public bool FitsSolid(Vector3 center,Vector3 half,float above)
+    {
+        if(!AcceptsSolid)return false;
+        Vector3 p=center;p.y=above;
+        if(!CanReceiveAt(p))return false;
+        for(int x=-1;x<=1;x+=2)for(int z=-1;z<=1;z+=2)
+            if(!CanReceiveAt(p+new Vector3(x*half.x*.90f,0f,z*half.z*.90f)))return false;
+        return true;
+    }
+    public string Name=>Owner?Owner.gameObject.name:"vessel";
+    public Vector3 Center=>Owner.transform.position;
+    public Collider Body=>Owner?Owner.GetComponent<Collider>():null;
+    public float Room
+    {
+        get
+        {
+            if(Owner is Pan pan)return PanMixture.FindOrAdd(pan).Room;
+            if(Owner is MixBowl bowl)return bowl.Batch.Room;
+            if(Owner is EggBowl egg)return egg.Batch.Room;
+            if(Owner is BreadingTray tray)return tray.FreeCapacity;
+            if(Owner is MixJar jar)return jar.Batch.Room;
+            if(Owner is LiquidPourer bottle)return bottle.Batch.Room;
+            if(Owner is VesselCup cup)return cup.Batch.Room;
+            return 0f;
+        }
+    }
+    public bool CanReceiveAt(Vector3 point)
+    {
+        if(!Owner||!Owner.gameObject.activeInHierarchy||!Body||!Body.enabled)return false;
+        if(Owner is Pan pan)return pan.CanReceivePour(point);
+        if(Owner is MixBowl bowl)return bowl.CanReceiveAt(point);
+        if(Owner is EggBowl egg)return egg.CanReceiveAt(point);
+        if(Owner is BreadingTray tray)return tray.CanReceiveAt(point);
+        if(Owner is MixJar jar)return jar.CanReceiveAt(point);
+        if(Owner is LiquidPourer bottle)return bottle.CanReceiveAt(point);
+        if(Owner is VesselCup cup)return cup.CanReceiveAt(point);
+        return false;
+    }
+    public float SurfaceY(Vector3 point)
+    {
+        if(Owner is Pan pan)
+        {
+            var mixture=pan.GetComponent<PanMixture>();
+            return mixture?Mathf.Max(pan.LocalLiquidSurfaceY(point),mixture.SurfaceYAt(point)):pan.LocalLiquidSurfaceY(point);
+        }
+        // Authority uses the actual collider rim; visual streams use the
+        // contents surface where available, without bypassing path checks.
+        return Body.bounds.max.y-.001f;
+    }
+    public float ContentsY(Vector3 point)
+    {
+        if(Owner is MixBowl bowl)return bowl.ContentsSurfaceY(point);
+        return SurfaceY(point);
+    }
+    public bool AllowsHit(Collider hit)
+    {
+        if(!hit)return false;
+        if(hit==Body||hit.GetComponentInParent(Owner.GetType())==Owner)return true;
+        if(hit.TryGetComponent(out FoodState food))
+        {
+            if(Owner is Pan pan)return pan.Contains(food);
+            // A piece genuinely resting on a bowl/tray may catch a pour;
+            // it cannot redirect a stream into a different vessel.
+            if(!(Owner is LiquidPourer)&&!(Owner is MixJar)&&BreadingCoating.TouchesSupport(food,Body))return true;
+        }
+        return false;
+    }
+    public bool ClearPath(Vector3 point)
+    {
+        if(!CanReceiveAt(point))return false;
+        Vector3 landing=new Vector3(point.x,SurfaceY(point),point.z);
+        Physics.SyncTransforms();
+        return !Physics.Linecast(point,landing,out RaycastHit hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||AllowsHit(hit.collider);
+    }
+    public float Accept(MixBatch offered,float requested,Vector3 impact)
+    {
+        if(offered==null||requested<=0||!Owner)return 0;
+        if(Owner is Pan pan)return PanMixture.FindOrAdd(pan).Accept(offered,requested,impact);
+        if(Owner is MixBowl bowl)return bowl.Batch.Receive(offered,requested);
+        if(Owner is EggBowl egg)return egg.Batch.Receive(offered,requested);
+        if(Owner is BreadingTray tray)return tray.ReceiveBatch(offered,requested,impact);
+        if(Owner is MixJar jar)return jar.Batch.Receive(offered,requested);
+        if(Owner is LiquidPourer bottle)return bottle.ReceiveBatch(offered,requested);
+        if(Owner is VesselCup cup)return cup.Batch.Receive(offered,requested);
+        return 0;
+    }
+    public MixBatch Preview(float requested,Vector3 point)
+    {
+        if(Owner is Pan pan)return PanMixture.FindOrAdd(pan).Preview(requested,point);
+        if(Owner is MixBowl bowl)return bowl.Batch.Preview(requested);
+        if(Owner is EggBowl egg)return egg.Batch.Preview(requested);
+        if(Owner is BreadingTray tray)return tray.PreviewBatch(requested);
+        if(Owner is MixJar jar)return jar.Batch.Preview(requested);
+        if(Owner is LiquidPourer bottle)return bottle.PreviewBatch(requested);
+        if(Owner is VesselCup cup)return cup.Batch.Preview(requested);
+        return null;
+    }
+    public MixBatch Extract(float requested,Vector3 point)
+    {
+        if(Owner is Pan pan)return PanMixture.FindOrAdd(pan).Extract(requested,point);
+        if(Owner is MixBowl bowl)return bowl.Batch.Take(requested);
+        if(Owner is EggBowl egg)return egg.Batch.Take(requested);
+        if(Owner is BreadingTray tray)return tray.ExtractBatch(requested);
+        if(Owner is MixJar jar)return jar.Batch.Take(requested);
+        if(Owner is LiquidPourer bottle)return bottle.ExtractBatch(requested);
+        if(Owner is VesselCup cup)return cup.Batch.Take(requested);
+        return null;
+    }
+}
+
+public static class VesselTransfer
+{
+    // Select the highest real receiving opening under the held source.
+    // Obstructed or full openings do not pass through to a lower vessel.
+    public static VesselReceiver Find(Vector3 point,Component source,bool clearPath=true)
+    {
+        VesselReceiver best=null;float height=float.NegativeInfinity;
+        void Consider(Component component)
+        {
+            if(!component||component==source||component.gameObject==source.gameObject)return;
+            var target=new VesselReceiver(component);
+            if(!target.CanReceiveAt(point))return;
+            float y=target.SurfaceY(point);
+            if(y>=height){best=target;height=y;}
+        }
+        foreach(var pan in Pan.All)Consider(pan);
+        foreach(var bowl in MixBowl.All)Consider(bowl);
+        foreach(var bowl in EggBowl.All)Consider(bowl);
+        foreach(var tray in BreadingTray.All)Consider(tray);
+        foreach(var jar in MixJar.All)Consider(jar);
+        foreach(var bottle in LiquidPourer.All)Consider(bottle);
+        foreach(var cup in VesselCup.All)Consider(cup);
+        return best!=null&&(!clearPath||best.ClearPath(point))?best:null;
+    }
+
+    public static float Pour(MixBatch source,VesselReceiver target,float requested,Vector3 impact)
+    {
+        if(source==null||target==null||requested<=0)return 0;
+        float accepted=target.Accept(source,requested,impact);
+        if(accepted>0)
+        {
+            var removed=source.Take(accepted);
+            // A native dredging inventory receives only edible mass;
+            // keep discarded shell attribution on the source as before.
+            if(removed!=null&&target.Owner is BreadingTray tray&&tray.CanUseNativeInventory)
+                source.AccountShell(removed.ShellWaste);
+        }
+        return accepted;
+    }
+    public static float Scoop(VesselReceiver source,MixBatch target,float requested,Vector3 point)
+    {
+        if(source==null||target==null||requested<=0)return 0;
+        var preview=source.Preview(Mathf.Min(target.Room,requested),point);
+        if(preview==null)return 0;
+        // The source is synchronous; extract only the amount guaranteed to fit.
+        var part=source.Extract(preview.Mass,point);
+        if(part==null)return 0;
+        return target.Receive(part,part.Mass);
+    }
+
+    public static string Describe(MixBatch batch)
+    {
+        if(batch==null||batch.Mass<=.001f)return "Empty";
+        if(batch.Only(batch.Dominant))
+        {
+            var ingredient=batch.Dominant;
+            return batch.CookProgress>=.7f?
+                (ingredient==MixIngredient.Sugar?"Caramel":"Cooked "+IngredientLabel(ingredient).ToLowerInvariant()):
+                IngredientLabel(ingredient);
+        }
+        if(batch.Finished||batch.Split||batch.Curdled)return batch.Result.ToString();
+        return batch.CookProgress>=.7f?"Cooked mixture":batch.CookProgress>.05f?"Setting mixture":"Mixture";
+    }
+    public static string IngredientLabel(MixIngredient ingredient)=>
+        ingredient==MixIngredient.White?"Egg white":
+        ingredient==MixIngredient.Yolk?"Egg yolk":
+        ingredient==MixIngredient.Acid?"Lemon juice":
+        ingredient==MixIngredient.RenderedFat?"Rendered fat":ingredient.ToString();
+
+    public static Color ColorOf(MixBatch batch)
+    {
+        if(batch==null||batch.Mass<=.001f)return new Color(.8f,.8f,.8f);
+        Color color=Color.black;
+        foreach(MixIngredient i in System.Enum.GetValues(typeof(MixIngredient)))
+            color+=MixingSupply.IngredientColor(i)*(batch[i]/batch.Mass);
+        color.a=1;
+        if(batch.Finished)color=Color.Lerp(color,MixingSupply.ResultColor(batch.Result),.65f);
+        if(batch.CookProgress>0)color=Color.Lerp(color,new Color(.96f,.86f,.61f),batch.CookProgress*.40f);
+        return Color.Lerp(color,new Color(.35f,.17f,.07f),Mathf.Clamp01(batch.CookBrowning*.75f));
+    }
+
+    public static FoodState Portion(MixBatch source,Vector3 desired,float nominal=40f)
+    {
+        if(source==null||source.Mass<=.001f)return null;
+        float mass=Mathf.Min(source.Mass,nominal);
+        if(source.Mass<nominal+10)mass=source.Mass;
+        MixResult result=source.Result;
+        Vector3 size=MixingSupply.PortionSize(result,mass);
+        if(!MixingSupply.TrySupportedCenter(desired,size,true,out Vector3 center))return null;
+        var part=source.Take(mass);
+        return part==null?null:MixingSupply.SpawnPortion(center,size,result,part);
+    }
+}

@@ -102,7 +102,8 @@ public class FoodVisual : MonoBehaviour
         float remainingFat = renderFat ? Mathf.Clamp01(food.RemainingFatFraction) : 0f;
         Vector3 dimensions=food.transform.lossyScale;
         var coating=food.GetComponent<BreadingCoating>();
-        int coatingRevision=coating?coating.Revision:0;
+        var arbitrary=food.GetComponent<SurfaceMixtureCoating>();
+        int coatingRevision=(coating?coating.Revision:0)+(arbitrary?arbitrary.Revision:0);
         Vector4 bandA = new Vector4(food.GrayBandDepth(0),food.GrayBandDepth(1),food.GrayBandDepth(2),food.GrayBandDepth(3));
         Vector4 bandB = new Vector4(food.GrayBandDepth(4),food.GrayBandDepth(5),0,0);
         Vector4 crustA=new Vector4(food.browning[0],food.browning[1],food.browning[2],food.browning[3]);
@@ -171,6 +172,9 @@ public class FoodVisual : MonoBehaviour
                     coating.VisualFlour(i),coating.VisualWash(i),
                     coating.Coverage(BreadingStage.Crumbs,i),set):Vector4.zero);
                 block.SetFloat("_BatterCoverage",coating?coating.Coverage(BreadingStage.Batter,i):0f);
+                block.SetFloat("_MixtureCoat",arbitrary?arbitrary.Coverage(dimensions,i):0f);
+                block.SetColor("_MixtureColor",arbitrary?arbitrary.Color(i):Color.white);
+                block.SetFloat("_MixtureWetness",arbitrary?arbitrary.Wetness(i):0f);
                 block.SetFloat("_DoubleCoat",coating?Mathf.Max(
                     coating.Model.LayerCoverage(BreadingStage.Flour,food.transform.lossyScale,i,2),
                     coating.Model.LayerCoverage(BreadingStage.Wash,food.transform.lossyScale,i,2)):0f);

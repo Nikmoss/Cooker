@@ -2,13 +2,23 @@ using System;
 
 // Mass-owning gameplay model. Times are compressed kitchen play, not a
 // real-world cooking/safety guide. Each input and extraction is in grams.
-public enum MixIngredient { Flour, Sugar, Milk, Acid, Water, Oil, Butter, White, Yolk }
+public enum MixIngredient { Flour, Sugar, Milk, Acid, Water, Oil, Butter, White, Yolk, RenderedFat, Crumbs, Salt, Pepper }
 public enum MixResult { Empty, Unmixed, Meringue, Dough, Mayonnaise, Hollandaise, Custard, BeatenEgg, Split, Curdled, Batter }
 public sealed class MixBatch
 {
-    readonly float[] grams = new float[9];
+    readonly float[] grams = new float[13];
     const float Eps=.001f;
     public const float Capacity=360f;
+    public float MaxCapacity {get;}
+    public MixBatch(float capacity=Capacity)
+    {
+        MaxCapacity=Finite(capacity)&&capacity>0f?capacity:Capacity;
+    }
+    // Independent of recipe recognition: a plain fraction or arbitrary
+    // mixed composition can heat, set, brown and lose free water.
+    public float CookProgress {get;private set;}
+    public float CookBrowning {get;private set;}
+    public float EvaporatedWater {get;private set;}
     public float Temperature { get; private set; }=20f;
     public float EggMixing { get; private set; }
     public float Aeration { get; private set; }
@@ -23,7 +33,7 @@ public sealed class MixBatch
     public bool Curdled { get; private set; }
     public float this[MixIngredient ingredient] => grams[(int)ingredient];
     public float Mass { get { float sum=0; foreach(float g in grams)sum+=g;return sum; } }
-    public float Room=>Math.Max(0,Capacity-Mass);
+    public float Room=>Math.Max(0,MaxCapacity-Mass);
     static bool Finite(float v)=>!float.IsNaN(v)&&!float.IsInfinity(v);
     static float Clamp(float v,float a,float b)=>Math.Max(a,Math.Min(b,v));
     static float Unit(float v)=>Clamp(v,0,1);
@@ -36,12 +46,28 @@ public sealed class MixBatch
         Temperature=(Temperature*old+Clamp(temperature,-5,200)*accepted)/(old+accepted);
         // Existing work is retained but diluted proportionally by new input.
         float keep=old/(old+accepted);
-        Aeration*=keep;EggMixing*=keep;Kneading*=keep;BatterMixing*=keep;Thickening*=keep;
-        if(ingredient==MixIngredient.Oil||ingredient==MixIngredient.Butter)LooseFat+=accepted;
+        Aeration*=keep;EggMixing*=keep;Kneading*=keep;BatterMixing*=keep;Thickening*=keep;CookProgress*=keep;CookBrowning*=keep;
+        if(ingredient==MixIngredient.Oil||ingredient==MixIngredient.Butter||ingredient==MixIngredient.RenderedFat)LooseFat+=accepted;
         else Emulsion*=keep;
         return accepted;
     }
     public void AccountShell(float mass){if(Finite(mass)&&mass>0)ShellWaste+=mass;}
+    public bool OnlyEgg=>Mass>Eps&&Mass-this[MixIngredient.White]-this[MixIngredient.Yolk]<.0001f;
+    public void BeatLegacy(float dt)
+    {
+        if(OnlyEgg&&Finite(dt)&&dt>0)
+            EggMixing=Unit(EggMixing+dt/(1.6f+.55f*Mass/54f));
+    }
+    public bool Only(MixIngredient ingredient)=>Mass>Eps&&Mass-this[ingredient]<.0001f;
+    public MixIngredient Dominant
+    {
+        get
+        {
+            int best=0;
+            for(int i=1;i<grams.Length;i++)if(grams[i]>grams[best])best=i;
+            return (MixIngredient)best;
+        }
+    }
     public MixResult Candidate
     {
         get
@@ -50,26 +76,27 @@ public sealed class MixBatch
             float w=this[MixIngredient.White],y=this[MixIngredient.Yolk],f=this[MixIngredient.Flour],
                 s=this[MixIngredient.Sugar],m=this[MixIngredient.Milk],a=this[MixIngredient.Acid],
                 h=this[MixIngredient.Water],o=this[MixIngredient.Oil],b=this[MixIngredient.Butter];
-            if(f>=1 && (h+.87f*m+.87f*w)/f>=.48f &&
+            float other=this[MixIngredient.RenderedFat]+this[MixIngredient.Crumbs];
+            if(other<.001f&&f>=1 && (h+.87f*m+.87f*w)/f>=.48f &&
                 (h+.87f*m+.87f*w)/f<=.86f && (o+b)/f<=.35f && s/f<=.35f && a/f<=.15f)
                 return MixResult.Dough;
             // Deliberately separate pourable flour+water batter from dough.
             // Recipe is plain flour and water, not disguised beaten eggs.
-            if(f>=1 && h/f>=.95f && h/f<=2.1f && w+y+s+m+a+o+b<.000001f)
+            if(other<.001f&&f>=1 && h/f>=.95f && h/f<=2.1f && w+y+s+m+a+o+b<.000001f)
                 return MixResult.Batter;
-            if(w>=1 && y<.015f*w && f<.01f*w && m<.02f*w && h<.12f*w &&
+            if(other<.001f&&w>=1 && y<.015f*w && f<.01f*w && m<.02f*w && h<.12f*w &&
                 (o+b)<.005f*w && s/w>=.65f && s/w<=2.4f && a/w<=.15f)
                 return MixResult.Meringue;
-            if(y>=1 && w<.17f*y && f<.03f*y && m<.12f*y && h<.5f*y && s<.3f*y &&
+            if(other<.001f&&y>=1 && w<.17f*y && f<.03f*y && m<.12f*y && h<.5f*y && s<.3f*y &&
                 a/y>=.12f && a/y<=.8f)
             {
                 if(o/y>=2 && o/y<=8 && b<.08f*y)return MixResult.Mayonnaise;
                 if(b/y>=2 && b/y<=6 && o<.08f*y)return MixResult.Hollandaise;
             }
-            if(y>=1 && m/y>=3 && m/y<=11 && s/y>=.45f && s/y<=2.7f && 
+            if(other<.001f&&y>=1 && m/y>=3 && m/y<=11 && s/y>=.45f && s/y<=2.7f &&
                 w<.2f*y && f<.08f*y && (o+b)<.4f*y && a<.07f*y && h<.15f*m)
                 return MixResult.Custard;
-            if(w>1&&y>1&&f+s+m+a+h+o+b<(w+y)*.015f)return MixResult.BeatenEgg;
+            if(other<.001f&&w>1&&y>1&&f+s+m+a+h+o+b<(w+y)*.015f)return MixResult.BeatenEgg;
             return MixResult.Unmixed;
         }
     }
@@ -174,27 +201,116 @@ public sealed class MixBatch
                 Damage+=(Temperature-optimum)*.012f*dt;
             if(Damage>=1)Curdled=true;
         }
-        else if(y>=1 && Temperature>90 && f<25)
+        else if(y>=1 && Temperature>90 && f<25&&
+            (this[MixIngredient.Milk]>1f||this[MixIngredient.Acid]>1f)&&(o+b)>1f)
         {
             Damage+=(Temperature-90)*.03f*dt;
             if(Damage>=1)Curdled=true;
         }
     }
 
-    // Extract the same composition and physical state, never a recipe-sized
-    // phantom amount. Scaling the source preserves every component and heat.
-    public MixBatch Take(float requested)
+    public void RecordCookedState(float temperature,float set,float browning)
+    {
+        if(Finite(temperature))Temperature=Clamp(temperature,-5f,200f);
+        if(Finite(set))CookProgress=Math.Max(CookProgress,Unit(set));
+        if(Finite(browning))CookBrowning=Math.Max(CookBrowning,Clamp(browning,0f,1.6f));
+    }
+
+    // Pan/other hot vessel integration. Use actual contact temperature and
+    // composition, not recipe result. This is compressed gameplay chemistry.
+    public void AdvanceCooking(float dt,float surroundings,float agitation,bool heated)
+    {
+        if(!Finite(dt)||!Finite(surroundings)||!Finite(agitation)||dt<=0||Mass<=Eps)return;
+        // The wet bulk and the hot contacted surface are distinct. Water-
+        // rich egg, milk and batter heat toward the boiling range; the
+        // actual surrounding pan temperature still drives sear/caramel.
+        float aqueous=this[MixIngredient.Water]+.87f*this[MixIngredient.Milk]+.87f*this[MixIngredient.White]+
+            .5f*this[MixIngredient.Yolk]+.9f*this[MixIngredient.Acid]+.15f*this[MixIngredient.Butter];
+        float wetRatio=aqueous/Math.Max(Eps,Mass);
+        float bulk=heated&&wetRatio>.12f?Math.Min(surroundings,103f+Math.Max(0f,.30f-wetRatio)*90f):surroundings;
+        Advance(dt,agitation,bulk,heated);
+        if(!heated)return;
+        float oldMass=Mass;
+        float protein=this[MixIngredient.White]+this[MixIngredient.Yolk]+.11f*this[MixIngredient.Flour]+.035f*this[MixIngredient.Milk];
+        float starch=this[MixIngredient.Flour]+this[MixIngredient.Crumbs];
+        float sugar=this[MixIngredient.Sugar];
+        float setting=Unit((Temperature-57f)/22f)*Unit((protein+starch)/Math.Max(1f,oldMass*.12f));
+        float caramel=Unit((Temperature-120f)/45f)*Unit(sugar/Math.Max(1f,oldMass*.35f));
+        float rate=.10f*Math.Max(setting,caramel);
+        CookProgress=Unit(CookProgress+(1-CookProgress)*rate*dt);
+        // Only free water evaporates from this compositional ledger. Milk,
+        // egg and butter remain mass-bearing ingredients with their identity.
+        float water=this[MixIngredient.Water];
+        if(water>Eps&&Temperature>88f)
+        {
+            float loss=Math.Min(water,.45f*Unit((Temperature-88f)/22f)*dt);
+            grams[(int)MixIngredient.Water]-=loss;EvaporatedWater+=loss;
+        }
+        float wet=Unit((this[MixIngredient.Water]+.87f*this[MixIngredient.Milk]+.87f*this[MixIngredient.White]+.5f*this[MixIngredient.Yolk])/Math.Max(1f,Mass));
+        float brown=Unit((surroundings-125f)/70f)*Unit((Temperature-85f)/45f)*(1-.65f*wet);
+        if(protein+starch+sugar>Eps)
+            CookBrowning=Math.Min(1.6f,CookBrowning+.024f*brown*dt/(1+.5f*Math.Max(0,agitation)));
+    }
+
+    // Preview a proportional independent payload, preserving work, heat,
+    // shell attribution and brown/set history without debiting the source.
+    public MixBatch Preview(float requested)
     {
         if(!Finite(requested)||requested<=0||Mass<=Eps)return null;
         float fraction=Unit(requested/Mass);
-        var portion=new MixBatch {
+        var portion=new MixBatch(Math.Max(MaxCapacity,Mass)) {
             Temperature=Temperature,Aeration=Aeration,EggMixing=EggMixing,Kneading=Kneading,BatterMixing=BatterMixing,Emulsion=Emulsion,
             Thickening=Thickening,Damage=Damage,Split=Split,Curdled=Curdled,
-            LooseFat=LooseFat*fraction,ShellWaste=ShellWaste*fraction
+            LooseFat=LooseFat*fraction,ShellWaste=ShellWaste*fraction,
+            CookProgress=CookProgress,CookBrowning=CookBrowning
         };
-        for(int i=0;i<grams.Length;i++){portion.grams[i]=grams[i]*fraction;grams[i]-=portion.grams[i];}
-        LooseFat-=portion.LooseFat;ShellWaste-=portion.ShellWaste;
-        if(Mass<=Eps){Array.Clear(grams,0,grams.Length);Temperature=20;EggMixing=Aeration=Kneading=BatterMixing=Emulsion=Thickening=Damage=LooseFat=ShellWaste=0;Split=Curdled=false;}
+        for(int i=0;i<grams.Length;i++)portion.grams[i]=grams[i]*fraction;
+        return portion;
+    }
+
+    // Accept the exact same proportional payload. The caller debits its source
+    // only after this succeeds, so a full or blocked vessel cannot lose mass.
+    public float Receive(MixBatch offered,float requested)
+    {
+        if(offered==null||ReferenceEquals(offered,this)||!Finite(requested)||requested<=0)return 0;
+        var portion=offered.Preview(Math.Min(Room,requested));
+        if(portion==null||portion.Mass<=Eps)return 0;
+        float old=Mass,accepted=portion.Mass,total=old+accepted,keep=old/total,add=accepted/total;
+        Temperature=Temperature*keep+portion.Temperature*add;
+        Aeration=Aeration*keep+portion.Aeration*add;
+        EggMixing=EggMixing*keep+portion.EggMixing*add;
+        Kneading=Kneading*keep+portion.Kneading*add;
+        BatterMixing=BatterMixing*keep+portion.BatterMixing*add;
+        Emulsion=Emulsion*keep+portion.Emulsion*add;
+        Thickening=Thickening*keep+portion.Thickening*add;
+        CookProgress=CookProgress*keep+portion.CookProgress*add;
+        CookBrowning=CookBrowning*keep+portion.CookBrowning*add;
+        Damage=Damage*keep+portion.Damage*add;
+        Split|=portion.Split;Curdled|=portion.Curdled;
+        LooseFat+=portion.LooseFat;ShellWaste+=portion.ShellWaste;
+        for(int i=0;i<grams.Length;i++)grams[i]+=portion.grams[i];
+        return accepted;
+    }
+
+    public float TransferTo(MixBatch receiver,float requested)
+    {
+        if(receiver==null||ReferenceEquals(receiver,this))return 0;
+        float accepted=receiver.Receive(this,requested);
+        if(accepted>0)Take(accepted);
+        return accepted;
+    }
+
+    public MixBatch Take(float requested)
+    {
+        var portion=Preview(requested);
+        if(portion==null)return null;
+        for(int i=0;i<grams.Length;i++)grams[i]=Math.Max(0f,grams[i]-portion.grams[i]);
+        LooseFat=Math.Max(0f,LooseFat-portion.LooseFat);ShellWaste=Math.Max(0f,ShellWaste-portion.ShellWaste);
+        if(Mass<=Eps)
+        {
+            Array.Clear(grams,0,grams.Length);Temperature=20;EggMixing=Aeration=Kneading=BatterMixing=Emulsion=Thickening=Damage=LooseFat=ShellWaste=CookProgress=CookBrowning=0;
+            Split=Curdled=false;
+        }
         return portion;
     }
 }

@@ -61,38 +61,63 @@ public sealed class EggState : MonoBehaviour
 
     void TryCrackHeld()
     {
-        var general=MixBowl.FindTarget(transform.position);
-        if(general)
+        var keyboard=Keyboard.current;
+        bool white=keyboard!=null&&(keyboard.leftShiftKey.isPressed||keyboard.rightShiftKey.isPressed);
+        bool yolk=keyboard!=null&&(keyboard.leftCtrlKey.isPressed||keyboard.rightCtrlKey.isPressed);
+        var receiver=VesselTransfer.Find(transform.position,this);
+        if(receiver==null){Tell("Aim above an open vessel");return;}
+        if(white&&yolk){Tell("Choose white or yolk, not both");return;}
+        if(receiver.Owner is MixBowl general)
         {
-            var keyboard=Keyboard.current;
-            bool white=keyboard!=null&&(keyboard.leftShiftKey.isPressed||keyboard.rightShiftKey.isPressed);
-            bool yolk=keyboard!=null&&(keyboard.leftCtrlKey.isPressed||keyboard.rightCtrlKey.isPressed);
-            if(!general.TryAcceptEgg(this,grab,white,yolk))Tell("Mixing bowl full, blocked, or invalid separation");
+            if(!general.TryAcceptEgg(this,grab,white,yolk))Tell("Bowl full, blocked, or no room for retained fraction");
             return;
         }
-        foreach (var bowl in EggBowl.All)
+        if(receiver.Owner is EggBowl small)
         {
-            if (!bowl || !bowl.CanReceiveAt(transform.position)) continue;
-            if (!bowl.TryAcceptEgg(this,grab)) Tell("Bowl full or cannot accept this egg");
+            if(!small.TryAcceptEgg(this,grab,white,yolk))Tell("Bowl full, blocked, or no room for retained fraction");
             return;
         }
-        if (!EggSupply.TryFindCrackPan(transform.position,out Pan pan,out EggForm destination,
-                                        out Vector3 center,out Vector3 size))
+        // Keep ordinary intact sunny-side/poached egg forms where physical
+        // contact permits them. Anywhere else the actual edible mass becomes
+        // general vessel contents, not a fictional rejected recipe.
+        if(!white&&!yolk&&receiver.Owner is Pan&&
+            EggSupply.TryFindCrackPan(transform.position,out Pan pan,out EggForm destination,out Vector3 center,out Vector3 size)&&
+            pan==receiver.Owner&&grab.TryDropResizedHeld(item,center,size,Quaternion.identity,
+                planned=>Mathf.Abs(planned.y-center.y)<.015f&&EggSupply.ClearPanFootprint(pan,center,size)))
         {
-            Tell("Aim over mixing bowl, open skillet, or deep clean water");
+            Model.Crack(destination);
+            visual.SetModel(Model);SyncFood();Rename();
             return;
         }
-        // Validate the actual planner's predicted floor before consuming the
-        // shell; a failed/obstructed placement retains the intact held egg.
-        if (!grab.TryDropResizedHeld(item,center,size,Quaternion.identity,
-                planned=>Mathf.Abs(planned.y-center.y)<.015f && EggSupply.ClearPanFootprint(pan,center,size)))
+        TryCrackIntoContents(receiver,white,yolk);
+    }
+
+    void TryCrackIntoContents(VesselReceiver receiver,bool white,bool yolk)
+    {
+        float w=yolk?0:Model.WhiteGrams,y=white?0:Model.YolkGrams;
+        float desired=w+y,other=Model.EdibleGrams-desired;
+        if(desired<=.001f||receiver.Room+.001f<desired){Tell("Vessel lacks room for this fraction");return;}
+        Vector3 cup=Vector3.zero;
+        if(other>.001f&&!MixingSupply.TryFreeCupNear(receiver.Center,out cup))
+        {Tell("Leave a clear spot for the retained fraction");return;}
+        var payload=new MixBatch();
+        payload.Add(MixIngredient.White,w,Model.Temperature);
+        payload.Add(MixIngredient.Yolk,y,Model.YolkTemperature);
+        float shell=Model.ShellGrams+Model.DiscardedShellGrams;
+        payload.AccountShell(shell*desired/Model.EdibleGrams);
+        // Capacity and the actual target opening were verified above; the
+        // synchronous common transfer accepts this exact edible fraction.
+        float accepted=receiver.Accept(payload,desired,transform.position);
+        if(accepted<=.001f){Tell("Vessel is blocked or full");return;}
+        if(!grab.TryConsumeHeldSingle(item))return;
+        if(other>.001f)
         {
-            Tell("No room to crack egg here");
-            return;
+            var retained=MixingSupply.SpawnJar(cup,white?MixIngredient.Yolk:MixIngredient.White,
+                other,white?Model.YolkTemperature:Model.Temperature);
+            retained.ShellWaste=shell*other/Model.EdibleGrams;
         }
-        Model.Crack(destination);
-        visual.SetModel(Model);
-        SyncFood();Rename();
+        KitchenSfx.PlayAt(KitchenSound.EggCrack,receiver.Center,.38f);
+        gameObject.SetActive(false);Destroy(gameObject);
     }
 
     void TryHalve()

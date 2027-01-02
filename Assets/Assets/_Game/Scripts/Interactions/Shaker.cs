@@ -9,6 +9,11 @@ public class Shaker : MonoBehaviour
     public SeasoningData seasoning;
     public AudioClip shake;
     [Range(0, 1)] public float volume = 1;
+    [SerializeField,Min(0f)] float remainingGrams=100f;
+    const float GramsPerDose=.10f;
+    public float RemainingGrams=>remainingGrams;
+    public float LastVesselAccepted {get;private set;}
+    readonly Dictionary<Component,(float grams,Vector3 impact)> vesselHits=new();
 
     [Header("Seasoning spray")]
     [SerializeField, Range(0.1f, 0.65f)] float spread = 0.35f;
@@ -65,7 +70,8 @@ public class Shaker : MonoBehaviour
     void Update()
     {
         var keyboard = Keyboard.current;
-        IsShaking = seasoning && body && !body.enabled && keyboard != null && keyboard.spaceKey.isPressed;
+        LastVesselAccepted=0f;
+        IsShaking = seasoning && body && !body.enabled && keyboard != null && keyboard.spaceKey.isPressed&&remainingGrams>.001f;
         src.volume = volume;
         if (!IsShaking)
         {
@@ -97,6 +103,7 @@ public class Shaker : MonoBehaviour
         int count = Mathf.Clamp(raysPerPulse, 8, 32);
         float perRay = Mathf.Max(0, seasoning.strength) * Interval / count;
         Vector3 position = transform.position;
+        vesselHits.Clear();
         bool pepper = SeasoningVisualState.IsPepper(seasoning);
         // A rotated, evenly distributed disc samples the spray cone without large random clumps.
         pulseAngle = Random01() * 2f * Mathf.PI;
@@ -121,7 +128,29 @@ public class Shaker : MonoBehaviour
             bool show = Random01() < 0.5f;
             if (show) EmitFlight(origin, end, duration, size, angle, variation);
 
-            if (!hitSomething || !hit.collider.TryGetComponent(out FoodState food)) continue;
+            if(!hitSomething)continue;
+            if(!hit.collider.TryGetComponent(out FoodState food))
+            {
+                // In an open vessel, actual landed grains become measured
+                // components of that composition, instead of disappearing.
+                Component owner=hit.collider.GetComponent<Pan>();
+                if(!owner)owner=hit.collider.GetComponent<MixBowl>();
+                if(!owner)owner=hit.collider.GetComponent<EggBowl>();
+                if(!owner)owner=hit.collider.GetComponent<BreadingTray>();
+                if(!owner)owner=hit.collider.GetComponent<MixJar>();
+                if(!owner)owner=hit.collider.GetComponent<LiquidPourer>();
+                if(!owner)owner=hit.collider.GetComponent<VesselCup>();
+                if(owner)
+                {
+                    var receiver=new VesselReceiver(owner);
+                    if(receiver.CanReceiveAt(origin))
+                    {
+                        vesselHits.TryGetValue(owner,out var old);
+                        vesselHits[owner]=(old.grams+perRay*GramsPerDose,hit.point);
+                    }
+                }
+                continue;
+            }
             if (!food.allowSeasoning) continue;
             Vector3 normal = food.transform.InverseTransformDirection(hit.normal);
             int side = 0;
@@ -132,13 +161,27 @@ public class Shaker : MonoBehaviour
             float xy = Mathf.Abs(scale.x * scale.y), xz = Mathf.Abs(scale.x * scale.z), yz = Mathf.Abs(scale.y * scale.z);
             float area = side < 2 ? xz : side < 4 ? yz : xy;
             float compensation = Mathf.Clamp(Mathf.Pow(ReferenceFaceArea / Mathf.Max(0.0001f, area), 0.65f), 0.25f, MaxAreaCompensation);
-            food.AddSeasoning(seasoning, perRay * compensation, side);
+            float dose=Mathf.Min(perRay*compensation,remainingGrams/GramsPerDose);
+            if(dose<=0f)continue;
+            food.AddSeasoning(seasoning,dose,side);
+            remainingGrams=Mathf.Max(0f,remainingGrams-dose*GramsPerDose);
             // Preserve the original gameplay RNG call pattern; only the
             // visual sampling threshold changes, never ray dose/compensation.
             if (show && Random01() < .72f && settledRenderer && !food.customCooking)
                 SeasoningVisualState.Record(food, seasoning, side,
                     food.transform.InverseTransformPoint(hit.point), size,
                     angle * Mathf.Rad2Deg, variation, Time.time + duration);
+        }
+        foreach(var entry in vesselHits)
+        {
+            float grams=Mathf.Min(remainingGrams,entry.Value.grams);
+            if(grams<=.001f)continue;
+            var payload=new MixBatch();
+            payload.Add(pepper?MixIngredient.Pepper:MixIngredient.Salt,grams);
+            var receiver=new VesselReceiver(entry.Key);
+            Vector3 impact=entry.Value.impact;impact.y=Mathf.Max(impact.y,receiver.SurfaceY(impact));
+            float accepted=receiver.Accept(payload,grams,impact);
+            remainingGrams=Mathf.Max(0f,remainingGrams-accepted);LastVesselAccepted+=accepted;
         }
     }
 

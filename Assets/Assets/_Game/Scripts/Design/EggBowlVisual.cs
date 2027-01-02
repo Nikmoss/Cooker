@@ -46,9 +46,11 @@ public sealed class EggBowlVisual : MonoBehaviour
         float level=Mathf.Lerp(-.14f,.20f,fraction);
         liquid.localPosition=new Vector3(0,level,0);
         liquid.localScale=new Vector3(.78f+.11f*fraction,.20f+.42f*fraction,.78f+.11f*fraction);
-        EggVisual.Paint(liquidMaterial,Color.Lerp(new Color(.83f,.85f,.72f),new Color(1f,.66f,.10f),bowl.Mixing),
-            .67f,Mathf.Lerp(.36f,1f,bowl.Mixing));
-        int count=Mathf.Clamp(Mathf.CeilToInt(bowl.YolkGrams/18.01f),1,3);
+        Color contents=bowl.Batch.OnlyEgg?
+            Color.Lerp(new Color(.83f,.85f,.72f),new Color(1f,.66f,.10f),bowl.Mixing):
+            VesselTransfer.ColorOf(bowl.Batch);
+        EggVisual.Paint(liquidMaterial,contents,.67f,bowl.Batch.OnlyEgg?Mathf.Lerp(.36f,1f,bowl.Mixing):1f);
+        int count=bowl.Batch.OnlyEgg?Mathf.Clamp(Mathf.CeilToInt(bowl.YolkGrams/18.01f),0,3):0;
         float remain=1f-bowl.Mixing;
         for(int i=0;i<3;i++)
         {

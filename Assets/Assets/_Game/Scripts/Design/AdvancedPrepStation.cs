@@ -41,6 +41,7 @@ public static class AdvancedPrepStation
         BreadingSupply.Install(new Vector3(2.05f,Top,-.43f),new Vector3(2.05f,Top,-.17f),new Vector3(2.05f,Top,.09f));
         MixingSupply.SpawnBowl(new Vector3(2.42f,Top+MixingSupply.BowlSize.y*.5f,-.39f));
         MixingSupply.SpawnMixer(new Vector3(2.42f,Top+MixingSupply.MixerSize.y*.5f,.14f));
+        VesselCup.Spawn(new Vector3(2.575f,Top+.055f*.5f,-.09f));
         MixingSupply.SpawnJar(new Vector3(2.02f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Flour,500f);
         MixingSupply.SpawnJar(new Vector3(2.18f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Sugar,300f);
         MixingSupply.SpawnJar(new Vector3(2.34f,Top+MixingSupply.JarSize.y*.5f,.56f),MixIngredient.Milk,400f);

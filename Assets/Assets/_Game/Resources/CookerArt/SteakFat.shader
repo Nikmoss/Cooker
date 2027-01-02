@@ -14,6 +14,9 @@ Shader "Cooker/SteakFatLit"
         _OilSheen("Retained oil/butter film", Range(0,1)) = 0
         _Breading("Flour, wash, crumbs coverage and egg set", Vector) = (0,0,0,0)
         _BatterCoverage("Batter coverage", Range(0,1)) = 0
+        _MixtureCoat("Arbitrary mixture coating", Range(0,1)) = 0
+        _MixtureColor("Arbitrary coating color", Color) = (1,1,1,1)
+        _MixtureWetness("Arbitrary coating wetness", Range(0,1)) = 0
         _DoubleCoat("Second coating coverage", Range(0,1)) = 0
         _SkinMap("Potato skin", 2D) = "white" {}
         _SkinNormal("Potato skin normal", 2D) = "bump" {}
@@ -83,6 +86,9 @@ Shader "Cooker/SteakFatLit"
                 float4 _BandDepthA, _BandDepthB, _CrustA, _CrustB, _Dimensions;
                 float4 _Breading;
                 float _BatterCoverage;
+                float _MixtureCoat;
+                half4 _MixtureColor;
+                float _MixtureWetness;
                 float _DoubleCoat;
             CBUFFER_END
 
@@ -408,6 +414,19 @@ Shader "Cooker/SteakFatLit"
                     coatSmooth=lerp(.16,lerp(.68,.29,_Breading.w),dw);
                     coatSmooth=lerp(coatSmooth,lerp(.63,.25,gold),db);
                     coatSmooth=lerp(coatSmooth,.18+_OilSheen*.12,dc);
+                }
+                if(_MixtureCoat>.0001)
+                {
+                    float noise=saturate(Noise3(original*float3(25,27,24))*.74+
+                        Noise3(original*float3(64,58,67))*.26);
+                    half mask=CoatingMask(_MixtureCoat,noise);
+                    half gold=smoothstep(.03,.85,b);
+                    half burnt=smoothstep(.84,1.60,b);
+                    half3 mixed=lerp(_MixtureColor.rgb,half3(.68,.35,.09),gold*.80);
+                    mixed=lerp(mixed,half3(.05,.022,.008),burnt);
+                    color=lerp(color,mixed*lerp(.90,1.10,noise),mask);
+                    coatSmooth=lerp(coatSmooth,lerp(.22,.74,_MixtureWetness)*(1-gold*.55),mask);
+                    coatMask=max(coatMask,mask);
                 }
                 half3 bitangent = i.tangentWS.w * cross(i.normalWS,i.tangentWS.xyz);
                 InputData input = (InputData)0;

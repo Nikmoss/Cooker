@@ -72,6 +72,10 @@ public static class MixingSupply
             case MixIngredient.Oil:return new Color(.85f,.71f,.22f);
             case MixIngredient.Butter:return new Color(.98f,.79f,.25f);
             case MixIngredient.White:return new Color(.82f,.91f,.85f);
+            case MixIngredient.RenderedFat:return new Color(.91f,.75f,.39f);
+            case MixIngredient.Crumbs:return new Color(.72f,.50f,.27f);
+            case MixIngredient.Salt:return new Color(.98f,.97f,.92f);
+            case MixIngredient.Pepper:return new Color(.20f,.17f,.12f);
             default:return new Color(1f,.50f,.05f);
         }
     }
@@ -91,8 +95,10 @@ public static class MixingSupply
         }
     }
     public static bool TryFreeCupNear(MixBowl bowl,out Vector3 center)
+        =>TryFreeCupNear(bowl.transform.position,out center);
+
+    public static bool TryFreeCupNear(Vector3 p,out Vector3 center)
     {
-        Vector3 p=bowl.transform.position;
         // Try eight real nearby supports. If blocked, retain the intact egg
         // instead of dropping a residual cup through geometry.
         for(int ring=1;ring<=3;ring++)
@@ -137,7 +143,7 @@ public static class MixingSupply
     }
     public static FoodState SpawnPortion(Vector3 center,Vector3 size,MixResult result,MixBatch part)
     {
-        var root=Root(result.ToString(),center,size);
+        var root=Root(VesselTransfer.Describe(part),center,size);
         // Keep the existing box proxy used by the grab and cooking systems;
         // exchange only its mesh for a smooth ellipsoid.
         var sample=GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -146,17 +152,17 @@ public static class MixingSupply
         Object.Destroy(sample);
         root.AddComponent<Grabbable>();
         var data=ScriptableObject.CreateInstance<IngredientData>();
-        data.name=result.ToString();data.raw=ResultColor(result);data.mid=data.raw;
+        data.name=VesselTransfer.Describe(part);data.raw=VesselTransfer.ColorOf(part);data.mid=data.raw;
         data.cooked=Color.Lerp(data.raw,new Color(.87f,.68f,.36f),.20f);
         data.browned=new Color(.52f,.27f,.09f);
         float mass=part.Mass;
         data.water=(part[MixIngredient.Water]+.87f*part[MixIngredient.Milk]+.87f*part[MixIngredient.White]+
             .5f*part[MixIngredient.Yolk]+.15f*part[MixIngredient.Butter]+.9f*part[MixIngredient.Acid])/mass;
-        data.fat=(part[MixIngredient.Oil]+.82f*part[MixIngredient.Butter]+.32f*part[MixIngredient.Yolk]+
+        data.fat=(part[MixIngredient.Oil]+part[MixIngredient.RenderedFat]+.82f*part[MixIngredient.Butter]+.32f*part[MixIngredient.Yolk]+
             .034f*part[MixIngredient.Milk])/mass;
         data.protein=(.11f*part[MixIngredient.Flour]+.11f*part[MixIngredient.White]+.16f*part[MixIngredient.Yolk]+
             .032f*part[MixIngredient.Milk])/mass;
-        data.starch=.72f*part[MixIngredient.Flour]/mass;data.sugar=part[MixIngredient.Sugar]/mass;
+        data.starch=(.72f*part[MixIngredient.Flour]+.65f*part[MixIngredient.Crumbs])/mass;data.sugar=part[MixIngredient.Sugar]/mass;
         root.GetComponent<Renderer>().sharedMaterial=EggVisual.CreateMaterial(root.name+" portion",data.raw,
             result==MixResult.Dough||result==MixResult.Meringue?.22f:.72f);
         var food=root.AddComponent<FoodState>();food.data=data;food.amount=mass;
@@ -164,20 +170,37 @@ public static class MixingSupply
         for(int i=0;i<6;i++)food.surfaceTemp[i]=part.Temperature;
         // Raw dough/meringue need later baking capability. Keep them out of
         // completed order scoring instead of claiming raw dough is edible.
-        food.edible=result!=MixResult.Dough&&result!=MixResult.Meringue;
-        root.AddComponent<MixPortionAppearance>();
+        bool rawNeedsHeat=part[MixIngredient.Flour]+part[MixIngredient.White]+part[MixIngredient.Yolk]>.001f;
+        food.edible=part.CookProgress>.60f||(!rawNeedsHeat&&result!=MixResult.Dough&&result!=MixResult.Meringue)
+            ||result==MixResult.Mayonnaise||result==MixResult.Hollandaise||result==MixResult.Custard;
+        root.AddComponent<MixPortionAppearance>().Configure(part);
         return food;
     }
 }
 public sealed class MixPortionAppearance:MonoBehaviour
 {
     FoodState food;Renderer render;MaterialPropertyBlock block;
+    public MixBatch Batch {get;private set;}
+    public void Configure(MixBatch part)=>Batch=part;
+    public static void InheritCut(FoodState source,FoodState copy,float fraction)
+    {
+        if(!source.TryGetComponent(out MixPortionAppearance parent)||parent.Batch==null||
+           !copy.TryGetComponent(out MixPortionAppearance child))return;
+        child.Configure(parent.Batch.Preview(parent.Batch.Mass*fraction));
+    }
     void Start(){food=GetComponent<FoodState>();render=GetComponent<Renderer>();block=new MaterialPropertyBlock();}
     void LateUpdate()
     {
         if(!food||!food.data||!render)return;
         float browned=0;
         foreach(float value in food.browning)browned=Mathf.Max(browned,value);
+        // Keep portion identity and actual thermal history when it is
+        // picked up again or returned to a vessel.
+        if(Batch!=null)
+        {
+            Batch.RecordCookedState(food.core,Mathf.InverseLerp(57f,78f,food.DonenessCore),browned);
+            if(food.core>=72f||Batch.CookProgress>.65f)food.edible=true;
+        }
         Color color=Color.Lerp(food.data.raw,food.data.browned,Mathf.Clamp01(browned));
         render.GetPropertyBlock(block);block.SetColor("_BaseColor",color);render.SetPropertyBlock(block);
     }
