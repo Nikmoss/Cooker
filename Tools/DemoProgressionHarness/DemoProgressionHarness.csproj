@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Campaign/DemoProgression.cs" Link="DemoProgression.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Campaign/SpyCampaign.cs" Link="SpyCampaign.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/TasteModel.cs" Link="TasteModel.cs" />
+    <Compile Include="../../Assets/Assets/_Game/Scripts/Simulation/MixBatch.cs" Link="MixBatch.cs" />
+  </ItemGroup>
+</Project>
