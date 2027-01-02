@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Cooker.Campaign;
 using UnityEngine;
 
 public sealed class PlateResult
@@ -8,13 +9,16 @@ public sealed class PlateResult
     public readonly string Dish, Feedback;
     public readonly int Score;
     public readonly bool HasFood;
+    public IReadOnlyList<TechniqueEvidence> Evidence { get; }
 
-    public PlateResult(string dish, int score, string feedback, bool hasFood)
+    public PlateResult(string dish, int score, string feedback, bool hasFood,
+        IEnumerable<TechniqueEvidence> evidence = null)
     {
         Dish = dish;
         Score = score;
         Feedback = feedback;
         HasFood = hasFood;
+        Evidence = System.Array.AsReadOnly(evidence?.ToArray() ?? System.Array.Empty<TechniqueEvidence>());
     }
 
     public string Reaction => Score >= 90 ? "Excellent work, chef!" :
@@ -34,6 +38,7 @@ public static class PlateJudge
             return new PlateResult(dish, 0, "Put food on the plate before serving.", false);
 
         var feedback = new StringBuilder();
+        var evidence = new List<TechniqueEvidence>();
         float summed = 0;
         foreach (var r in order.items)
         {
@@ -56,6 +61,20 @@ public static class PlateJudge
             int burnt = found.Count(Burnt);
             int pale = found.Count(f => !Burnt(f) && Crust(f, r.bothSides) < r.minCrust);
             int dark = found.Count(f => !Burnt(f) && Crust(f, r.bothSides) > r.maxCrust);
+            // Same recipe-specific measurements as the score. Positive facts require
+            // every present piece to meet the criterion; any actual mistake is recorded.
+            string observedIngredient = EvidenceIngredient(r.ingredient, order);
+            if (observedIngredient != null)
+            {
+                if (raw > 0) evidence.Add(new TechniqueEvidence(observedIngredient, Technique.Undercooked));
+                if (over > 0) evidence.Add(new TechniqueEvidence(observedIngredient, Technique.Overcooked));
+                if (found.All(f => InRange(f.DonenessCore, r.minCore, r.maxCore)))
+                    evidence.Add(new TechniqueEvidence(observedIngredient, Technique.CorrectDoneness));
+                if (burnt > 0) evidence.Add(new TechniqueEvidence(observedIngredient, Technique.Burnt));
+                if (pale > 0) evidence.Add(new TechniqueEvidence(observedIngredient, Technique.PaleCrust));
+                if (found.All(f => !Burnt(f) && InRange(Crust(f, r.bothSides), r.minCrust, r.maxCrust)))
+                    evidence.Add(new TechniqueEvidence(observedIngredient, Technique.GoldenCrust));
+            }
             feedback.AppendLine($"{name}: {amount:0}g ({quantityNote}), {found.Count} pc");
             feedback.AppendLine($"  Doneness: {found.Count - raw - over} ready / {raw} under / {over} over");
             feedback.AppendLine($"  Serving core: {Weighted(found, f => f.core):0}°C");
@@ -72,6 +91,23 @@ public static class PlateJudge
                     float a = Weighted(found, f => InRange(Dose(f, s, r.bothSides, 0), need.min, need.max) ? 1f : 0f);
                     float b = r.bothSides ? Weighted(found, f => InRange(Dose(f, s, true, 1), need.min, need.max) ? 1f : 0f) : a;
                     good += (a + b) / 2f;
+                    // Salt is an authored SeasoningData asset, not a word inferred
+                    // from feedback or other seasoning. Check the same faces/doses.
+                    if (observedIngredient != null && string.Equals(s.name, "Salt", System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        bool low = false, high = false, allInRange = true;
+                        foreach (var f in found)
+                            for (int face = 0; face < (r.bothSides ? 2 : 1); face++)
+                            {
+                                float dose = Dose(f, s, r.bothSides, face);
+                                low |= dose < need.min;
+                                high |= dose > need.max;
+                                allInRange &= InRange(dose, need.min, need.max);
+                            }
+                        if (low) evidence.Add(new TechniqueEvidence(observedIngredient, Technique.Undersalted));
+                        if (high) evidence.Add(new TechniqueEvidence(observedIngredient, Technique.Oversalted));
+                        if (allInRange) evidence.Add(new TechniqueEvidence(observedIngredient, Technique.BalancedSalt));
+                    }
                     string note(int side) => SeasoningNote(found, f => Dose(f, s, r.bothSides, side), need);
                     feedback.AppendLine(r.bothSides ? $"  {s.name}: face 1 {note(0)} / face 2 {note(1)}" :
                         $"  {s.name}: {note(0)}");
@@ -94,7 +130,21 @@ public static class PlateJudge
         float penalty = Mathf.Min(20f, extraMass * 0.1f);
         if (penalty > 0) feedback.AppendLine($"Extra food penalty: -{penalty:0} pts");
         int score = (int)System.Math.Round(Mathf.Max(0f, summed / order.items.Length - penalty));
-        return new PlateResult(dish, score, feedback.ToString().TrimEnd(), true);
+        // Mistakes first so the short reveal cannot hide them behind positive facts.
+        return new PlateResult(dish, score, feedback.ToString().TrimEnd(), true,
+            evidence.OrderByDescending(e => e.IsMistake));
+    }
+
+    // Display aliases are limited to the currently authored fries dishes. If an
+    // unknown ingredient has no reliable name, do not invent an observation.
+    static string EvidenceIngredient(IngredientData data, Order order)
+    {
+        if (data == null || string.IsNullOrWhiteSpace(data.name)) return null;
+        string name = Name(data).Trim();
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        if (string.Equals(name, "Potato", System.StringComparison.OrdinalIgnoreCase) &&
+            (order.dishName == "Steak & fries" || order.dishName == "Crispy fries")) return "fries";
+        return name.ToLowerInvariant();
     }
 
     static string Name(IngredientData data) => data == null ? "Unknown" : data.name.Replace("Data", "");
