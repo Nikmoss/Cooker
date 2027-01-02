@@ -34,7 +34,7 @@ creates fresh station supplies.
 2. Pick up one raw ordinary piece, aim over **FLOUR**, then left-click
    again to actually release it. Once its downward face touches that tray's
    support, it receives only that face's coating (no SPACE). Pick it up,
-   press F to flip, and release again for the opposite face. R/Q/E allow
+   press F to flip, and release again for the opposite face. RMB free rotation allows
    other facing orientations. Repeat in **EGG WASH**, then **CRUMBS** if desired.
 3. For double coating, do **flour → egg wash → flour → egg wash** on each
    face. A sufficiently complete first wash enables the second dry layer;
