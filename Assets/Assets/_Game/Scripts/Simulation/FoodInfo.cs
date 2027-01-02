@@ -6,6 +6,8 @@ public class FoodInfo : MonoBehaviour
     bool visible = true;
     bool f1Held;
 
+    void Awake() => visible = !CookerGameFlow.IsDemo;
+
     void Update()
     {
         bool pressed = Keyboard.current != null && Keyboard.current.f1Key.isPressed;
@@ -15,7 +17,7 @@ public class FoodInfo : MonoBehaviour
 
     void OnGUI()
     {
-        if (!ServiceSession.KitchenHudVisible) return;
+        if (!ServiceSession.KitchenHudVisible || (CookerGameFlow.IsDemo&&!visible)) return;
         GUI.Label(new Rect(10, 55, 190, 22), visible ? "F1: Hide food debug" : "F1: Show food debug");
         if (!visible) return;
         int y = 78;

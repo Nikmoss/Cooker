@@ -52,7 +52,7 @@ public class GrabController : MonoBehaviour
     public bool HoldsSingle(Grabbable item) => item && held == item && followers.Count == 0;
     public int PreviewCount => placements.Count;
     public bool CanDrop => Holding && canDrop;
-    public bool InputActive => Cursor.lockState == CursorLockMode.Locked || Application.isBatchMode;
+    public bool InputActive => (Cursor.lockState == CursorLockMode.Locked || Application.isBatchMode) && (!CookerGameFlow.IsDemo || ServiceSession.KitchenHudVisible);
 
     public bool TryGetPreviewPosition(int index, out Vector3 position)
     {
@@ -222,7 +222,7 @@ public class GrabController : MonoBehaviour
         dropPhysics?.Take(item.transform);
         CaptureVesselCargo(item,col);
         col.enabled = false;
-        if (group) Gather(item);
+        if (group&&DemoKitchenGate.Allows(Cooker.Demo.DemoUnlock.PotatoSupply)) Gather(item);
         Physics.SyncTransforms();
         dropPhysics?.WakeStack();
         return true;
@@ -644,9 +644,12 @@ public class GrabController : MonoBehaviour
         GUI.DrawTexture(new Rect(pointer.x - 4, Screen.height - pointer.y - 4, 8, 8),
                         Texture2D.whiteTexture);
         GUI.color = old;
+        string pickupHelp=DemoKitchenGate.Allows(Cooker.Demo.DemoUnlock.PotatoSupply)
+            ? "LMB pick up  ·  Shift+LMB gather  ·  C cut  ·  R change cut direction"
+            : "LMB pick up";
         GUI.Label(new Rect(10, Screen.height - 30, Screen.width-20, 25), Holding
             ? $"Holding {HeldCount} | LMB drop  ·  RMB rotate  ·  Q/E turn  ·  F flip  ·  Wheel height{(CanDrop ? "" : "  |  Move over a support")}"
-            : $"LMB pick up  ·  Shift+LMB gather  ·  C cut  ·  R change cut direction  ·  Cursor {sessionSensitivity:0.00}x (- / +)");
+            : $"{pickupHelp}  ·  Cursor {sessionSensitivity:0.00}x (- / +)");
     }
 
     void OnDisable()
