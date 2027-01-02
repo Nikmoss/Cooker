@@ -28,6 +28,8 @@ public class HeatRule : ICookingRule
 
             bool touching = contact != null || p.Touches(f, i);
             bool basted = !touching && p.BastesSide(f, i);
+            f.UpdateVisualOilFilm(i,basted || (contact != null && !contact.keepsWet),
+                contact != null && contact.keepsWet,dt);
             if (touching || basted)
             {
                 float transfer = basted ? 0.65f * p.FatHeatTransfer : p.LiquidHeatTransfer(contact);

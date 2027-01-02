@@ -357,6 +357,7 @@ public class Pan : MonoBehaviour
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             go.name = visualName;
+            PanLiquidArt.Apply(go);
             Collider col = go.GetComponent<Collider>();
             col.enabled = false;
             Destroy(col);

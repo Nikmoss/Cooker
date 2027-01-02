@@ -16,6 +16,7 @@ public class FoodVisual : MonoBehaviour
     readonly float[] previousFatSmoothness = new float[6];
     readonly float[] previousBand = new float[6];
     readonly float[] previousBrowning = new float[6];
+    readonly float[] previousOilFilm = new float[6];
     float previousFatRemaining = -1f;
     Vector3 previousDimensions;
     float nextPaint;
@@ -52,10 +53,10 @@ public class FoodVisual : MonoBehaviour
 
     static Color MeatInterior(float temp)
     {
-        Color raw = new Color(.61f,.105f,.125f);
-        Color rare = new Color(.74f,.235f,.225f);
-        Color pink = new Color(.78f,.36f,.32f);
-        Color medium = new Color(.72f,.45f,.37f);
+        Color raw = new Color(.57f,.155f,.18f);
+        Color rare = new Color(.69f,.22f,.235f);
+        Color pink = new Color(.72f,.28f,.285f);
+        Color medium = new Color(.66f,.40f,.35f);
         Color gray = new Color(.53f,.39f,.32f);
         if (temp<48) return Color.Lerp(raw,rare,Mathf.InverseLerp(30,48,temp));
         if (temp<58) return Color.Lerp(rare,pink,Mathf.InverseLerp(48,58,temp));
@@ -94,7 +95,14 @@ public class FoodVisual : MonoBehaviour
         {
             float peak=food.DonenessSurface(i);
             float b=food.browning[i];
-            Color surface=Color.Lerp(raw,cooked,Mathf.InverseLerp(meat?45:50,meat?78:95,peak));
+            float adjacent=0f;
+            for(int j=0;j<6;j++)if(j!=i && j!=(i^1))adjacent=Mathf.Max(adjacent,food.browning[j]);
+            // Side faces that have not directly touched the pan still warm
+            // from the hot interior and adjacent seared faces. Show denatured
+            // lean flesh there, but do not grant any extra gameplay crust.
+            float appearancePeak=meat && !food.isCut[i] ?
+                Mathf.Max(peak,core+7f*Mathf.Clamp01(adjacent)):peak;
+            Color surface=Color.Lerp(raw,cooked,Mathf.InverseLerp(meat?40:50,meat?72:95,appearancePeak));
             Color color=food.isCut[i]?inner:surface;
             color=Color.Lerp(color,cooked,Mathf.Clamp01(food.surface[i]));
             float smoothness=Mathf.Lerp(meat?.33f:.20f,meat?.56f:.43f,Mathf.Clamp01(food.moisture[i]));
@@ -104,12 +112,15 @@ public class FoodVisual : MonoBehaviour
                     b<1?Color.Lerp(d.golden,d.browned,(b-.5f)/.5f):
                     Color.Lerp(d.browned,new Color(.055f,.036f,.024f),Mathf.InverseLerp(1,1.65f,b));
             }
-            float fatHeat=Mathf.InverseLerp(30,82,food.isCut[i]?Mathf.Max(core,peak):peak);
-            Color fatColor=Color.Lerp(new Color(.96f,.90f,.76f),new Color(.88f,.64f,.29f),fatHeat);
+            float fatHeat=Mathf.Max(Mathf.InverseLerp(30,82,food.isCut[i]?Mathf.Max(core,peak):appearancePeak),
+                renderFat?(1f-remainingFat)*.90f:0f);
+            Color fatColor=Color.Lerp(new Color(.96f,.90f,.76f),new Color(.75f,.53f,.31f),fatHeat);
             fatColor=Color.Lerp(fatColor,new Color(.57f,.30f,.11f),Mathf.InverseLerp(.25f,.85f,b));
             fatColor=Color.Lerp(fatColor,new Color(.25f,.105f,.035f),Mathf.InverseLerp(.85f,1.65f,b));
             float fatSmoothness=Mathf.Lerp(.38f,.76f,fatHeat)-.23f*Mathf.InverseLerp(.65f,1.65f,b);
+            float film=food.VisualOilFilm(i);
             bool faceChanged=ColorChanged(color,previous[i]) || Mathf.Abs(previousSmoothness[i]-smoothness)>.005f ||
+                Mathf.Abs(previousOilFilm[i]-film)>.015f ||
                 (meat && (ColorChanged(fatColor,previousFat[i]) ||
                 Mathf.Abs(previousFatSmoothness[i]-fatSmoothness)>.005f));
             if(!globalChanged && !faceChanged)continue;
@@ -123,6 +134,7 @@ public class FoodVisual : MonoBehaviour
                 block.SetFloat("_FaceCut",food.isCut[i]?1f:0f);
                 block.SetFloat("_FaceIndex",i);
                 block.SetFloat("_Browning",b);
+                block.SetFloat("_OilSheen",film);
                 block.SetVector("_BandDepthA",bandA);
                 block.SetVector("_BandDepthB",bandB);
                 block.SetVector("_CrustA",crustA);
@@ -142,6 +154,7 @@ public class FoodVisual : MonoBehaviour
             previousSmoothness[i]=smoothness;
             previousFat[i]=fatColor;
             previousFatSmoothness[i]=fatSmoothness;
+            previousOilFilm[i]=film;
         }
         if(globalChanged)
         {
@@ -177,12 +190,15 @@ static class FoodArtMesh
         float x=p.x,y=p.y,z=p.z;
         if(meat)
         {
-            float center=.033f*Mathf.Sin(3.2f*x+.45f)+.017f*Mathf.Sin(8.1f*x+1.4f);
-            float width=.97f-.041f*(.5f+.5f*Mathf.Sin(3.7f*x-.8f));
+            float taper=.10f*Mathf.Clamp01((x+.2f)/1.2f)+.022f*(.5f+.5f*Mathf.Sin(3.7f*x-.8f));
+            float width=.945f-taper;
+            // Keep the fat-cap side near its original +Z location, while the
+            // lean edge tapers toward one end like a cut strip steak.
+            float center=.976f-width+.025f*Mathf.Sin(3.2f*x+.45f)+.014f*Mathf.Sin(8.1f*x+1.4f);
             z=(z-center)/width;
             x=(x+.018f*Mathf.Sin(z*4.2f))/.985f;
-            float height=.985f-.025f*(.5f+.5f*Mathf.Sin(5f*x+3f*z));
-            y=(y-.012f*Mathf.Sin(7f*x-3f*z))/height;
+            float height=.985f-.043f*(.5f+.5f*Mathf.Sin(5f*x+3f*z));
+            y=(y-.018f*Mathf.Sin(7f*x-3f*z))/height;
             float outline=Fourth(x)+Fourth(z)+.1f*Square(x*z);
             float y4=Fourth(y);
             return outline*outline+y4*y4*y4;

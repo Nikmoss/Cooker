@@ -102,8 +102,8 @@ public static class KitchenPropsArt
         if (ingredient.canMelt)
             return Create("ButterFood", Color.white, 0, .30f, "ButterGrain");
         if (ingredient.protein > .1f && ingredient.starch < .05f)
-            return Create("MeatFood", Color.white, 0, .36f, "MeatGrain", "MeatNormal", .75f);
-        return Create("VegetableFood", Color.white, 0, .25f, "PotatoGrain", "PotatoNormal", .60f);
+            return Create("MeatFood", Color.white, 0, .36f, "MeatGrain", "MeatNormal", .48f);
+        return Create("VegetableFood", Color.white, 0, .25f, "PotatoGrain", "PotatoNormal", .38f);
     }
 
     static Material MaterialFor(string name)
@@ -116,8 +116,8 @@ public static class KitchenPropsArt
             case "BrushedSteel": return Create(name, new Color(.72f,.75f,.77f), .82f,.47f,"BrushedMetal","MetalNormal",.24f);
             case "DarkSteel": return Create(name, new Color(.19f,.21f,.22f), .78f,.40f,"BrushedMetal","MetalNormal",.20f);
             case "Walnut": return Create(name, new Color(.42f,.23f,.12f), 0,.26f,"WoodGrain");
-            case "Porcelain": return Create(name, new Color(.20f,.22f,.21f), 0,.45f);
-            case "RimAccent": return Create(name, new Color(.09f,.11f,.11f), .12f,.42f);
+            case "Porcelain": return Create(name, new Color(.125f,.132f,.145f), 0,.43f,"CeramicGrain","CeramicNormal",.17f);
+            case "RimAccent": return Create(name, new Color(.10f,.105f,.115f), .08f,.48f);
             case "SaltCeramic": return Create(name, new Color(.89f,.87f,.79f), 0,.60f);
             case "PepperCeramic": return Create(name, new Color(.21f,.25f,.25f), 0,.54f);
             case "OilGlass": return Create(name, new Color(.35f,.48f,.10f), .12f,.75f);
@@ -162,8 +162,13 @@ public static class KitchenPropsArt
             string prefix = meat ? "Meat" : "Potato";
             m.SetTexture("_CrustMap", Resources.Load<Texture2D>(TexturePath + prefix + "CrustMap"));
             m.SetTexture("_CrustNormal", Resources.Load<Texture2D>(TexturePath + prefix + "CrustNormal"));
-            m.SetFloat("_CrustBumpScale", meat ? .95f : .85f);
-            if (!meat)
+            m.SetFloat("_CrustBumpScale", meat ? .43f : .32f);
+            if (meat)
+            {
+                m.SetTexture("_InteriorMap", Resources.Load<Texture2D>(TexturePath + "MeatInteriorMap"));
+                m.SetTexture("_InteriorNormal", Resources.Load<Texture2D>(TexturePath + "MeatInteriorNormal"));
+            }
+            else
             {
                 m.SetTexture("_SkinMap", Resources.Load<Texture2D>(TexturePath + "PotatoSkinMap"));
                 m.SetTexture("_SkinNormal", Resources.Load<Texture2D>(TexturePath + "PotatoSkinNormal"));

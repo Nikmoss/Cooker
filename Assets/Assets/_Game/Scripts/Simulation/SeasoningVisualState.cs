@@ -22,6 +22,13 @@ public sealed class SeasoningVisualState : MonoBehaviour
         [System.NonSerialized] public Vector3 artPoint, artNormal;
     }
 
+    public struct Grain
+    {
+        public Vector3 position, size;
+        public Quaternion rotation;
+        public Color color;
+    }
+
     // Serialized so a cut clone has the component; InheritCut replaces the
     // list explicitly before Unity destroys the source object.
     [SerializeField] List<Deposit> deposits = new();
@@ -54,9 +61,18 @@ public sealed class SeasoningVisualState : MonoBehaviour
     {
         if (deposits.Count >= LimitPerFood)
         {
-            // Evict the oldest invisible or same-seasoning sample first,
-            // so over-seasoning one kind can't erase all the other kind.
-            int oldest = deposits.FindIndex(d => d.remaining < MinimumSaltRemaining || d.type == deposit.type);
+            // Prefer a dissolved sample. Otherwise a type below its fair
+            // share takes space from the majority; when at/above half, it
+            // replaces its own oldest sample. This avoids pepper starvation
+            // when salt alone reached the per-food cap first.
+            int oldest = deposits.FindIndex(d => d.remaining < MinimumSaltRemaining);
+            if (oldest < 0)
+            {
+                int same = 0;
+                foreach (var existing in deposits) if (existing.type == deposit.type) same++;
+                bool own = SeasoningAppearance.EvictOwnType(same, LimitPerFood);
+                oldest = deposits.FindIndex(d => (d.type == deposit.type) == own);
+            }
             deposits.RemoveAt(oldest >= 0 ? oldest : 0);
         }
         deposits.Add(deposit);
@@ -143,10 +159,11 @@ public sealed class SeasoningVisualState : MonoBehaviour
         }
     }
 
-    // Updates and emits only the requested seasoning type. A shaker renders
-    // one batched ParticleSystem, regardless of food or cut count.
-    public int AppendParticles(FoodState food, SeasoningData type,
-                               ParticleSystem.Particle[] particles, int count, float now, float dt)
+    // Updates and emits only this seasoning type. The shaker assembles one
+    // explicit world-space mesh regardless of food/cut count. Do not pack
+    // settled grains through ParticleSystem mesh vertices/rotation streams.
+    public int AppendGrains(FoodState food, SeasoningData type,
+                            Grain[] grains, int count, float now, float dt)
     {
         bool ready = PrepareMesh();
         bool pepper = IsPepper(type);
@@ -168,7 +185,7 @@ public sealed class SeasoningVisualState : MonoBehaviour
             }
             if (ready && !d.projected) Project(ref d);
             deposits[i] = d;
-            if (!ready || !d.onMesh || count >= particles.Length) continue;
+            if (!ready || !d.onMesh || count >= grains.Length) continue;
 
             Vector3 normal = normalMatrix.MultiplyVector(d.artNormal).normalized;
             float size = d.size * (pepper ? 1f - .17f*d.toasted : Mathf.Sqrt(d.remaining));
@@ -180,14 +197,13 @@ public sealed class SeasoningVisualState : MonoBehaviour
                              new Color(.66f,.55f,.39f), 1f-d.remaining);
             Quaternion orientation = Quaternion.FromToRotation(Vector3.up, normal) *
                                      Quaternion.AngleAxis(d.angle, Vector3.up);
-            particles[count++] = new ParticleSystem.Particle
+            grains[count++] = new Grain
             {
                 position = transform.TransformPoint(d.artPoint) + normal * (size * .075f),
-                startLifetime = 2f, remainingLifetime = 2f,
-                startSize3D = new Vector3(size, size * Mathf.Lerp(.55f, 1.1f, d.variation),
-                                         size * Mathf.Lerp(.60f, 1.16f, 1f-d.variation)),
-                startColor = color,
-                rotation3D = orientation.eulerAngles
+                size = new Vector3(size, size * Mathf.Lerp(.55f, 1.1f, d.variation),
+                                   size * Mathf.Lerp(.60f, 1.16f, 1f-d.variation)),
+                color = color,
+                rotation = orientation
             };
         }
         return count;

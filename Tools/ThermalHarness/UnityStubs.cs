@@ -81,3 +81,6 @@ namespace UnityEngine.InputSystem{
     public class KeyControl{public bool wasPressedThisFrame;public bool isPressed;}
     public class Keyboard{public static Keyboard current=new();readonly Dictionary<Key,KeyControl> keys=new();public KeyControl this[Key k]=>keys.TryGetValue(k,out var v)?v:keys[k]=new();public KeyControl bKey=>this[Key.B];public KeyControl leftShiftKey=>this[Key.LeftShift];public KeyControl rightShiftKey=>this[Key.RightShift];}
 }
+
+// Presentation-only smooth liquid geometry is exercised in actual Unity.
+public static class PanLiquidArt { public static void Apply(UnityEngine.GameObject visual) {} }

@@ -594,6 +594,7 @@ static class Program {
     {
         Init(step);
         Check(steak.GrayBandDepth(0)==0 && steak.GrayBandDepth(1)==0,"raw steak has no gray band");
+        Check(steak.VisualOilFilm(0)==0 && steak.VisualOilFilm(1)==0,"raw steak has no phantom oil coating");
         while(t<70f)Tick(false);
         float depth=steak.GrayBandDepth(1), upper=steak.GrayBandDepth(0);
         Console.WriteLine($"GRAY BAND first sear: {depth*1000:F2}mm | opposite {upper*1000:F2}mm | core {steak.core:F1}");
@@ -620,6 +621,19 @@ static class Program {
         potato.surfaceTemp[0]=170;Time.deltaTime=step;Time.frameCount++;
         potato.TryBeginCooking();foodLate.Invoke(potato,null);
         Check(potato.GrayBandDepth(0)==0,"potato does not use meat denaturation band");
+        Init(step);FoodState.All.Clear();
+        pan=NewPan(oilL,.18f,180);
+        steak=Food(steakD,350,new(.25f,.08f,.15f),0);
+        while(t<5)Tick(false);
+        Check(steak.VisualOilFilm(0)>.95f&&steak.VisualOilFilm(1)>.95f,"actual immersed fat contact leaves a glossy oil film");
+        var coated=Food(steakD,steak.amount*.5f,new(.125f,.08f,.15f),2);
+        coated.InheritDoneness(steak,3);
+        Check(coated.VisualOilFilm(1)>.95f && coated.VisualOilFilm(3)==0f,"cut preserves coating on exterior without oil on fresh face");
+        steak.transform.position=new(2,.1f,0);float wait=t;
+        while(t<wait+20)Tick(false);
+        Check(steak.VisualOilFilm(1)>.65f&&steak.VisualOilFilm(1)<.95f,"oil film fades gradually after removal");
+        steak.UpdateVisualOilFilm(1,false,true,4);
+        Check(steak.VisualOilFilm(1)<.01f,"water contact removes visual oil film");
     }
 
     static void Main(string[] args){

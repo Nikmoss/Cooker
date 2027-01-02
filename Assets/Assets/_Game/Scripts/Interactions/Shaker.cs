@@ -23,13 +23,25 @@ public class Shaker : MonoBehaviour
     const int FlightLimit = 128;
     const float GoldenAngle = 2.39996323f;
 
-    readonly ParticleSystem.Particle[] grainParticles = new ParticleSystem.Particle[GrainLimit];
+    readonly SeasoningVisualState.Grain[] grains = new SeasoningVisualState.Grain[GrainLimit];
+    const int VerticesPerGrain = 72;
+    readonly List<Vector3> batchVertices = new(GrainLimit * VerticesPerGrain);
+    readonly List<Vector3> batchNormals = new(GrainLimit * VerticesPerGrain);
+    readonly List<Color32> batchColors = new(GrainLimit * VerticesPerGrain);
+    readonly List<int> batchTriangles = new(GrainLimit * VerticesPerGrain);
     AudioSource src;
     Collider body;
-    ParticleSystem flight, settled;
+    ParticleSystem flight;
+    GameObject settledObject;
+    MeshRenderer settledRenderer;
+    Mesh settledMesh;
     Material grainMaterial, settledMaterial;
     Texture2D grainTexture;
-    Mesh grainMesh;
+    GrainFace[] faces;
+    struct GrainFace
+    {
+        public Vector3 a, b, c, normal;
+    }
     float timer, pulseAngle;
     uint randomState = 0x9E3779B9u;
     bool wasShaking;
@@ -37,6 +49,7 @@ public class Shaker : MonoBehaviour
     public bool IsShaking { get; private set; }
     public int VisibleGrainCount { get; private set; }
     public int FlyingGrainCount => flight ? flight.particleCount : 0;
+    public Mesh SettledGrainMesh => settledMesh;
 
     void Start()
     {
@@ -121,7 +134,7 @@ public class Shaker : MonoBehaviour
             food.AddSeasoning(seasoning, perRay * compensation, side);
             // Preserve the original gameplay RNG call pattern; only the
             // visual sampling threshold changes, never ray dose/compensation.
-            if (show && Random01() < .72f && settled)
+            if (show && Random01() < .72f && settledRenderer)
                 SeasoningVisualState.Record(food, seasoning, side,
                     food.transform.InverseTransformPoint(hit.point), size,
                     angle * Mathf.Rad2Deg, variation, Time.time + duration);
@@ -155,7 +168,7 @@ public class Shaker : MonoBehaviour
 
     void LateUpdate()
     {
-        if (!settled) return;
+        if (!settledRenderer) return;
         int n = 0;
         // A single batched visual renderer, but the ingredient owns hits.
         // Cut/rotation and the six-side thermal state remain authoritative.
@@ -164,10 +177,10 @@ public class Shaker : MonoBehaviour
             if (!food || !food.gameObject.activeInHierarchy) continue;
             var surface = food.GetComponent<SeasoningVisualState>();
             if (surface != null)
-                n = surface.AppendParticles(food, seasoning, grainParticles, n, Time.time, Time.deltaTime);
+                n = surface.AppendGrains(food, seasoning, grains, n, Time.time, Time.deltaTime);
         }
-        settled.SetParticles(grainParticles, n);
         VisibleGrainCount = n;
+        BuildSettledBatch(n);
     }
 
     void CreateVisuals()
@@ -205,36 +218,35 @@ public class Shaker : MonoBehaviour
         grainMaterial.SetFloat("_Cull", (float)CullMode.Off);
         grainMaterial.SetOverrideTag("RenderType", "Transparent");
         grainMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        flight = NewSystem("Seasoning spray", FlightLimit, grainMaterial, false);
+        flight = NewFlightSystem();
 
-        // A Resources material keeps the URP Lit particle variant included
-        // in standalone players (Shader.Find alone can be stripped).
+        // A Resources material keeps the regular-mesh shader in standalone
+        // players. Settled geometry has explicit world-space vertices: no
+        // particle stream, per-particle 3D rotation or scaled shaker parent.
         Material template = Resources.Load<Material>("CookerArt/SeasoningGrain");
-        Shader lit = template ? template.shader : Shader.Find("Universal Render Pipeline/Particles/Lit");
-        if (!lit || !lit.isSupported) lit = shader;
-        settledMaterial = template && template.shader == lit ? new Material(template) : new Material(lit);
+        Shader lit = template ? template.shader : Shader.Find("Cooker/SeasoningSurface");
+        if (!lit || !lit.isSupported) return;
+        settledMaterial = template ? new Material(template) : new Material(lit);
         settledMaterial.name = pepper ? "Cracked pepper fragments" : "Kosher salt flakes";
-        settledMaterial.renderQueue = (int)RenderQueue.Geometry;
         settledMaterial.SetColor("_BaseColor",Color.white);
-        settledMaterial.SetFloat("_Surface",0f);
-        settledMaterial.SetFloat("_Blend",0f);
-        settledMaterial.SetFloat("_SrcBlend",(float)BlendMode.One);
-        settledMaterial.SetFloat("_DstBlend",(float)BlendMode.Zero);
-        settledMaterial.SetFloat("_SrcBlendAlpha",(float)BlendMode.One);
-        settledMaterial.SetFloat("_DstBlendAlpha",(float)BlendMode.Zero);
-        settledMaterial.SetFloat("_ZWrite",1f);
-        settledMaterial.SetFloat("_Cull",(float)CullMode.Off);
         settledMaterial.SetFloat("_Smoothness", pepper ? .19f : .52f);
-        settledMaterial.SetFloat("_Metallic",0f);
-        settledMaterial.SetOverrideTag("RenderType","Opaque");
-        settledMaterial.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        grainMesh = BuildGrainMesh(pepper);
-        settled = NewSystem("Seasoning on food", GrainLimit, settledMaterial, true);
+        faces = BuildGrainFaces(pepper);
+
+        settledObject = new GameObject("Seasoning on food (" + seasoning.name + ")");
+        settledMesh = new Mesh { name = seasoning.name + " world grains",
+            indexFormat = IndexFormat.UInt32 };
+        settledMesh.MarkDynamic();
+        settledObject.AddComponent<MeshFilter>().sharedMesh = settledMesh;
+        settledRenderer = settledObject.AddComponent<MeshRenderer>();
+        settledRenderer.sharedMaterial = settledMaterial;
+        settledRenderer.shadowCastingMode = ShadowCastingMode.Off;
+        settledRenderer.receiveShadows = true;
+        settledRenderer.enabled = false;
     }
 
-    ParticleSystem NewSystem(string objectName, int maxParticles, Material material, bool mesh)
+    ParticleSystem NewFlightSystem()
     {
-        GameObject go = new GameObject(objectName);
+        GameObject go = new GameObject("Seasoning spray");
         go.transform.SetParent(transform, false);
         ParticleSystem ps = go.AddComponent<ParticleSystem>();
         ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -242,37 +254,73 @@ public class Shaker : MonoBehaviour
         main.playOnAwake = false;
         main.loop = true;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        // A grabbable shaker is scaled to its tabletop proxy; particle sizes
-        // are authored in meters, independent of that hierarchy scale.
         main.scalingMode = ParticleSystemScalingMode.Shape;
-        main.maxParticles = maxParticles;
+        main.maxParticles = FlightLimit;
         main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
         main.gravityModifier = 0;
-        main.startSize3D = mesh;
-        main.startRotation3D = mesh;
         var emission = ps.emission;
         emission.enabled = false;
         var shape = ps.shape;
         shape.enabled = false;
         var renderer = ps.GetComponent<ParticleSystemRenderer>();
-        renderer.sharedMaterial = material;
-        renderer.renderMode = mesh ? ParticleSystemRenderMode.Mesh : ParticleSystemRenderMode.Billboard;
-        if (mesh)
-        {
-            renderer.mesh = grainMesh;
-            renderer.alignment = ParticleSystemRenderSpace.World;
-            renderer.SetActiveVertexStreams(new List<ParticleSystemVertexStream> {
-                ParticleSystemVertexStream.Position, ParticleSystemVertexStream.Normal,
-                ParticleSystemVertexStream.Color, ParticleSystemVertexStream.UV
-            });
-        }
+        renderer.sharedMaterial = grainMaterial;
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
         ps.Play();
         return ps;
     }
 
+    void BuildSettledBatch(int count)
+    {
+        settledRenderer.enabled = count > 0;
+        if (count == 0)
+        {
+            if (settledMesh.vertexCount > 0) settledMesh.Clear();
+            return;
+        }
+        batchVertices.Clear();
+        batchNormals.Clear();
+        batchColors.Clear();
+        batchTriangles.Clear();
+        Vector3 min = grains[0].position, max = min;
+        for (int i = 0; i < count; i++)
+        {
+            var g = grains[i];
+            var inv = new Vector3(1f / Mathf.Max(.000001f,g.size.x),
+                                  1f / Mathf.Max(.000001f,g.size.y),
+                                  1f / Mathf.Max(.000001f,g.size.z));
+            Color32 color = g.color;
+            float radius = Mathf.Max(g.size.x, Mathf.Max(g.size.y,g.size.z));
+            min = Vector3.Min(min,g.position-Vector3.one*radius);
+            max = Vector3.Max(max,g.position+Vector3.one*radius);
+            foreach (var f in faces)
+            {
+                int index = batchVertices.Count;
+                batchVertices.Add(g.position + g.rotation * Vector3.Scale(f.a,g.size));
+                batchVertices.Add(g.position + g.rotation * Vector3.Scale(f.b,g.size));
+                batchVertices.Add(g.position + g.rotation * Vector3.Scale(f.c,g.size));
+                // Transform the template's unit normal by inverse scale;
+                // do not normalize the cross product of millimetre edges,
+                // which is below Unity's normalizing epsilon.
+                Vector3 normal = (g.rotation * Vector3.Scale(f.normal,inv)).normalized;
+                for (int j=0; j<3; j++)
+                {
+                    batchNormals.Add(normal);
+                    batchColors.Add(color);
+                    batchTriangles.Add(index+j);
+                }
+            }
+        }
+        settledMesh.Clear();
+        settledMesh.SetVertices(batchVertices);
+        settledMesh.SetNormals(batchNormals);
+        settledMesh.SetColors(batchColors);
+        settledMesh.SetTriangles(batchTriangles,0,false);
+        settledMesh.bounds = new Bounds((min+max)*.5f,max-min);
+    }
+
     // Low-poly chipped salt and cracked pepper, generated locally. Duplicate
     // triangle vertices intentionally preserve faceted normals under light.
-    static Mesh BuildGrainMesh(bool pepper)
+    static GrainFace[] BuildGrainFaces(bool pepper)
     {
         const int sides = 6;
         var bottom = new Vector3[sides];
@@ -287,15 +335,11 @@ public class Shaker : MonoBehaviour
             top[i] = new Vector3(x*(pepper?.59f:.82f)+.04f,
                                  heights[i]*(pepper?1.50f:.85f),z*(pepper?.65f:.79f)-.025f);
         }
-        var vertices = new List<Vector3>(sides*12);
-        var tris = new List<int>(sides*12);
-        var uv = new List<Vector2>(sides*12);
+        var result = new List<GrainFace>(sides*4);
         void Triangle(Vector3 a, Vector3 b, Vector3 c)
         {
-            int k = vertices.Count;
-            vertices.Add(a); vertices.Add(b); vertices.Add(c);
-            tris.Add(k); tris.Add(k+1); tris.Add(k+2);
-            uv.Add(Vector2.zero); uv.Add(Vector2.right); uv.Add(Vector2.up);
+            result.Add(new GrainFace { a = a, b = b, c = c,
+                normal = Vector3.Cross(b-a,c-a).normalized });
         }
         Vector3 peak = new Vector3(.045f,pepper?.39f:.255f,-.018f);
         Vector3 basePoint = new Vector3(0,-.17f,0);
@@ -307,10 +351,7 @@ public class Shaker : MonoBehaviour
             Triangle(bottom[i],top[j],bottom[j]);
             Triangle(bottom[i],bottom[j],basePoint);
         }
-        Mesh mesh = new Mesh { name = pepper ? "Cracked pepper chip" : "Irregular salt crystal" };
-        mesh.SetVertices(vertices); mesh.SetTriangles(tris,0);
-        mesh.SetUVs(0,uv); mesh.RecalculateNormals(); mesh.RecalculateBounds();
-        return mesh;
+        return result.ToArray();
     }
 
     void OnDisable()
@@ -320,6 +361,8 @@ public class Shaker : MonoBehaviour
         timer = 0f;
         if (src) src.Stop();
         if (flight) flight.Clear();
+        if (settledRenderer) settledRenderer.enabled = false;
+        VisibleGrainCount = 0;
     }
 
     void OnDestroy()
@@ -327,6 +370,7 @@ public class Shaker : MonoBehaviour
         if (grainMaterial) Destroy(grainMaterial);
         if (grainTexture) Destroy(grainTexture);
         if (settledMaterial) Destroy(settledMaterial);
-        if (grainMesh) Destroy(grainMesh);
+        if (settledObject) Destroy(settledObject);
+        if (settledMesh) Destroy(settledMesh);
     }
 }

@@ -23,6 +23,12 @@ public static class SeasoningAppearance
         return 1f - (1f - toasted) * Mathf.Exp(-rate * Mathf.Max(0f, dt));
     }
 
+    // The sample cap is shared by the food, not independently per type.
+    // On a two-seasoning food, reserve at least half the capacity for each
+    // kind when demanded, so a saturated salt list cannot starve pepper.
+    public static bool EvictOwnType(int incomingTypeCount, int capacity) =>
+        incomingTypeCount >= (capacity + 1) / 2;
+
     // Proxy-local coordinates are stable across movement/shrinkage. The
     // child interval is half-open (except for the far endpoint) so a crystal
     // exactly on the cut plane cannot be duplicated. A fresh cut face has

@@ -41,6 +41,7 @@ public class FoodState : MonoBehaviour
     // Visual-only heat penetration (squared meters). A longer/hotter exposure
     // creates a deeper gray band; cooling does not undo denatured meat.
     [SerializeField, HideInInspector] float[] grayBandDepthSquared = new float[6];
+    [SerializeField, HideInInspector] float[] oilFilm = new float[6];
     const float AmbientTemperature = 20f;
     // The six surface temperatures approximate an outer thermal shell.
     // Its stored heat can continue to warm the larger interior after removal.
@@ -57,6 +58,17 @@ public class FoodState : MonoBehaviour
         grayBandDepthSquared == null || grayBandDepthSquared.Length != 6 ? 0f :
         Mathf.Pow(Mathf.Max(0f, grayBandDepthSquared[side]), .5f);
 
+    public float VisualOilFilm(int side) => oilFilm == null || oilFilm.Length != 6 ? 0f : oilFilm[side];
+
+    // Presentation only: an actual oil/butter contact or baste leaves a
+    // slowly fading glossy film. It is not water, dose, heat, or ingredient mass.
+    public void UpdateVisualOilFilm(int side,bool fatContact,bool wetContact,float dt)
+    {
+        if (dt<=0f || oilFilm==null || oilFilm.Length!=6) return;
+        if (fatContact) oilFilm[side]=Mathf.Lerp(oilFilm[side],1f,1f-Mathf.Exp(-2.2f*dt));
+        else oilFilm[side]*=Mathf.Exp(-(wetContact?2.5f:.007f)*dt);
+    }
+
     void AdvanceGrayBand(float dt)
     {
         if (dt <= 0f || data == null || data.protein <= .1f || data.starch >= .05f || data.canMelt)
@@ -67,7 +79,7 @@ public class FoodState : MonoBehaviour
         {
             float exposure = Mathf.InverseLerp(62f,155f,surfaceTemp[i]);
             grayBandDepthSquared[i] = Mathf.Min(.0016f,
-                grayBandDepthSquared[i] + 2.2e-7f * exposure * dt);
+                grayBandDepthSquared[i] + 3.2e-7f * exposure * dt);
         }
     }
 
@@ -101,7 +113,10 @@ public class FoodState : MonoBehaviour
     {
         // Exactly one thermal step per frame: the pan owns contact heating.
         if (lastCookingFrame != Time.frameCount)
+        {
             AdvanceRest(Time.deltaTime);
+            for (int i=0;i<6;i++) UpdateVisualOilFilm(i,false,false,Time.deltaTime);
+        }
         RecordDoneness();
         AdvanceGrayBand(Time.deltaTime);
     }
@@ -161,8 +176,12 @@ public class FoodState : MonoBehaviour
     public void InheritDoneness(FoodState source, int cutSide)
     {
         maxCoreReached = source.DonenessCore;
+        oilFilm=new float[6];
         for (int i = 0; i < 6; i++)
+        {
             maxSurfaceReached[i] = i == cutSide ? source.DonenessCore : source.DonenessSurface(i);
+            oilFilm[i]=i==cutSide?0f:source.VisualOilFilm(i);
+        }
     }
 
     void InitializeFat()
@@ -224,6 +243,8 @@ public class FoodState : MonoBehaviour
             maxSurfaceReached = new float[6];
         if (grayBandDepthSquared == null || grayBandDepthSquared.Length != 6)
             grayBandDepthSquared = new float[6];
+        if (oilFilm == null || oilFilm.Length != 6)
+            oilFilm = new float[6];
         for (int i = 0; i < 6; i++)
         {
             moisture[i] = 0.3f;

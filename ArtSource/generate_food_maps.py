@@ -6,6 +6,7 @@ use the same height fields so crust/pores correlate with the color variation.
 from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.spatial import cKDTree
 from PIL import Image
 import re, uuid
 
@@ -101,4 +102,20 @@ fryh=.39*gold+.25*bubbles+.18*crisps-.25*hollows-.13*pits
 fryshade=np.clip(.46+.36*gold+.14*crisps-.16*pits-.12*hollows,0,1)
 write('PotatoCrustMap',np.stack((fryshade,gold,normalize(.52*hollows+.25*crisps+.23*pits)),axis=-1),linear=True)
 normal('PotatoCrustNormal',fryh,3.1)
-print('Generated 10 original food-detail textures:',OUT)
+# Cut muscle cross section: smaller tissue bundles and connective boundaries,
+# distinct from the elongated exterior striations. Tiny, low-contrast detail
+# prevents the pink meat from looking like a wooden board.
+pts=rng.uniform(0,N,(145,2))
+d,_=cKDTree(pts,boxsize=N).query(np.stack((yy.ravel(),xx.ravel()),axis=1),k=2)
+edges=np.exp(-((d[:,1]-d[:,0]).reshape(N,N)/1.7)**2)
+bundles=warp(field(5,2.7),6); crossgrain=field(1.3,1.0); micro=field(.56)
+cutshade=np.clip(.78+.12*bundles+.07*crossgrain+.025*micro-.055*edges,0,1)
+write('MeatInteriorMap',np.stack((cutshade,cutshade*.965,cutshade*.955),axis=-1))
+normal('MeatInteriorNormal',.44*bundles+.28*crossgrain+.085*micro-.10*edges,1.25)
+
+# Matte dark stoneware, faint grain without obvious repeating grooves.
+ceramic=field(.9); cloudy=field(9)
+ceramicshade=.86+.06*cloudy+.055*ceramic
+write('CeramicGrain',ceramicshade)
+normal('CeramicNormal',.25*cloudy+.75*ceramic,.75)
+print('Generated original food and ceramic detail textures:',OUT)

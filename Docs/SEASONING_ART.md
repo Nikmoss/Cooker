@@ -25,8 +25,11 @@ representation of sampled ray hits.
   collider coordinates; the visual hit is ray-projected on the corresponding
   submesh of the actual organic art mesh.
 - Deposited angular salt flakes and chunky pepper chips are procedurally
-  generated low-poly geometry, rendered in one mesh-particle system per
-  shaker using an opaque URP Lit material. Warm white to ivory salt and
+  generated low-poly geometry, rendered in one explicit world-space dynamic
+  mesh per shaker using a dedicated opaque URP vertex color shader. Airborne
+  grains still use billboard particles. Settled mesh-particle rendering was
+  rejected after a real GPU run exposed stretched triangle artifacts; it no
+  longer depends on particle scaling or packed rotation/vertex streams. Warm white to ivory salt and
   brown/black pepper color and irregular size/orientation vary by sample.
 - Heat and moisture progressively shrink and dull salt; dissolved samples
   are removed. Pepper darkens under actual heat exposure. Cooling does not
@@ -38,7 +41,8 @@ representation of sampled ray hits.
   visual colliders, and no new scoring dependencies or per-grain objects.
 - Limits: 512 stored samples per food, 960 visible settled grains and 128
   flight particles per shaker. Excess old samples are evicted before newer
-  samples. Fine details are intentionally stylized for the overhead camera.
+  samples. With a full cap, a seasoning below half makes room by evicting
+  the other type, preventing starvation after a heavily seasoned first pass. Fine details are intentionally stylized for the overhead camera.
   These visual dissolution timings represent compressed gameplay, not
   a thermochemical diffusion model.
 
@@ -50,8 +54,8 @@ Independent .NET test harness (not Unity rendering):
 dotnet run --project Tools/SeasoningVisualHarness/SeasoningVisualHarness.csproj
 ```
 
-20/20 checks for raw/pan/finished salt, wet vs dry, persistent pepper toast,
+24 focused checks for raw/pan/finished salt, wet vs dry, persistent pepper toast,
 stable 30/60/120 FPS aging, one-child cut-plane ownership, repeated cuts,
-unseasoned cut face and invalid-axis safety. Unity GPU confirmation is required
+unseasoned cut face, invalid-axis safety and fair two-seasoning cap eviction. Unity GPU confirmation is required
 for the lit geometry, visibility, projection on the upgraded mesh and actual
 keyboard spray, movement and cutting.

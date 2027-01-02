@@ -74,3 +74,17 @@ streak = gaussian_filter(rng.normal(0, 1, (n, n)), (13, .52), mode="wrap")
 brushed = np.clip(226 + strips[None, :] * 2.8 + wide[None, :] * 4 + streak * 8, 205, 244)
 Image.fromarray(np.rint(brushed).astype(np.uint8), mode="L").convert("RGB").save(
     OUT / "BrushedSteel.png", optimize=True)
+
+# Oiled maple, warmer than stone but less saturated than yellow pine. Flowing
+# long grain and narrower fibres remain visible on both boards under different
+# lighting. Original procedural grain with a truly periodic cross-board seam.
+flow = .024 * noise(5, 3) + .008 * noise(13, 5) + .002 * noise(35, 7)
+grain_phase = 26 * (x + flow) + .25 * noise(9, 3)
+growth_rings = (.5 + .5 * np.sin(2 * np.pi * grain_phase)) ** 9
+broad_fibres = noise(32, 4)
+fine_fibres = noise(140, 11)
+grain = (noise(8, 3) * 7.5 + broad_fibres * 7 + fine_fibres * 3.2 -
+         growth_rings * (.6 + .4 * (.5 + .5 * noise(18, 8))) * 13)
+wood = np.array([202., 172., 138.], np.float32) + grain[..., None]
+wood_img = Image.fromarray(np.rint(np.clip(wood, 0, 255)).astype(np.uint8))
+wood_img.resize((512, 512), Image.Resampling.LANCZOS).save(OUT / "OiledMaple.png", optimize=True)

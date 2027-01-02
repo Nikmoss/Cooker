@@ -86,16 +86,16 @@ public sealed class KitchenReflectionArt : MonoBehaviour
     static Color Radiance(Vector3 d, float roughness)
     {
         // Approximate surrounding dark cabinets, wall and ceiling separately.
-        Color floor = new Color(.066f, .059f, .052f);
-        Color wall = new Color(.17f, .162f, .15f);
-        Color ceiling = new Color(.37f, .338f, .29f);
+        Color floor = new Color(.14f, .135f, .13f);
+        Color wall = new Color(.29f, .285f, .28f);
+        Color ceiling = new Color(.46f, .445f, .42f);
         Color c = d.y < 0
             ? Color.Lerp(wall, floor, -d.y)
             : Color.Lerp(wall, ceiling, d.y);
         float key = Softbox(d, new Vector3(-.44f, .80f, .40f).normalized, .44f, .20f, roughness);
         float fill = Softbox(d, new Vector3(.43f, .78f, -.46f).normalized, .32f, .23f, roughness);
-        c += new Color(2.6f, 2.00f, 1.33f) * key;
-        c += new Color(.64f, .76f, .93f) * fill;
+        c += new Color(1.85f, 1.6f, 1.23f) * key;
+        c += new Color(.78f, .80f, .84f) * fill;
         c.a = 1f;
         return c;
     }

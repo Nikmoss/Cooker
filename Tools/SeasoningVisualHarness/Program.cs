@@ -66,6 +66,32 @@ static class Program
             Math.Abs(repeated.z-.1f)<1e-6f,"subsequent perpendicular cut remaps inherited position");
         Check(!SeasoningAppearance.TryRemapCut(p,0,-1,-.5f,.5f,2,out _),"invalid cut axis safely rejected");
 
+        // A cap initially filled entirely by salt must make room for a
+        // subsequent pepper pass; a full pepper list cannot starve salt either.
+        Check(!SeasoningAppearance.EvictOwnType(1,512),
+            "one pepper sample in a full salt list does not evict itself");
+        Check(SeasoningAppearance.EvictOwnType(256,512),
+            "a type at half capacity evicts its oldest own sample");
+        int saltCount=512, pepperCount=0;
+        for(int i=0;i<350;i++)
+        {
+            if(!SeasoningAppearance.EvictOwnType(pepperCount,512))
+            {
+                pepperCount++;saltCount--;
+            }
+        }
+        Check(pepperCount==256 && saltCount==256,
+            "a substantial pepper pass after saturated salt earns half the cap");
+        for(int i=0;i<350;i++)
+        {
+            if(!SeasoningAppearance.EvictOwnType(saltCount,512))
+            {
+                saltCount++;pepperCount--;
+            }
+        }
+        Check(pepperCount==256 && saltCount==256,
+            "later salt cannot erase the pepper appearance");
+
         Console.WriteLine($"Seasoning visual appearance: {checks}/{checks} checks passed");
     }
 }

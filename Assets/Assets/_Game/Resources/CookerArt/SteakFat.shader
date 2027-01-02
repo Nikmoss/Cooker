@@ -8,7 +8,10 @@ Shader "Cooker/SteakFatLit"
         _BumpScale("Normal strength", Float) = .7
         _CrustMap("Crust detail (shade/contact/char)", 2D) = "gray" {}
         _CrustNormal("Crust normal", 2D) = "bump" {}
-        _CrustBumpScale("Crust normal strength", Float) = .8
+        _CrustBumpScale("Crust normal strength", Float) = .43
+        _InteriorMap("Cut muscle detail", 2D) = "white" {}
+        _InteriorNormal("Cut muscle normal", 2D) = "bump" {}
+        _OilSheen("Retained oil/butter film", Range(0,1)) = 0
         _SkinMap("Potato skin", 2D) = "white" {}
         _SkinNormal("Potato skin normal", 2D) = "bump" {}
         _SkinColor("Skin color", Color) = (.78,.57,.34,1)
@@ -62,6 +65,8 @@ Shader "Cooker/SteakFatLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SurfaceInput.hlsl"
             TEXTURE2D(_CrustMap); SAMPLER(sampler_CrustMap);
             TEXTURE2D(_CrustNormal); SAMPLER(sampler_CrustNormal);
+            TEXTURE2D(_InteriorMap); SAMPLER(sampler_InteriorMap);
+            TEXTURE2D(_InteriorNormal); SAMPLER(sampler_InteriorNormal);
             TEXTURE2D(_SkinMap); SAMPLER(sampler_SkinMap);
             TEXTURE2D(_SkinNormal); SAMPLER(sampler_SkinNormal);
             CBUFFER_START(UnityPerMaterial)
@@ -69,7 +74,7 @@ Shader "Cooker/SteakFatLit"
                 half4 _BaseColor, _FatColor, _SkinColor;
                 half _BumpScale, _Metallic, _Smoothness, _FatSmoothness, _FatRemaining, _FatEnabled;
                 float4 _FatMaskMin, _FatMaskSize;
-                half _FoodKind, _FaceCut, _FaceIndex, _Browning, _CrustBumpScale;
+                half _FoodKind, _FaceCut, _FaceIndex, _Browning, _CrustBumpScale, _OilSheen;
                 float4 _BandDepthA, _BandDepthB, _CrustA, _CrustB, _Dimensions;
             CBUFFER_END
 
@@ -143,18 +148,53 @@ Shader "Cooker/SteakFatLit"
                 float cap = smoothstep(-aa,aa,capDist) * smoothstep(.005,.045,rem);
                 // A few restrained, branching pale veins in the lean. These are
                 // volume-defined, so cutting cannot generate fresh marbling.
-                float3 warp = float3(Noise3(q*7.0),Noise3(q*7.0+21.7),Noise3(q*7.0+43.1));
-                float veins = abs(Noise3(q*float3(10.0,7.0,8.0) + warp*1.9)-.5);
-                float vd = .036 * rem - veins;
-                float branch = smoothstep(.30,.70,Noise3(q*5.7+14.2));
-                float marble = smoothstep(-max(fwidth(vd),.008),max(fwidth(vd),.008),vd)*branch*.40*rem;
+                float3 warp = float3(Noise3(q*9.0),Noise3(q*9.0+21.7),Noise3(q*9.0+43.1));
+                float veins = abs(Noise3(q*float3(15.0,10.0,13.0) + warp*2.7)-.5);
+                float vd = .022 * rem - veins;
+                float branch = smoothstep(.39,.73,Noise3(q*8.7+14.2));
+                float marble = smoothstep(-max(fwidth(vd),.005),max(fwidth(vd),.005),vd)*branch*.30*rem;
+                // Finer broken marbling sits between the larger veins; the
+                // color is restrained so the tissue never looks painted white.
+                float tiny=abs(Noise3(q*float3(28,18,24)+warp*3.1)-.5);
+                marble=max(marble,(1.0-smoothstep(.002,.017,tiny))*branch*.10*rem);
                 return saturate(max(cap,marble) * _FatEnabled);
             }
             // World-meter distances avoid the same gray band occupying
             // an entire thin fry/steak slice merely because it was scaled.
+            // Approximate metric distances to the actual tapered steak
+            // silhouette. Existing original faces get the curved distance;
+            // subsequent knife planes still use their true flat piece distance.
+            void MeatContourDistances(float3 q,inout float3 low,inout float3 high)
+            {
+                float3 p=q*2.0-1.0;
+                float taper=.10*saturate((p.x+.2)/1.2)+.022*(.5+.5*sin(3.7*p.x-.8));
+                float width=.945-taper;
+                float center=.976-width+.025*sin(3.2*p.x+.45)+.014*sin(8.1*p.x+1.4);
+                float z=(p.z-center)/width;
+                float x=(p.x+.018*sin(z*4.2))/.985;
+                float height=.985-.043*(.5+.5*sin(5.0*x+3.0*z));
+                float cy=.018*sin(7.0*x-3.0*z);
+                float y=(p.y-cy)/height;
+                float x2=x*x,z2=z*z,y2=y*y;
+                float outline=x2*x2+z2*z2+.1*x2*z2;
+                float ycap=pow(max(0.0,1.0-outline*outline),1.0/12.0);
+                float y4=y2*y2;
+                float h=sqrt(saturate(1.0-y4*y4*y4));
+                float xcap=sqrt(max(0.0,(-.1*z2+sqrt(max(0.0,.01*z2*z2+4.0*(h-z2*z2))))*.5));
+                float zcap=sqrt(max(0.0,(-.1*x2+sqrt(max(0.0,.01*x2*x2+4.0*(h-x2*x2))))*.5));
+                float cx=-.018*sin(z*4.2);
+                float3 minBound=float3(cx-.985*xcap,cy-height*ycap,center-width*zcap);
+                float3 maxBound=float3(cx+.985*xcap,cy+height*ycap,center+width*zcap);
+                float3 halfSize=abs(_Dimensions.xyz)/max(.0001,_FatMaskSize.xyz)*.5;
+                float3 originalLow=max(0.0,(p-minBound)*halfSize);
+                float3 originalHigh=max(0.0,(maxBound-p)*halfSize);
+                low=lerp(low,originalLow,step(_FatMaskMin.xyz,.0002));
+                high=lerp(high,originalHigh,step(.9998,_FatMaskMin.xyz+_FatMaskSize.xyz));
+            }
+
             float Band(float d,float depth,float ripple)
             {
-                float aa = max(fwidth(d),.00025);
+                float aa = max(fwidth(d),.00036+depth*.10);
                 float edge = depth * (1.0+ripple);
                 return step(.00012,depth)*(1.0-smoothstep(max(0.0,edge-aa),edge+aa,d));
             }
@@ -163,7 +203,7 @@ Shader "Cooker/SteakFatLit"
                 float aa=max(fwidth(d),.0003);
                 float onNeighbor=step(.49,abs(_FaceIndex-face));
                 // A dark 1–2 mm surface shell, with gray band underneath.
-                float thin=1.0-smoothstep(.00065-aa,.0019+aa,d);
+                float thin=1.0-smoothstep(.0008-aa,.00235+aa,d);
                 return b*thin*onNeighbor;
             }
             half4 Frag(Varyings i) : SV_Target
@@ -178,13 +218,14 @@ Shader "Cooker/SteakFatLit"
                 float3 lo = max(0.0,low-.00065);
                 float3 hi = max(0.0,high-.00065);
                 half potato = step(.5,_FoodKind);
+                if (potato<.5) MeatContourDistances(original,lo,hi);
                 half fat = 0;
                 if (potato < .5 && _FatEnabled > .5) fat=FatMask(original);
 
                 half3 grain = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb;
                 half3 crustData = SAMPLE_TEXTURE2D(_CrustMap,sampler_CrustMap,i.uv).rgb;
                 half skin=potato*saturate(i.exterior);
-                half3 color = _BaseColor.rgb * lerp(half3(.68,.68,.68),half3(1.27,1.27,1.27),grain);
+                half3 color = _BaseColor.rgb * lerp(half3(.77,.77,.77),half3(1.24,1.24,1.24),grain);
                 half3 normalTS=UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap,sampler_BumpMap,i.uv),
                     _BumpScale*lerp(1.0,.38,fat));
                 if (potato>.5)
@@ -196,13 +237,20 @@ Shader "Cooker/SteakFatLit"
                 }
                 else
                 {
-                    // Time and temperature earned the six penetration depths.
-                    // Subtle 3D noise follows the original muscle volume.
-                    float ripple=(Noise3(original*float3(23,28,21))-.5)*.27;
+                    // A fresh cross section has its own tissue map; it is
+                    // softer, with more isotropic fibers than the raw exterior.
+                    half cut=saturate(_FaceCut*(1.0-i.exterior));
+                    half3 interior=SAMPLE_TEXTURE2D(_InteriorMap,sampler_InteriorMap,i.uv).rgb;
+                    half3 interiorN=UnpackNormalScale(SAMPLE_TEXTURE2D(_InteriorNormal,sampler_InteriorNormal,i.uv),.38);
+                    color=lerp(color,_BaseColor.rgb*lerp(half3(.89,.89,.89),half3(1.14,1.14,1.14),interior),cut);
+                    normalTS=normalize(lerp(normalTS,interiorN,cut));
+                    // Uneven, curved gray band follows the cooked contour.
+                    // Exposure depths are still measured in meters.
+                    float ripple=(Noise3(original*float3(19,22,17))-.5)*.54;
                     float band=max(max(Band(hi.y,_BandDepthA.x,ripple),Band(lo.y,_BandDepthA.y,ripple)),
                                max(Band(lo.x,_BandDepthA.z,ripple),Band(hi.x,_BandDepthA.w,ripple)));
                     band=max(band,max(Band(hi.z,_BandDepthB.x,ripple),Band(lo.z,_BandDepthB.y,ripple)));
-                    half3 gray=half3(.30,.205,.152)*lerp(.79,1.10,grain.r);
+                    half3 gray=half3(.265,.178,.133)*lerp(.82,1.13,grain.r);
                     color=lerp(color,gray,band*.94);
                 }
 
@@ -224,23 +272,24 @@ Shader "Cooker/SteakFatLit"
                 // independent normal/roughness/detail masks. Avoid the old
                 // flat orange/brown color swap as the steak enters the pan.
                 half coverage=smoothstep(.035,.50,b+(crustData.g-.5)*.27)*smoothstep(0,.12,b);
-                half roast=smoothstep(.28,1.10,b+(crustData.g-.5)*.18);
-                half charring=smoothstep(.85,1.7,b+(crustData.b-.5)*.64);
-                half3 beefCrust=lerp(half3(.39,.17,.052),half3(.115,.037,.011),roast);
-                beefCrust*=lerp(.50,1.42,crustData.r);
-                beefCrust=lerp(beefCrust,half3(.019,.011,.007),charring*lerp(.40,.98,crustData.b));
-                half3 fryCrust=lerp(half3(.91,.57,.16),half3(.48,.205,.034),roast);
+                half roast=smoothstep(.17,1.06,b+(crustData.g-.5)*.83);
+                half charring=smoothstep(.71,1.58,b+(crustData.b-.5)*.80);
+                half3 beefCrust=lerp(half3(.36,.148,.038),half3(.075,.023,.006),roast);
+                beefCrust*=lerp(.48,1.40,crustData.r);
+                half hotPatch=smoothstep(.54,.82,crustData.b)*smoothstep(.25,.78,b);
+                beefCrust=lerp(beefCrust,half3(.021,.012,.007),max(charring*lerp(.40,.98,crustData.b),hotPatch*.56));
+                half3 fryCrust=lerp(half3(.93,.57,.12),half3(.43,.17,.025),roast);
                 fryCrust*=lerp(.66,1.22,crustData.r);
                 fryCrust=lerp(fryCrust,half3(.08,.034,.012),charring*.88);
                 fryCrust=lerp(fryCrust,fryCrust*half3(.75,.68,.56),skin*.55);
                 half3 cookedCrust=lerp(beefCrust,fryCrust,potato);
                 color=lerp(color,cookedCrust,coverage);
-                half3 crustN=UnpackNormalScale(SAMPLE_TEXTURE2D(_CrustNormal,sampler_CrustNormal,i.uv),_CrustBumpScale);
+                half3 crustN=UnpackNormalScale(SAMPLE_TEXTURE2D(_CrustNormal,sampler_CrustNormal,i.uv),_CrustBumpScale*lerp(1.0,.78,_OilSheen));
                 normalTS=normalize(lerp(normalTS,crustN,coverage));
 
                 // Rendered fat maintains its own color, wet sheen and mask.
                 // Marbling becomes subdued under the strongly seared crust.
-                half fatBlend=fat*lerp(1.0,.40,coverage);
+                half fatBlend=fat*lerp(1.0,.32,coverage);
                 color=lerp(color,_FatColor.rgb*lerp(half3(.82,.82,.82),half3(1.1,1.1,1.1),grain),fatBlend);
                 half3 bitangent = i.tangentWS.w * cross(i.normalWS,i.tangentWS.xyz);
                 InputData input = (InputData)0;
@@ -255,11 +304,11 @@ Shader "Cooker/SteakFatLit"
                 input.fogCoord = i.fog;
                 input.vertexLighting = i.vertexLighting;
                 SurfaceData surface = (SurfaceData)0;
-                surface.albedo = color;
+                surface.albedo = color*lerp(1.0,.95,_OilSheen*coverage);
                 surface.normalTS = normalTS;
                 surface.metallic = 0;
                 half baseSmooth=lerp(_Smoothness,.19,skin);
-                half crustSmooth=lerp(.37,.23,potato)+(.5-crustData.b)*.20;
+                half crustSmooth=lerp(.43,.28,potato)+(.5-crustData.b)*.24+_OilSheen*lerp(.19,.10,potato);
                 surface.smoothness = lerp(lerp(baseSmooth,crustSmooth,coverage),_FatSmoothness,fatBlend);
                 surface.occlusion = lerp(1.0,lerp(.78,1.0,crustData.r),coverage);
                 surface.alpha = 1;
