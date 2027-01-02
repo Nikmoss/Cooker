@@ -14,6 +14,8 @@ public sealed class MixBowl : MonoBehaviour
     GrabController grab;
     MixBowlVisual art;
     AudioSource whisk;
+    MixJarStreamVisual stream;
+    MixIngredient streamIngredient;
     readonly HashSet<FoodState> batterContacts=new();
     readonly HashSet<FoodState> newBatterContacts=new();
     bool spaceHeld=true,pHeld=true;
@@ -25,7 +27,7 @@ public sealed class MixBowl : MonoBehaviour
     public bool Upright=>Vector3.Dot(transform.up,Vector3.up)>.9f;
     public bool IsHeld=>body&&!body.enabled;
     void OnEnable()=>All.Add(this);
-    void OnDisable(){All.Remove(this);batterContacts.Clear();newBatterContacts.Clear();if(whisk){whisk.Stop();whisk.volume=0f;}}
+    void OnDisable(){All.Remove(this);batterContacts.Clear();newBatterContacts.Clear();if(whisk){whisk.Stop();whisk.volume=0f;}if(stream)stream.Hide();}
     void Awake(){body=GetComponent<Collider>();art=gameObject.AddComponent<MixBowlVisual>();}
     void Start(){grab=FindAnyObjectByType<GrabController>();whisk=KitchenSfx.CreateLoop(transform,KitchenSound.Whisk);}
     public bool CanReceiveAt(Vector3 point)
@@ -85,8 +87,15 @@ public sealed class MixBowl : MonoBehaviour
     }
     bool TryButter(FoodState food)
     {
-        if(!food||!food.data||!food.data.canMelt||!food.data.meltedLiquid||
-          food.data.meltedLiquid.liquidName!="Butter"||!ClearVerticalPath(food.transform.position))return false;
+        if(!food||!food.data||!ClearVerticalPath(food.transform.position))return false;
+        if(food.TryGetComponent(out MixPortionAppearance mixture)&&mixture.Batch!=null)
+        {
+            if(mixture.Batch.Mass>Batch.Room+.0001f){Tell("Bowl full; cut a smaller portion");return false;}
+            if(!grab.TryConsumeHeldSingle(food.GetComponent<Grabbable>()))return false;
+            Batch.Receive(mixture.Batch,mixture.Batch.Mass);
+            food.gameObject.SetActive(false);Destroy(food.gameObject);Tell("Mixture returned to bowl");return true;
+        }
+        if(!food.data.canMelt||!food.data.meltedLiquid||food.data.meltedLiquid.liquidName!="Butter")return false;
         if(food.amount<=.001f||food.amount>Batch.Room+.0001f){Tell("Cut a smaller butter piece first");return false;}
         if(!grab.TryConsumeHeldSingle(food.GetComponent<Grabbable>()))return false;
         Batch.Add(MixIngredient.Butter,food.amount,food.temperature);
@@ -148,7 +157,8 @@ public sealed class MixBowl : MonoBehaviour
         float heat=Heat(out bool heating);
         Batch.Advance(Time.deltaTime,agitation,heat,heating);
         KitchenSfx.DriveLoop(whisk,agitation>.01f&&agitation<1.5f&&Batch.Mass>.01f,.22f,3.8f,1.8f);
-        if(ownHeld&&edge&&Batch.Result==MixResult.BeatenEgg)PourEgg();
+        if(ownHeld&&space)PourContents(edge);
+        else if(stream)stream.Hide();
         if(ownHeld&&portion)Dispense();
         CheckBatterDips();
         art.Refresh(Batch,agitation);
@@ -194,52 +204,63 @@ public sealed class MixBowl : MonoBehaviour
         KitchenSfx.PlayAt(KitchenSound.WetDip,food.transform.position,.26f);
     }
 
-    void PourEgg()
+    void PourContents(bool edge)
     {
-        var wash=BreadingTray.Nearest(transform.position,BreadingStage.Wash);
-        if(wash)
+        var target=VesselTransfer.Find(transform.position,this);
+        if(Batch.Mass<=.001f||target==null)
         {
-            float filled=wash.FillFromMixBowl(this);
-            Tell(filled>0f?$"{filled:0}g beaten egg added to wash tray":"Wash tray full or blocked");
+            if(stream)stream.Hide();
+            if(edge)Tell("Aim above an open vessel");
             return;
         }
-        if(!EggSupply.TryFindBeatenPan(transform.position,Batch.Mass,out Pan pan,out Vector3 center,out Vector3 size))
-        {Tell("Aim over an open shallow skillet");return;}
-        var model=EggCookingModel.NewBeaten(Batch[MixIngredient.White],Batch[MixIngredient.Yolk],Batch.ShellWaste,Batch.Temperature);
-        if(!EggSupply.Create(center,size,model))return;
-        Batch.Take(Batch.Mass);
-        KitchenSfx.PlayAt(KitchenSound.WetDip,center,.24f);
-        Tell("Beaten egg poured into skillet");
+        if(edge&&Batch.Result==MixResult.BeatenEgg)
+        {
+            if(target.Owner is BreadingTray wash&&wash.Stage==BreadingStage.Wash&&wash.CanUseNativeInventory)
+            {
+                float filled=wash.FillFromMixBowl(this);
+                Tell(filled>0f?$"{filled:0}g beaten egg added to wash tray":"Wash tray full or blocked");
+                return;
+            }
+            if(target.Owner is Pan&&EggSupply.TryFindBeatenPan(transform.position,Batch.Mass,out Pan pan,out Vector3 center,out Vector3 size))
+            {
+                var model=EggCookingModel.NewBeaten(Batch[MixIngredient.White],Batch[MixIngredient.Yolk],Batch.ShellWaste,Batch.Temperature);
+                if(EggSupply.Create(center,size,model))
+                {
+                    Batch.Take(Batch.Mass);
+                    KitchenSfx.PlayAt(KitchenSound.WetDip,center,.24f);
+                    Tell("Beaten egg poured into skillet");
+                    return;
+                }
+            }
+        }
+        MixIngredient flowing=Batch.Dominant;
+        float nominal=75f*Time.deltaTime;
+        float accepted=VesselTransfer.Pour(Batch,target,nominal,transform.position);
+        if(accepted<=0)
+        {
+            if(stream)stream.Hide();
+            if(edge)Tell("Destination full or blocked");
+            return;
+        }
+        if(!stream||streamIngredient!=flowing)
+        {
+            if(stream){Destroy(stream);stream=null;}
+            stream=gameObject.AddComponent<MixJarStreamVisual>();streamIngredient=flowing;stream.Configure(flowing);
+        }
+        Vector3 impact=new Vector3(transform.position.x,target.ContentsY(transform.position),transform.position.z);
+        stream.Show(transform.position,impact,accepted,nominal);
+        Tell($"Transferring into {target.Name}");
     }
     void Dispense()
     {
-        if(Batch.Result==MixResult.BeatenEgg){Tell("SPACE over clear skillet to pour beaten egg");return;}
-        if(Batch.Result==MixResult.Batter){Tell("Place bowl on counter, then drop ingredient into batter");return;}
-        if(!Batch.Finished){Tell("Finish the mixture before portioning");return;}
+        if(Batch.Mass<=.001f){Tell("Bowl empty");return;}
         MixResult result=Batch.Result;
         var food=TryDispenseAt(transform.position);
         if(!food){Tell("Aim over a clear board or plate");return;}
         Tell($"{food.amount:0}g {result} portioned");
     }
     public FoodState TryDispenseAt(Vector3 desired)
-    {
-        if(!Batch.Finished||Batch.Result==MixResult.BeatenEgg||Batch.Result==MixResult.Batter)return null;
-        MixResult result=Batch.Result;
-        float nominal=result==MixResult.Dough?70:40;
-        float mass=Batch.Mass<nominal+10?Batch.Mass:nominal;
-        Vector3 size=MixingSupply.PortionSize(result,mass);
-        if(!MixingSupply.TrySupportedCenter(desired,size,true,out Vector3 center))return null;
-        var part=Batch.Take(mass);
-        return part==null?null:MixingSupply.SpawnPortion(center,size,result,part);
-    }
-    bool AimingAtBatter()
-    {
-        if(Batch.Result!=MixResult.Batter||!grab||!grab.Holding||!body.enabled)return false;
-        foreach(var food in FoodState.All)
-            if(food&&grab.HoldsSingle(food.GetComponent<Grabbable>())&&BreadingCoating.CanCoat(food)&&CanReceiveAt(food.transform.position))
-                return true;
-        return false;
-    }
+        =>VesselTransfer.Portion(Batch,desired,Batch.Result==MixResult.Dough?70:40);
     void OnGUI()
     {
         if(!Focused()&&!AimingAtBatter()&&Time.time>=batterNoticeUntil)return;
@@ -253,8 +274,8 @@ public sealed class MixBowl : MonoBehaviour
             if(Batch[c]>.01f)contents+=$"{c} {Batch[c]:0}g  ";
         GUI.Label(new Rect(18,Screen.height-125,508,25),contents);
         GUI.Label(new Rect(18,Screen.height-101,508,26),Time.time<noticeUntil?notice:
-            Batch.Result==MixResult.BeatenEgg?"SPACE over skillet / egg wash tray":Batch.Result==MixResult.Batter?"Place bowl • drop food into batter • F flip":Batch.Finished?"Hold bowl over clear support • P portion; M whisk":
+            Batch.Result==MixResult.BeatenEgg?"SPACE into any open vessel • P portion":Batch.Result==MixResult.Batter?"Drop food into batter • F flip • SPACE pour":Batch.Finished?"SPACE pour • P portion • M whisk":
             Batch[MixIngredient.Flour]>.01f?"Dough: 60g water / 100g flour • Batter: 120g / 100g • M":
-            "SPACE add ingredients • X crack / SHIFT white / CTRL yolk • M whisk");
+            "SPACE pour • P portion • X crack / SHIFT white / CTRL yolk • M whisk");
     }
 }

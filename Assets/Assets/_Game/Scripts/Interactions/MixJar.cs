@@ -1,18 +1,22 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(Grabbable),typeof(Collider))]
 public sealed class MixJar : MonoBehaviour
 {
-    public MixIngredient Ingredient { get; private set; }
-    public float Remaining { get; private set; }
-    public float Temperature { get; private set; }=20f;
-    public float ShellWaste { get; set; }
+    public static readonly List<MixJar> All=new();
+    public MixBatch Batch{get;private set;}=new MixBatch(60f);
+    MixIngredient originalIngredient;
+    public MixIngredient Ingredient=>Batch.Mass>.001f?Batch.Dominant:originalIngredient;
+    public float Remaining=>Batch.Mass;
+    public float Temperature=>Batch.Temperature;
+    public float ShellWaste {get=>Batch.ShellWaste;set=>Batch.AccountShell(Mathf.Max(0,value-Batch.ShellWaste));}
     Collider body;GrabController grab;
     Transform fill,cap,pivot;
     MixJarStreamVisual flow;
-    MixBowl receiverBowl;
-    BreadingTray receiverTray;
+    VesselReceiver receiver;
+    MixIngredient flowIngredient;
     float accepted,nominal;
     Vector3 acceptedPoint;
     public float LastAccepted=>accepted;
@@ -23,10 +27,18 @@ public sealed class MixJar : MonoBehaviour
     float original;
     public bool Held=>body&&!body.enabled&&grab&&grab.HoldsSingle(GetComponent<Grabbable>());
     void Awake(){body=GetComponent<Collider>();}
+    void OnEnable()=>All.Add(this);
+    public bool CanReceiveAt(Vector3 point)
+    {
+        if(!body||!body.enabled||Vector3.Dot(transform.up,Vector3.up)<.9f)return false;
+        Vector3 d=point-transform.position;
+        return d.x*d.x+d.z*d.z<.032f*.032f&&d.y>=.04f&&d.y<1.10f;
+    }
     void Start()=>grab=FindAnyObjectByType<GrabController>();
     public void Configure(MixIngredient ingredient,float grams,float temperature)
     {
-        Ingredient=ingredient;Remaining=original=Mathf.Max(0,grams);Temperature=temperature;
+        originalIngredient=ingredient;original=Mathf.Max(60f,grams);
+        Batch=new MixBatch(original);Batch.Add(ingredient,grams,temperature);
         GetComponent<Renderer>().enabled=false;
         pivot=new GameObject("Jar pouring artwork").transform; pivot.SetParent(transform,false);
         bool egg=ingredient==MixIngredient.White||ingredient==MixIngredient.Yolk;
@@ -48,33 +60,16 @@ public sealed class MixJar : MonoBehaviour
     {
         // This latch is set only by the genuine held-input transfer below;
         // public test/transfer methods never create decorative liquid.
-        accepted=nominal=0;receiverBowl=null;receiverTray=null;
+        accepted=nominal=0;receiver=null;
         if(Held&&grab.InputActive&&Keyboard.current!=null&&Keyboard.current.spaceKey.isPressed&&Remaining>.001f)
         {
-            var target=MixBowl.FindTarget(transform.position);
-            if(target&&target.ClearVerticalPath(transform.position))
+            var target=VesselTransfer.Find(transform.position,this);
+            if(target!=null)
             {
                 float rate=Ingredient==MixIngredient.Acid?8f:Ingredient==MixIngredient.White||Ingredient==MixIngredient.Yolk?30f:35f;
                 nominal=rate*Time.deltaTime;
-                accepted=PourInto(target,nominal);
-                if(accepted>0){receiverBowl=target;acceptedPoint=transform.position;}
-            }
-            else if(Ingredient==MixIngredient.Flour)
-            {
-                var tray=BreadingTray.Nearest(transform.position,BreadingStage.Flour);
-                if(tray)
-                {
-                    Vector3 landing=transform.position;
-                    landing.y=tray.GetComponent<Collider>().bounds.max.y;
-                    Physics.SyncTransforms();
-                    if(!Physics.Linecast(transform.position,landing,out RaycastHit hit,Physics.DefaultRaycastLayers,
-                        QueryTriggerInteraction.Ignore)||hit.collider==tray.GetComponent<Collider>())
-                    {
-                        nominal=35f*Time.deltaTime;
-                        accepted=PourInto(tray,nominal);
-                        if(accepted>0){receiverTray=tray;acceptedPoint=transform.position;}
-                    }
-                }
+                accepted=VesselTransfer.Pour(Batch,target,nominal,transform.position);
+                if(accepted>0){receiver=target;acceptedPoint=transform.position;}
             }
         }
         if(fill)
@@ -83,13 +78,14 @@ public sealed class MixJar : MonoBehaviour
             fill.gameObject.SetActive(Remaining>.001f);
             fill.localScale=new Vector3(.83f,.33f*ratio,.83f);
             fill.localPosition=new Vector3(0,-.31f+.33f*ratio,0);
+            if(fillMaterial&&Remaining>.001f)EggVisual.Paint(fillMaterial,VesselTransfer.ColorOf(Batch),.44f);
         }
     }
     void LateUpdate()
     {
         // Input order can move the held proxy later in the same frame.
         // Never redraw a validated transfer at a different unvalidated XZ.
-        bool pouring=Held&&accepted>0f&&(receiverBowl||receiverTray)&&
+        bool pouring=Held&&accepted>0f&&receiver!=null&&receiver.Owner&&
             (transform.position-acceptedPoint).sqrMagnitude<.015f*.015f;
         if(!pouring){ResetArt();return;}
         // Flip only visual art, never the box proxy or position used for
@@ -103,12 +99,13 @@ public sealed class MixJar : MonoBehaviour
         // artificial hover point above the rim.
         origin.x=transform.position.x;origin.z=transform.position.z;
         Vector3 impact=new Vector3(acceptedPoint.x,0,acceptedPoint.z);
-        impact.y=receiverBowl?receiverBowl.ContentsSurfaceY(impact):
-            receiverTray.GetComponent<Collider>().bounds.max.y+
-            (.025f+.23f*Mathf.Clamp01(receiverTray.Grams/Mathf.Max(.001f,receiverTray.Capacity)))*
-            receiverTray.transform.lossyScale.y;
+        impact.y=receiver.ContentsY(impact);
         LastImpact=impact;
-        if(!flow){flow=gameObject.AddComponent<MixJarStreamVisual>();flow.Configure(Ingredient);}
+        if(!flow||flowIngredient!=Ingredient)
+        {
+            if(flow){flow.Hide();Destroy(flow);}
+            flow=gameObject.AddComponent<MixJarStreamVisual>();flowIngredient=Ingredient;flow.Configure(Ingredient);
+        }
         flow.Show(origin,impact,accepted,nominal);
     }
     void ResetArt()
@@ -117,30 +114,20 @@ public sealed class MixJar : MonoBehaviour
         if(cap)cap.gameObject.SetActive(true);
         if(flow)flow.Hide();
     }
-    void OnDisable(){accepted=0;ResetArt();}
+    void OnDisable(){All.Remove(this);accepted=0;ResetArt();}
     void OnDestroy(){if(mouthMaterial)Destroy(mouthMaterial);}
     public float PourInto(MixBowl target,float requested)
-    {
-        if(!target||Remaining<=.001f)return 0;
-        float accepted=target.Add(Ingredient,Mathf.Min(Remaining,requested),Temperature);
-        if(accepted<=0)return 0;
-        float waste=ShellWaste*accepted/Remaining;
-        ShellWaste-=waste;target.Batch.AccountShell(waste);
-        Remaining=Mathf.Max(0,Remaining-accepted);return accepted;
-    }
+        =>target?VesselTransfer.Pour(Batch,new VesselReceiver(target),requested,transform.position):0;
     public float PourInto(BreadingTray tray,float requested)
-    {
-        if(!tray||Ingredient!=MixIngredient.Flour||requested<=0f||Remaining<=.001f)return 0f;
-        float accepted=tray.AddFlour(Mathf.Min(Remaining,requested),transform.position);
-        Remaining=Mathf.Max(0f,Remaining-accepted);
-        return accepted;
-    }
+        =>tray?VesselTransfer.Pour(Batch,new VesselReceiver(tray),requested,transform.position):0;
+    public float PourInto(Pan pan,float requested)
+        =>pan?VesselTransfer.Pour(Batch,new VesselReceiver(pan),requested,transform.position):0;
     void OnGUI()
     {
         bool focused=grab&&grab.InputActive&&!grab.Holding&&Camera.main&&
             Physics.Raycast(Camera.main.ScreenPointToRay(grab.Pointer),out RaycastHit hit,5f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&hit.collider==body;
         if(!Held&&!focused)return;
-        GUI.Label(new Rect(Screen.width-340,10,330,26),$"{name}: {Remaining:0.0}g | SPACE over {(Ingredient==MixIngredient.Flour?"bowl / flour tray":"mixing bowl")}");
+        GUI.Label(new Rect(Screen.width-340,10,330,26),$"{VesselTransfer.Describe(Batch)}: {Remaining:0.0}g | SPACE over vessel");
     }
 }

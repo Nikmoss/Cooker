@@ -298,6 +298,7 @@ public class Cutter : MonoBehaviour
         foreach (var d in copy.seasonings) d.sides[cutSide] = 0;
         SeasoningVisualState.InheritCut(src, copy, a, from, to, cutSide);
         BreadingCoating.InheritCut(src, copy, a, from, to, cutSide);
+        MixPortionAppearance.InheritCut(src,copy,to-from);
 
         copy.InheritFatSlice(src, a, from, to);
         copy.meltInitialized = false;

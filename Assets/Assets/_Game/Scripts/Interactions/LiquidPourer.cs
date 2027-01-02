@@ -6,8 +6,12 @@ using UnityEngine.Rendering;
 [RequireComponent(typeof(Grabbable), typeof(Collider))]
 public class LiquidPourer : MonoBehaviour
 {
+    public static readonly List<LiquidPourer> All=new();
     public LiquidData contents;
     [Min(0f)] public float remainingGrams = 500f;
+    MixBatch batch;
+    float lastSyncedGrams;
+    public MixBatch Batch{get{EnsureBatch();return batch;}}
     [Min(1f)] public float gramsPerSecond = 80f;
 
     Collider bottleCollider;
@@ -17,8 +21,7 @@ public class LiquidPourer : MonoBehaviour
     MeshRenderer streamRenderer;
     Mesh streamMesh;
     Material streamMaterial;
-    Pan target;
-    MixBowl bowlTarget;
+    VesselReceiver receiver;
     float lastAccepted;
     string blockedReason;
     const int ArcSteps = 12;
@@ -37,6 +40,7 @@ public class LiquidPourer : MonoBehaviour
     public float LastAccepted => lastAccepted;
     public Mesh StreamMesh => streamMesh;
 
+    void OnEnable()=>All.Add(this);
     void Awake()
     {
         bottleCollider = GetComponent<Collider>();
@@ -56,9 +60,44 @@ public class LiquidPourer : MonoBehaviour
     {
         contents = data;
         remainingGrams = grams;
+        batch=null;EnsureBatch();
         if (data != null && data.material != null)
             GetComponent<Renderer>().sharedMaterial = data.material;
         SetStreamMaterial();
+    }
+
+    MixIngredient NativeIngredient=>contents&&contents.liquidName=="Water"?MixIngredient.Water:
+        contents&&contents.liquidName=="Butter"?MixIngredient.Butter:MixIngredient.Oil;
+    void EnsureBatch()
+    {
+        if(batch!=null)
+        {
+            // Keep the original public authored/fixture amount compatible,
+            // without replacing a genuinely mixed batch on runtime transfer.
+            if(Mathf.Abs(remainingGrams-lastSyncedGrams)<.001f||
+                (batch.Mass>.001f&&!batch.Only(NativeIngredient)))return;
+        }
+        batch=new MixBatch(Mathf.Max(500f,remainingGrams));
+        if(contents)batch.Add(NativeIngredient,remainingGrams);
+        lastSyncedGrams=remainingGrams;
+    }
+    void SyncRemaining(){remainingGrams=lastSyncedGrams=batch.Mass;}
+    public bool CanReceiveAt(Vector3 point)
+    {
+        if(!bottleCollider||!bottleCollider.enabled||Vector3.Dot(transform.up,Vector3.up)<.9f)return false;
+        Vector3 d=point-transform.position;
+        // Bottle neck has a real narrow opening instead of accepting through the body.
+        return d.x*d.x+d.z*d.z<.028f*.028f&&point.y>=bottleCollider.bounds.max.y&&d.y<1.10f;
+    }
+    public float ReceiveBatch(MixBatch offered,float requested)
+    {
+        float accepted=Batch.Receive(offered,requested);
+        SyncRemaining();return accepted;
+    }
+    public MixBatch PreviewBatch(float requested)=>Batch.Preview(requested);
+    public MixBatch ExtractBatch(float requested)
+    {
+        var part=Batch.Take(requested);SyncRemaining();return part;
     }
 
     void SetStreamMaterial()
@@ -145,18 +184,14 @@ public class LiquidPourer : MonoBehaviour
         PrepareArt();
         if (!IsHeld)
         {
-            target = null; bowlTarget=null;
+            receiver=null;
             if (tilt) tilt.localRotation = Quaternion.identity;
             HideStream();
             return;
         }
-        bowlTarget = contents && (contents.liquidName=="Water"||contents.liquidName=="Oil") ?
-            MixBowl.FindTarget(transform.position):null;
-        target = FindTarget();
-        if(bowlTarget&&(!target||bowlTarget.SurfaceY>=target.LocalLiquidSurfaceY(transform.position)))target=null;
-        else bowlTarget=null;
-        bool wantsPour = (target != null||bowlTarget!=null) && remainingGrams > .001f && contents != null &&
-            Keyboard.current != null && Keyboard.current.spaceKey.isPressed;
+        receiver=VesselTransfer.Find(transform.position,this,false);
+        bool wantsPour=receiver!=null&&Batch.Mass>.001f&&
+            Keyboard.current!=null&&Keyboard.current.spaceKey.isPressed;
         if (!tilt)
         {
             HideStream();
@@ -168,7 +203,7 @@ public class LiquidPourer : MonoBehaviour
         Quaternion goal = Quaternion.identity;
         if (wantsPour)
         {
-            Vector3 toward = (bowlTarget?bowlTarget.transform.position:target.transform.position) - transform.position;
+            Vector3 toward = receiver.Center-transform.position;
             toward.y = 0;
             float offset=toward.magnitude;
             if (toward.sqrMagnitude < .0001f)
@@ -180,8 +215,8 @@ public class LiquidPourer : MonoBehaviour
             // Narrow bowl: when already centred, point the neck downward
             // instead of throwing the stream past the far rim. Broad pans
             // preserve their existing nearly-horizontal tilt.
-            float sideways=bowlTarget?Mathf.Lerp(.12f,.91f,Mathf.Clamp01(offset/.10f)):.97f;
-            float downward=bowlTarget?Mathf.Sqrt(1f-sideways*sideways):.26f;
+            float sideways=receiver.IsPan?.97f:Mathf.Lerp(.12f,.91f,Mathf.Clamp01(offset/.10f));
+            float downward=receiver.IsPan?.26f:Mathf.Sqrt(1f-sideways*sideways);
             Vector3 aim = (toward.normalized * sideways + Vector3.down * downward).normalized;
             goal = Quaternion.FromToRotation(Vector3.up, compensation.InverseTransformDirection(aim));
         }
@@ -196,17 +231,18 @@ public class LiquidPourer : MonoBehaviour
         Vector3 origin = MouthPosition;
         Vector3 velocity = tilt.up * PourTrajectory.LaunchSpeed;
         Physics.SyncTransforms();
-        if (!TryResolveImpact(target,bowlTarget,origin,velocity,out Vector3 impact,out float duration))
+        if (!TryResolveImpact(receiver,origin,velocity,out Vector3 impact,out float duration))
         {
-            blockedReason = bowlTarget?"Aim at the open bowl":"Aim at an open spot in pan";
+            blockedReason="Aim at the open vessel";
             HideStream();
             return;
         }
         // The narrow stream into a mixing bowl is deliberately metered;
         // the existing pan flow remains unchanged.
-        float rate=bowlTarget&&contents.liquidName=="Oil"?Mathf.Min(gramsPerSecond,24f):gramsPerSecond;
-        float requested = Mathf.Min(remainingGrams, rate * Time.deltaTime);
-        lastAccepted = bowlTarget?Transfer(bowlTarget,requested):Transfer(target, requested, impact);
+        float rate=!receiver.IsPan&&Batch.Only(MixIngredient.Oil)?Mathf.Min(gramsPerSecond,24f):gramsPerSecond;
+        float requested=Mathf.Min(Batch.Mass,rate*Time.deltaTime);
+        lastAccepted=VesselTransfer.Pour(Batch,receiver,requested,impact);
+        SyncRemaining();
         if (lastAccepted <= 0f)
         {
             HideStream();
@@ -215,104 +251,58 @@ public class LiquidPourer : MonoBehaviour
         LastImpact = impact;
         // Same endpoint is used by the mesh and the authoritative accepted
         // mass. A full/blocked/unsupported pan cannot create a ghost stream.
+        if(streamMaterial&&!Batch.Only(NativeIngredient)&&Batch.Mass>.001f&&streamMaterial.HasProperty("_BaseColor"))
+            streamMaterial.SetColor("_BaseColor",VesselTransfer.ColorOf(Batch));
         if (streamMaterial) BuildStream(origin, velocity, duration, impact,
                                          Mathf.Sqrt(Mathf.Clamp01(lastAccepted/Mathf.Max(.000001f,gramsPerSecond*Time.deltaTime))));
         else HideStream();
     }
 
-    // Source branch uses nominal surface height. Spatial-liquid integration
-    // can replace this function with pan.LocalLiquidSurfaceY(point).
-    static float SurfaceYAt(Pan pan, MixBowl bowl, Vector3 point) => bowl?bowl.SurfaceY:pan.LocalLiquidSurfaceY(point);
-
-    bool TryResolveImpact(Pan pan, MixBowl bowl, Vector3 origin, Vector3 velocity, out Vector3 impact, out float duration)
+    bool TryResolveImpact(VesselReceiver target,Vector3 origin,Vector3 velocity,out Vector3 impact,out float duration)
     {
-        impact = origin; duration = 0f;
-        // Re-evaluate the height at the predicted XZ landing; this supports
-        // a future nonuniform liquid surface rather than a ghost centre plane.
-        float y = SurfaceYAt(pan,bowl,origin);
-        for (int i=0;i<3;i++)
+        impact=origin;duration=0f;
+        float y=target.SurfaceY(origin);
+        for(int i=0;i<3;i++)
         {
-            if (!PourTrajectory.TryLand(origin,velocity,y,out impact,out duration)) return false;
-            y = SurfaceYAt(pan,bowl,impact);
+            if(!PourTrajectory.TryLand(origin,velocity,y,out impact,out duration))return false;
+            y=target.SurfaceY(impact);
         }
-        if (!(bowl?bowl.CanReceiveAt(impact):pan.CanReceivePour(impact))) return false;
-
-        // A ray born inside a collider can miss the entry point; explicitly
-        // block at the mouth, then trace the descending arc in small segments.
-        int obstacles = Physics.OverlapSphereNonAlloc(origin,.002f,mouthObstacles,
+        // The trajectory lands at the receiver's rim/surface, while the
+        // acceptance aperture checks a point slightly above it.
+        Vector3 probe=impact;probe.y+=.045f;
+        if(!target.CanReceiveAt(probe))return false;
+        int obstacles=Physics.OverlapSphereNonAlloc(origin,.002f,mouthObstacles,
             Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-        for (int i=0;i<obstacles;i++)
-            if (mouthObstacles[i] && mouthObstacles[i] != bottleCollider) return false;
-        Vector3 previous = origin;
-        for (int i=1;i<=ArcSteps;i++)
+        for(int i=0;i<obstacles;i++)if(mouthObstacles[i]&&mouthObstacles[i]!=bottleCollider)return false;
+        Vector3 previous=origin;
+        for(int i=1;i<=ArcSteps;i++)
         {
-            float t = duration*i/ArcSteps;
-            Vector3 next = i==ArcSteps ? impact : PourTrajectory.Position(origin,velocity,t);
-            if (Physics.Linecast(previous,next,out RaycastHit hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+            float t=duration*i/ArcSteps;
+            Vector3 next=i==ArcSteps?impact:PourTrajectory.Position(origin,velocity,t);
+            if(Physics.Linecast(previous,next,out RaycastHit hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
             {
-                // A food already in this vessel can catch the stream and
-                // drip into the pan. Non-pan obstacles (other utensils,
-                // tabletop, another pan, etc.) cannot receive ghost liquid.
-                bool panSurface = pan&&hit.collider&&hit.collider.GetComponentInParent<Pan>()==pan;
-                bool foodInPan = pan&&hit.collider&&hit.collider.TryGetComponent(out FoodState food)&&pan.Contains(food);
-                bool bowlSurface=bowl&&hit.collider&&hit.collider.GetComponentInParent<MixBowl>()==bowl;
-                if (!panSurface && !foodInPan && !bowlSurface) return false;
-                Vector3 horizontal = hit.point;
-                horizontal.y = SurfaceYAt(pan,bowl,hit.point);
-                if (!(bowl?bowl.CanReceiveAt(horizontal):pan.CanReceivePour(horizontal))) return false;
-                float segment = Vector3.Distance(previous,next);
-                float fraction = segment > .000001f ? Mathf.Clamp01(hit.distance/segment) : 0f;
-                duration = duration * (i-1+fraction) / ArcSteps;
-                impact = hit.point;
-                return duration > .001f;
+                if(!target.AllowsHit(hit.collider))return false;
+                Vector3 horizontal=hit.point;horizontal.y=target.SurfaceY(hit.point)+.045f;
+                if(!target.CanReceiveAt(horizontal))return false;
+                float segment=Vector3.Distance(previous,next);
+                float fraction=segment>.000001f?Mathf.Clamp01(hit.distance/segment):0f;
+                duration=duration*(i-1+fraction)/ArcSteps;impact=hit.point;return duration>.001f;
             }
-            previous = next;
+            previous=next;
         }
         return true;
     }
 
-    float Transfer(Pan pan, float requestedGrams, Vector3 impact)
+    // Public fixtures and integration use the same accepted-mass contract.
+    public float PourInto(MixBowl bowl,float requestedGrams)
     {
-        if (!pan || !contents || requestedGrams <= 0f) return 0f;
-        float requested = Mathf.Min(remainingGrams,requestedGrams);
-        if (requested <= 0f) return 0f;
-        float accepted = pan.AddLiquid(contents,requested,20f,impact);
-        remainingGrams = Mathf.Max(0f,remainingGrams-accepted);
-        return accepted;
+        float accepted=bowl?VesselTransfer.Pour(Batch,new VesselReceiver(bowl),requestedGrams,transform.position):0;
+        SyncRemaining();return accepted;
     }
-
-    float Transfer(MixBowl bowl,float requestedGrams)
+    public float PourInto(Pan pan,float requestedGrams)
     {
-        if(!bowl||!contents||requestedGrams<=0)return 0;
-        if(contents.liquidName!="Water"&&contents.liquidName!="Oil")return 0;
-        float accepted=bowl.Add(contents.liquidName=="Water"?MixIngredient.Water:MixIngredient.Oil,
-            Mathf.Min(remainingGrams,requestedGrams),20f);
-        remainingGrams=Mathf.Max(0,remainingGrams-accepted);
-        return accepted;
-    }
-    public float PourInto(MixBowl bowl,float requestedGrams)=>Transfer(bowl,requestedGrams);
-
-    // Legacy direct simulation/test entry point; player input uses the
-    // trajectory-validated Transfer path above, never this unconstrained helper.
-    public float PourInto(Pan pan, float requestedGrams)
-    {
-        return Transfer(pan,requestedGrams,transform.position);
-    }
-
-    Pan FindTarget()
-    {
-        Pan best = null;
-        float highest = float.NegativeInfinity;
-        foreach (Pan pan in Pan.All)
-        {
-            if (pan == null || !pan.CanReceivePour(transform.position)) continue;
-            if (pan.LiquidSurfaceY > highest)
-            {
-                best = pan;
-                highest = pan.LiquidSurfaceY;
-            }
-        }
-        return best;
+        float accepted=pan?VesselTransfer.Pour(Batch,new VesselReceiver(pan),requestedGrams,transform.position):0;
+        SyncRemaining();return accepted;
     }
 
     void BuildStream(Vector3 origin,Vector3 velocity,float duration,Vector3 impact,float strength)
@@ -400,6 +390,7 @@ public class LiquidPourer : MonoBehaviour
 
     void OnDisable()
     {
+        All.Remove(this);
         if (tilt) tilt.localRotation = Quaternion.identity;
         HideStream();
     }
@@ -413,15 +404,10 @@ public class LiquidPourer : MonoBehaviour
 
     void OnGUI()
     {
-        if (!IsHeld || contents == null) return;
-        string action = bowlTarget ?
-            (remainingGrams<=.001f?"Empty":bowlTarget.Batch.Room<=.001f?"Bowl full":
-                blockedReason??(lastAccepted>0?"Pouring into mixing bowl":"Hold SPACE over mixing bowl")) :
-            target == null ? "Move above pan or bowl" :
-            remainingGrams <= .001f ? "Empty" :
-            target.level >= target.maxLiquidLevel - .00001f ? "Pan full" :
-            blockedReason ?? (lastAccepted > 0f ? $"Pouring into {target.name}" : $"Hold SPACE over {target.name}");
-        GUI.Label(new Rect(Screen.width - 320,10,310,26),
-            $"{contents.liquidName}: {remainingGrams:0}g | {action}");
+        if(!IsHeld)return;
+        string action=receiver==null?"Move above any open vessel":
+            Batch.Mass<=.001f?"Empty":blockedReason??(lastAccepted>0f?$"Pouring into {receiver.Name}":$"Hold SPACE over {receiver.Name}");
+        GUI.Label(new Rect(Screen.width-340,10,330,26),
+            $"{VesselTransfer.Describe(Batch)}: {Batch.Mass:0}g | {action}");
     }
 }

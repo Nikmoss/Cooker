@@ -33,7 +33,8 @@ public sealed class MixBowlVisual:MonoBehaviour
             actual+=MixingSupply.IngredientColor(ingredient)*(batch[ingredient]/batch.Mass);
         actual.a=1;
         Color color=Color.Lerp(actual,MixingSupply.ResultColor(result),result==MixResult.Split||result==MixResult.Curdled?1f:progress);
-        float fullness=Mathf.Clamp01(batch.Mass/MixBatch.Capacity);
+        color=Color.Lerp(color,VesselTransfer.ColorOf(batch),Mathf.Clamp01(batch.CookProgress+batch.CookBrowning));
+        float fullness=Mathf.Clamp01(batch.Mass/batch.MaxCapacity);
         float airy=result==MixResult.Meringue?batch.Aeration:0;
         bool dough=result==MixResult.Dough;
         float level=Mathf.Lerp(-.16f,.15f,fullness)+airy*.15f;

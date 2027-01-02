@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 
 // A fixed physical prep tray, not a held ingredient. All rim/fill art has
@@ -12,10 +13,14 @@ public sealed class BreadingTray : MonoBehaviour
     public static readonly List<BreadingTray> All=new();
     public BreadingStage Stage { get; private set; }
     BreadingInventory inventory;
-    public float Grams=>inventory==null?0f:inventory.Grams;
+    MixBatch mixed;
+    public bool CanUseNativeInventory=>mixed==null;
+    public float Grams=>mixed!=null?mixed.Mass:inventory==null?0f:inventory.Grams;
     public float Capacity=>inventory==null?0f:inventory.Capacity;
-    public float FreeCapacity=>inventory==null?0f:inventory.FreeCapacity;
-    public BreadingPortion Contents=>inventory==null?default:inventory.Contents;
+    public float FreeCapacity=>Mathf.Max(0f,Capacity-Grams);
+    public BreadingPortion Contents=>mixed!=null?
+        new BreadingPortion(mixed[MixIngredient.Flour],mixed[MixIngredient.White],mixed[MixIngredient.Yolk],mixed[MixIngredient.Crumbs]):
+        inventory==null?default:inventory.Contents;
 
     GrabController grab;
     Transform fill;
@@ -96,6 +101,19 @@ public sealed class BreadingTray : MonoBehaviour
         float height=.025f+.23f*Mathf.Clamp01(fraction);
         fill.localScale=new Vector3(.91f,height,.90f);
         fill.localPosition=new Vector3(0,.50f+height*.5f,0);
+        if(mixed!=null)
+        {
+            coating.SetTexture("_BaseMap",null);
+            coating.SetColor("_BaseColor",VesselTransfer.ColorOf(mixed));
+            coating.SetFloat("_Smoothness",.60f);
+        }
+        else
+        {
+            coating.SetTexture("_BaseMap",grain);
+            coating.SetColor("_BaseColor",Stage==BreadingStage.Flour?new Color(.96f,.925f,.84f):
+                Stage==BreadingStage.Wash?new Color(.91f,.72f,.28f):new Color(.80f,.58f,.30f));
+            coating.SetFloat("_Smoothness",Stage==BreadingStage.Wash?.68f:.18f);
+        }
     }
 
     public bool CanReceiveAt(Vector3 point)
@@ -121,11 +139,70 @@ public sealed class BreadingTray : MonoBehaviour
         return best;
     }
 
+    MixBatch NativeBatch(float requested)
+    {
+        if(inventory==null)return null;
+        BreadingPortion p=inventory.Preview(requested);
+        if(p.Grams<=.001f)return null;
+        var batch=new MixBatch(Mathf.Max(Capacity,p.Grams));
+        batch.Add(MixIngredient.Flour,p.Flour,inventory.Temperature);
+        batch.Add(MixIngredient.Crumbs,p.Crumbs,inventory.Temperature);
+        batch.Add(MixIngredient.White,p.White,inventory.Temperature);
+        batch.Add(MixIngredient.Yolk,p.Yolk,inventory.Temperature);
+        if(batch.OnlyEgg)batch.BeatLegacy(10f);
+        return batch;
+    }
+    public MixBatch PreviewBatch(float requested)=>mixed!=null?mixed.Preview(requested):NativeBatch(requested);
+    public MixBatch ExtractBatch(float requested)
+    {
+        if(mixed!=null)
+        {
+            var part=mixed.Take(requested);
+            if(mixed.Mass<=.001f)mixed=null;
+            RefreshFill();return part;
+        }
+        var preview=NativeBatch(requested);
+        if(preview==null)return null;
+        if(!inventory.Commit(inventory.Preview(preview.Mass)))return null;
+        RefreshFill();return preview;
+    }
+    // Preserve native dry and egg-wash coating behavior for appropriate
+    // contents; other combinations become a real mixed open tray. No
+    // foreign ingredient disappears and it can always be scooped back out.
+    public float ReceiveBatch(MixBatch offered,float requested,Vector3 impact)
+    {
+        if(offered==null||inventory==null||requested<=0||FreeCapacity<=.001f)return 0;
+        var part=offered.Preview(Mathf.Min(FreeCapacity,requested));
+        if(part==null)return 0;
+        if(mixed==null)
+        {
+            if((Stage==BreadingStage.Flour&&part.Only(MixIngredient.Flour))||
+               (Stage==BreadingStage.Crumbs&&part.Only(MixIngredient.Crumbs)))
+            {
+                float accepted=inventory.AddDry(part.Mass);RefreshFill();return accepted;
+            }
+            if(Stage==BreadingStage.Wash&&part.OnlyEgg&&part.EggMixing>=.9f)
+            {
+                var eggs=EggCookingModel.NewBeaten(part[MixIngredient.White],part[MixIngredient.Yolk],0f,part.Temperature);
+                if(inventory.AddWash(eggs)){RefreshFill();return part.Mass;}
+            }
+            mixed=new MixBatch(Capacity);
+            var original=NativeBatch(inventory.Grams);
+            if(original!=null)
+            {
+                mixed.Receive(original,original.Mass);
+                inventory.Commit(inventory.Preview(original.Mass));
+            }
+        }
+        float amount=mixed.Receive(part,part.Mass);
+        RefreshFill();return amount;
+    }
+
     // Destination capacity and actual contact checked before modifying bowl.
     // The returned edible aliquot cannot contain shell, and no new egg is made.
     public float FillFromBowl(EggBowl bowl)
     {
-        if(Stage!=BreadingStage.Wash||inventory==null||!bowl||!bowl.Beaten||
+        if(Stage!=BreadingStage.Wash||inventory==null||!CanUseNativeInventory||!bowl||!bowl.Beaten||
            !CanReceiveAt(bowl.transform.position)||FreeCapacity<=.001f)return 0f;
         float requested=Mathf.Min(FreeCapacity,bowl.TotalGrams);
         // A beaten bowl's public API returns exactly these proportional
@@ -138,6 +215,7 @@ public sealed class BreadingTray : MonoBehaviour
     public float AddFlour(float requested,Vector3 pourPoint)
     {
         if(Stage!=BreadingStage.Flour||inventory==null||!CanReceiveAt(pourPoint))return 0f;
+        if(mixed!=null){var flour=new MixBatch(Mathf.Max(360f,requested));flour.Add(MixIngredient.Flour,requested);return ReceiveBatch(flour,requested,pourPoint);}
         float accepted=inventory.AddFlour(requested);
         if(accepted>0)RefreshFill();
         return accepted;
@@ -147,7 +225,7 @@ public sealed class BreadingTray : MonoBehaviour
     // proportional components and capacity contract are used by both bowls.
     public float FillFromMixBowl(MixBowl bowl)
     {
-        if(Stage!=BreadingStage.Wash||inventory==null||!bowl||
+        if(Stage!=BreadingStage.Wash||inventory==null||!CanUseNativeInventory||!bowl||
             bowl.Batch.Result!=MixResult.BeatenEgg||!CanReceiveAt(bowl.transform.position)||FreeCapacity<=.001f)
             return 0f;
         var batch=bowl.Batch;
@@ -174,6 +252,23 @@ public sealed class BreadingTray : MonoBehaviour
            !BreadingCoating.CanCoat(food)||Nearest(food.transform.position)!=this||
            !BreadingCoating.TouchesSupport(food,GetComponent<Collider>()))return 0f;
         int side=food.DownSide();
+        if(mixed!=null)
+        {
+            BreadingStage kind=mixed.OnlyEgg?BreadingStage.Wash:
+                mixed.Result==MixResult.Batter?BreadingStage.Batter:BreadingStage.Flour;
+            if(!mixed.OnlyEgg&&mixed.Result!=MixResult.Batter&&!mixed.Only(MixIngredient.Flour))return 0f;
+            if(!food.TryGetComponent(out BreadingCoating coatingState))coatingState=food.gameObject.AddComponent<BreadingCoating>();
+            var part=mixed.Preview(coatingState.Model.AvailableCapacity(kind,food.transform.lossyScale,side));
+            if(part==null)return 0f;
+            BreadingPortion offer=kind==BreadingStage.Batter?
+                new BreadingPortion(0,0,0,0,part[MixIngredient.Flour],part[MixIngredient.Water]):
+                new BreadingPortion(part[MixIngredient.Flour],part[MixIngredient.White],part[MixIngredient.Yolk],0);
+            var got=coatingState.Add(kind,offer,side);
+            if(got.Grams<=.001f)return 0f;
+            mixed.Take(got.Grams);if(mixed.Mass<=.001f)mixed=null;RefreshFill();
+            KitchenSfx.PlayAt(kind==BreadingStage.Flour?KitchenSound.Crumbs:KitchenSound.WetDip,food.transform.position,.24f);
+            return got.Grams;
+        }
         if(!food.TryGetComponent(out BreadingCoating state))
         {
             if(Stage==BreadingStage.Crumbs)return 0f;
@@ -203,6 +298,14 @@ public sealed class BreadingTray : MonoBehaviour
     {
         targeted=null;currentContacts.Clear();
         var support=GetComponent<Collider>();
+        if(mixed!=null)
+        {
+            bool stir=grab&&grab.InputActive&&!grab.Holding&&Keyboard.current!=null&&Keyboard.current.mKey.isPressed&&
+                Camera.main&&Physics.Raycast(Camera.main.ScreenPointToRay(grab.Pointer),out RaycastHit hit,5f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&hit.collider==support;
+            mixed.Advance(Time.deltaTime,stir?1f:0f);
+            if(stir)RefreshFill();
+        }
         foreach(var food in FoodState.All)
         {
             if(!food||Nearest(food.transform.position)!=this)continue;
@@ -220,6 +323,8 @@ public sealed class BreadingTray : MonoBehaviour
     string Instruction()
     {
         if(!targeted)return "";
+        if(mixed!=null&&!mixed.OnlyEgg&&mixed.Result!=MixResult.Batter&&!mixed.Only(MixIngredient.Flour))
+            return "Mixed tray • M stir or G scoop contents";
         if(!BreadingCoating.CanCoat(targeted))return "Coat raw ordinary ingredients";
         if(Grams<=.001f)return Stage==BreadingStage.Wash?"Empty: pour beaten eggs from the bowl":"Tray is empty";
         var state=targeted.GetComponent<BreadingCoating>();
@@ -238,7 +343,7 @@ public sealed class BreadingTray : MonoBehaviour
         Vector3 point=Camera.main.WorldToScreenPoint(transform.position+new Vector3(0,.04f,-.1f));
         if(point.z>0f&&point.x>=65f&&point.x<=Screen.width-65f&&point.y>=0&&point.y<=Screen.height)
         {
-            string label=Stage==BreadingStage.Flour?"FLOUR":Stage==BreadingStage.Wash?"EGG WASH":"CRUMBS";
+            string label=mixed!=null?VesselTransfer.Describe(mixed).ToUpperInvariant():Stage==BreadingStage.Flour?"FLOUR":Stage==BreadingStage.Wash?"EGG WASH":"CRUMBS";
             GUI.Box(new Rect(point.x-66f,Screen.height-point.y,132f,24f),$"{label}  {Grams:0}g");
         }
         if(!targeted)return;

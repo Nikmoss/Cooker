@@ -680,6 +680,62 @@ static class Program {
         Check(pan.LiquidImpactSequence==2,"removed and returned food creates a fresh splash");
     }
 
+    static void NativeScoopTests()
+    {
+        var field=new LiquidSurfaceField();
+        field.SetUniform(.02f);
+        float available=field.AvailableDepth(0,0,.23f);
+        Check(available>.002f&&available<.02f,"local scoop footprint has only proportional available depth");
+        float removed=field.Withdraw(.001f,0,0,.23f);
+        Check(Math.Abs(removed-.001f)<.000001f&&Math.Abs(field.MeanDepth-.019f)<.000002f,
+            "scoop withdraws exact mean-equivalent volume");
+        Check(field.Sample(0,0)<.02f&&Math.Abs(field.Sample(.40f,0)-.02f)<.000001f,
+            "scooping removes local volume, not remote liquid");
+        field.SetUniform(0);field.Deposit(.001f,-.2f,0);
+        Check(field.Withdraw(.0001f,.35f,0,.18f)==0f,"remote dry scoop cannot access puddle");
+        float excess=field.Withdraw(.005f,-.2f,0,.35f);
+        Check(Math.Abs(excess-.001f)<.000002f&&Math.Abs(field.MeanDepth)<.000002f,"overlarge scoop takes only available exact depth");
+
+        Init();FoodState.All.Clear();
+        pan=NewPan(oilL,.18f,180);
+        pan.on=false;
+        var point=new Vector3(0,.15f,0);
+        var preview=pan.PreviewNativeLiquid(32f,point);
+        float old=pan.TotalLiquidAmount;
+        Check(Math.Abs(preview.Mass-32)<.001f&&Math.Abs(preview.Oil-32)<.001f&&preview.Temperature>150f,
+            "native oil preview returns actual hot mass");
+        Check(Math.Abs(pan.TotalLiquidAmount-old)<.0001f,"preview cannot debit native mass");
+        var scooped=pan.ExtractNativeLiquid(32f,point);
+        Check(Math.Abs(scooped.Mass-preview.Mass)<.001f&&Math.Abs(pan.TotalLiquidAmount+scooped.Mass-old)<.001f,
+            "native scoop debits exact grams and preserves temperature");
+        var receiver=NewPan(null,0f,20);
+        receiver.on=false;
+        float accepted=receiver.AddLiquid(oilL,scooped.Oil,scooped.Temperature,point);
+        Check(Math.Abs(accepted-scooped.Mass)<.001f&&Math.Abs(receiver.TotalLiquidAmount+pan.TotalLiquidAmount-old)<.001f,
+            "pan-to-pan native transfer conserves material");
+
+        pan=NewPan(null,0f,20);pan.on=false;
+        float water=pan.AddLiquid(waterL,100f,20,new(-.10f,.12f,0));
+        Check(Math.Abs(water-100f)<.001f&&pan.PreviewNativeLiquid(50,new(.15f,.12f,0)).Mass<=.001f,
+            "dry side of a localized water pour rejects scoop");
+        var local=pan.ExtractNativeLiquid(50,new(-.10f,.12f,0));
+        Check(local.Water>0&&Math.Abs(pan.waterAmount+local.Water-water)<.001f,
+            "water scoop from actual puddle preserves finite grams");
+        pan=NewPan(waterL,.025f,20);pan.on=false;
+        pan.AddLiquid(oilL,100f,20,new(0,.12f,0));
+        pan.AddLiquid(butterL,50f,20,new(0,.12f,0));
+        var fat=pan.ExtractNativeLiquid(40,point);
+        Check(fat.Water==0&&fat.Oil>0&&fat.Butter>0&&Math.Abs(fat.Butter/fat.Oil-.5f)<.001f,
+            "top mixed fat scoop exhibits real oil/butter composition without scooping water");
+        var under=pan.ExtractNativePhase(25f,point,false);
+        Check(under.Water>0&&under.Oil==0&&under.Butter==0,"intentional stir can draw actual water phase");
+        pan=NewPan(oilL,.18f,20);pan.on=false;
+        pan.MixtureReservedDepth=.03f;
+        accepted=pan.AddLiquid(oilL,500f,20,point);
+        Check(Math.Abs(accepted-100f)<.02f&&pan.AddLiquid(oilL,1f,20,point)==0,
+            "native pour respects shared native/compositional capacity");
+    }
+
     static void NewMeatRecipe(string name,IngredientData data,float grams,Vector3 size,float target,float step)
     {
         Init(step);FoodState.All.Clear();
@@ -713,6 +769,7 @@ static class Program {
     static void Main(string[] args){
         if(args.Length>0&&args[0]=="supplies"){NewSupplyTests(1f/60);return;}
         if(args.Length>0&&args[0]=="fluid"){FluidFieldTests(1f/60);return;}
+        if(args.Length>0&&args[0]=="native-scoop"){NativeScoopTests();return;}
         if(args.Length>0&&args[0]=="gray-band"){GrayBandTests(1f/60);return;}
         if(args.Length>0&&args[0]=="rest-trace"){RestTrace();return;}
         ServiceTests();

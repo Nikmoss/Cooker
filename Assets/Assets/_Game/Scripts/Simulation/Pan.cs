@@ -4,6 +4,18 @@ using UnityEngine.InputSystem;
 
 public enum HeatIntensity { Low, Medium, High }
 
+// Native separately conserved water/fat layers can now be sampled and
+// withdrawn by a transfer utensil without duplicating their contents.
+public readonly struct NativePanPortion
+{
+    public readonly float Water,Oil,Butter,RenderedFat,Temperature;
+    public float Mass=>Water+Oil+Butter+RenderedFat;
+    public NativePanPortion(float water,float oil,float butter,float rendered,float temperature)
+    {Water=water;Oil=oil;Butter=butter;RenderedFat=rendered;Temperature=temperature;}
+    public NativePanPortion Scaled(float fraction)=>new NativePanPortion(
+        Water*fraction,Oil*fraction,Butter*fraction,RenderedFat*fraction,Temperature);
+}
+
 public class Pan : MonoBehaviour
 {
     public static readonly List<Pan> All = new();
@@ -54,6 +66,11 @@ public class Pan : MonoBehaviour
     float impactIntensity, impactAge=10f, impactCooldown;
     Vector3 impactPosition;
     int impactSequence;
+    // Owned by PanMixture, independent of the legacy native liquid fields.
+    // The total capacity is shared rather than allowing two full pans at once.
+    public float MixtureReservedDepth { get; set; }
+    public string MixtureSummary { get; set; }
+    public float FreeLiquidDepth=>Mathf.Max(0f,maxLiquidLevel-level-MixtureReservedDepth);
     public float LiquidImpactIntensity => impactIntensity;
     public float LiquidImpactAge => impactAge;
     public Vector3 LiquidImpactPosition => impactPosition;
@@ -284,7 +301,7 @@ public class Pan : MonoBehaviour
         if (source == null || grams <= 0f ||
             (source != butterLiquid && source != oilLiquid && source != waterLiquid && source != renderedFatLiquid)) return 0f;
 
-        float freeDepth = Mathf.Max(0f, maxLiquidLevel - level);
+        float freeDepth = FreeLiquidDepth;
         // Treat floating-point surface-depth residue as full, not as room
         // for an invisible trace of fat to leave the solid ingredient.
         if (freeDepth <= 0.0000001f) return 0f;
@@ -324,6 +341,84 @@ public class Pan : MonoBehaviour
 
         RefreshVisuals();
         return accepted;
+    }
+
+    const float ScoopRadius=.23f;
+    bool ScoopLocation(Vector3 point,out Vector3 local)
+    {
+        local=transform.InverseTransformPoint(point);
+        return new Vector2(local.x,local.z).magnitude<.48f&&
+            point.y>=Bottom-.005f&&point.y<=LiquidSurfaceY+1.2f;
+    }
+
+    // The fat phase floats above water. Expose individual phase operations
+    // for intentional stirring, and a top-phase default for ordinary scooping.
+    public NativePanPortion PreviewNativePhase(float requested,Vector3 point,bool fat)
+    {
+        EnsureMixture();
+        if(float.IsNaN(requested)||float.IsInfinity(requested)||requested<=0f||
+            !ScoopLocation(point,out Vector3 local))return default;
+        float total=fat?FatAmount:waterAmount,depth=fat?FatDepth:WaterDepth;
+        if(total<=.000001f||depth<=.0000001f)return default;
+        var field=fat?fatField:waterField;
+        if(field.Sample(local.x,local.z)<VisibleFilmDepth)return default;
+        float localDepth=field.AvailableDepth(local.x,local.z,ScoopRadius);
+        float mass=Mathf.Min(requested,Mathf.Min(total,total*localDepth/depth));
+        if(mass<=.000001f)return default;
+        if(!fat)return new NativePanPortion(mass,0,0,0,LiquidTemperature(waterLiquid));
+        float ratio=mass/total;
+        return new NativePanPortion(0,oilAmount*ratio,butterAmount*ratio,
+            renderedFatAmount*ratio,LiquidTemperature(DominantFat));
+    }
+
+    public NativePanPortion PreviewNativeLiquid(float requested,Vector3 point)
+    {
+        var fat=PreviewNativePhase(requested,point,true);
+        return fat.Mass>.000001f?fat:PreviewNativePhase(requested,point,false);
+    }
+
+    public NativePanPortion ExtractNativePhase(float requested,Vector3 point,bool fat)
+    {
+        var preview=PreviewNativePhase(requested,point,fat);
+        if(preview.Mass<=.000001f)return default;
+        float total=fat?FatAmount:waterAmount,depth=fat?FatDepth:WaterDepth;
+        Vector3 local=transform.InverseTransformPoint(point);
+        var field=fat?fatField:waterField;
+        float volume=depth*preview.Mass/total;
+        float actual=field.Withdraw(volume,local.x,local.z,ScoopRadius);
+        if(actual<=0f)return default;
+        var portion=preview.Scaled(Mathf.Clamp01(actual/Mathf.Max(.000000001f,volume)));
+        waterAmount-=portion.Water;oilAmount-=portion.Oil;
+        butterAmount-=portion.Butter;renderedFatAmount-=portion.RenderedFat;
+        RefreshMixture();
+        waterField.MatchMean(WaterDepth);
+        fatField.MatchMean(FatDepth);
+        RefreshVisuals();
+        return portion;
+    }
+
+    public NativePanPortion ExtractNativeLiquid(float requested,Vector3 point)
+    {
+        var fat=PreviewNativePhase(requested,point,true);
+        return ExtractNativePhase(requested,point,fat.Mass>.000001f);
+    }
+
+    // Actual accepted composition changes the pan's thermal load and splash
+    // response without treating bound water as a free native liquid.
+    public void RegisterMixtureInput(float mass,float sourceTemperature,float waterMass,
+                                     float existingMixtureMass,Vector3 point,bool pouring=true)
+    {
+        if(mass<=0f)return;
+        EnsureMixture();
+        float oldTemperature=temperature;
+        float oldHeatMass=Mathf.Max(1f,panThermalMass+TotalLiquidAmount+existingMixtureMass);
+        temperature=(temperature*oldHeatMass+sourceTemperature*mass)/(oldHeatMass+mass);
+        if(pouring&&waterMass>.001f)
+        {
+            NotifyLiquidImpact(point,Mathf.Clamp01(.08f+waterMass*.025f),false);
+            if(HasFat)
+                StimulateReaction(point,waterMass*.045f*Mathf.InverseLerp(90f,170f,oldTemperature));
+        }
     }
 
     public float AddMeltedIngredient(float grams, IngredientData ingredient,
@@ -529,6 +624,7 @@ public class Pan : MonoBehaviour
         if (butterAmount > 0.1f) contents += $"Butter {butterAmount:0}g ";
         if (renderedFatAmount > 0.1f) contents += $"Fat {renderedFatAmount:0.0}g ";
         if (waterAmount > 0.1f) contents += $"Water {waterAmount:0}g";
+        if(!string.IsNullOrEmpty(MixtureSummary))contents+=MixtureSummary;
         if (contents.Length == 0) contents = "Dry";
         if (reactionIntensity > 0.25f) contents += " | ! SPLASH";
         GUI.Label(new Rect(x, 32, 250, 24), contents);

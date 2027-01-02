@@ -81,6 +81,42 @@ public sealed class LiquidSurfaceField
         }
     }
 
+    // Mean-equivalent volume within a local scoop footprint. Unlike a
+    // global mass query, a spoon cannot withdraw from a distant puddle.
+    public float AvailableDepth(float localX,float localZ,float radius)
+    {
+        if(float.IsNaN(localX)||float.IsNaN(localZ)||float.IsNaN(radius)||radius<=0f)return 0;
+        double sum=0;float r2=radius*radius;
+        for(int z=0;z<N;z++)for(int x=0;x<N;x++)
+        {
+            int k=z*N+x;if(!wettable[k])continue;
+            float dx=Coord(x)-localX,dz=Coord(z)-localZ;
+            if(dx*dx+dz*dz<=r2)sum+=cells[k];
+        }
+        return count>0?(float)(sum/count):0;
+    }
+
+    // Withdraw only available volume from the scoop region. Return actual
+    // mean depth removed so the pan can debit exactly the same grams.
+    public float Withdraw(float depth,float localX,float localZ,float radius)
+    {
+        if(float.IsNaN(depth)||float.IsInfinity(depth)||depth<=0f)return 0;
+        float available=AvailableDepth(localX,localZ,radius);
+        if(available<=1e-8f)return 0;
+        float removed=Math.Min(available,Math.Min(depth,expectedDepth));
+        float keep=1f-removed/available,r2=radius*radius;
+        for(int z=0;z<N;z++)for(int x=0;x<N;x++)
+        {
+            int k=z*N+x;if(!wettable[k])continue;
+            float dx=Coord(x)-localX,dz=Coord(z)-localZ;
+            if(dx*dx+dz*dz<=r2)cells[k]*=keep;
+        }
+        expectedDepth=Math.Max(0,expectedDepth-removed);
+        if(expectedDepth<=1e-8f)SetUniform(0);
+        else {spreading=true;timeSinceDeposit=0f;}
+        return removed;
+    }
+
     public void Advance(float dt,float rate)
     {
         if(dt<=0f || rate<=0f || !spreading)return;

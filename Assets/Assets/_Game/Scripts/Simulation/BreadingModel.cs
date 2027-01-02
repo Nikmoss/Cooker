@@ -220,12 +220,11 @@ public sealed class BreadingInventory
         dry=stage==BreadingStage.Wash?0f:Capacity;
     }
 
-    public float AddFlour(float requested)
+    public float AddFlour(float requested)=>Stage==BreadingStage.Flour?AddDry(requested):0f;
+    public float AddDry(float requested)
     {
-        if(Stage!=BreadingStage.Flour || requested<=0f || float.IsNaN(requested)||float.IsInfinity(requested))return 0f;
-        float accepted=Mathf.Min(requested,FreeCapacity);
-        dry+=accepted;
-        return accepted;
+        if((Stage!=BreadingStage.Flour&&Stage!=BreadingStage.Crumbs)||requested<=0f||float.IsNaN(requested)||float.IsInfinity(requested))return 0f;
+        float accepted=Mathf.Min(requested,FreeCapacity);dry+=accepted;return accepted;
     }
 
     public bool CanAcceptWash(EggCookingModel batch) =>
